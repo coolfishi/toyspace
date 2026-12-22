@@ -74,6 +74,8 @@ function onKeydown(e: KeyboardEvent) {
     requestClose()
     return
   }
+  // 按住回车不松手，不能把下一步的按钮也一起按了
+  if (e.key === 'Enter' && e.repeat) e.preventDefault()
   if (e.key !== 'Tab') return
   const items = focusables()
   if (items.length === 0) {

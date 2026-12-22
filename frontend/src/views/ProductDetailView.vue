@@ -947,7 +947,8 @@ h1 {
 
 .team-block {
   margin-top: 36px;
-  scroll-margin-top: 90px;
+  /* 扣掉 base.css 里 scroll-padding 已经让出的部分 */
+  scroll-margin-top: calc(78px - var(--header-h));
 }
 
 .team-block h2 {

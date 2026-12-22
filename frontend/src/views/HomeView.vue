@@ -362,7 +362,8 @@ onMounted(loadTeams)
 
 .shelf {
   padding-top: 128px;
-  scroll-margin-top: 90px;
+  /* 扣掉 base.css 里 scroll-padding 已经让出的部分 */
+  scroll-margin-top: calc(78px - var(--header-h));
 }
 
 .shelf-head {
@@ -531,8 +532,7 @@ h2 {
 }
 
 .sort-leave-active {
-  position: absolute;
-  visibility: hidden;
+  display: none;
 }
 
 /* 正在拼团：整条墨蓝色带 */
@@ -542,7 +542,7 @@ h2 {
   background: var(--ink);
   color: #fff;
   /* 正好停在导航下沿，不露出上一段的底色 */
-  scroll-margin-top: calc(var(--header-h) - 1px);
+  scroll-margin-top: -13px;
 }
 
 .teams :deep(.state) {

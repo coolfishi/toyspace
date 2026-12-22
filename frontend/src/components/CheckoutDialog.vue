@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
@@ -254,6 +254,15 @@ watch(result, () => {
   inviteTeamId.value = open ? (paidOrder.value?.team?.teamId ?? props.request?.teamId ?? null) : null
 })
 
+// 每进一步或提交完，原来的按钮会换掉或刚恢复可用；焦点掉了就接到这一步的主按钮上，键盘能一路回车走完
+watch([phase, busy], async () => {
+  if (!props.open || busy.value) return
+  await nextTick()
+  const at = document.activeElement
+  if (at && at !== document.body && at.getAttribute('role') !== 'dialog') return
+  document.querySelector<HTMLElement>('[role=dialog] .actions [data-autofocus]')?.focus({ preventScroll: true })
+})
+
 /** 成团时撒的彩纸：[横向 %, 纵向 %, 角度]，避开中间的座位 */
 const CONFETTI = [
   [4, 16, 20], [11, 62, -35], [17, 28, 60], [23, 80, 15], [8, 86, 75], [28, 8, -20], [38, 88, 40], [47, 6, 70],
@@ -354,7 +363,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <button v-if="payOrderId" type="button" class="btn btn-secondary" :disabled="busy" @click="reopenPay">
           {{ busy ? '正在打开' : '重新打开支付页' }}
         </button>
-        <button type="button" class="btn btn-primary" :disabled="checking" data-autofocus @click="checkNow">我已付款，查询结果</button>
+        <button type="button" class="btn btn-primary" data-autofocus @click="checkNow">我已付款，查询结果</button>
       </template>
       <template v-else>
         <RouterLink to="/orders" class="btn btn-secondary" @click="emit('close')">查看订单</RouterLink>

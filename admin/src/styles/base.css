@@ -1173,3 +1173,16 @@ small {
     transform: scaleX(0.92);
   }
 }
+
+/* 用键盘移动焦点时，停在吸顶顶栏和底部标签栏之间，不躲到它们后面 */
+@media (max-width: 860px) {
+  html {
+    scroll-padding-top: 72px;
+  }
+}
+
+@media (max-width: 720px) {
+  html {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}

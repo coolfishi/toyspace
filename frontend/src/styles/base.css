@@ -490,3 +490,8 @@ small {
     transform: scaleX(0.92);
   }
 }
+
+/* 用键盘移动焦点时，停在吸顶导航下面、底部标签栏或购买栏上面，不躲到它们后面 */
+html {
+  scroll-padding: calc(var(--header-h) + 12px) 0 calc(var(--tabbar-h) + 12px);
+}
