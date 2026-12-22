@@ -232,7 +232,7 @@ onMounted(load)
   <div v-else class="stack sections">
     <section>
       <div class="toolbar">
-        <h2>拼团活动</h2>
+        <h2>活动</h2>
         <span class="spacer" />
         <button type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
       </div>

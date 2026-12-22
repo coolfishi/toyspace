@@ -580,6 +580,15 @@ td.goods .goods-thumb {
   .cards > tbody > tr > td.goods:first-child .goods-thumb {
     order: -1;
   }
+  /* 有图有名字，不用再写“商品”二字；编号放在名称下面 */
+  .cards > tbody > tr > td.goods:first-child::before {
+    display: none;
+  }
+  .cards td.goods:first-child .sub {
+    display: block;
+    margin: 0;
+    font-weight: 400;
+  }
   /* 空的备注之类不占一行 */
   .cards > tbody > tr > td[data-empty] {
     display: none;

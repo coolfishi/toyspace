@@ -113,8 +113,7 @@ onMounted(load)
 
 <template>
   <div class="toolbar">
-    <p class="muted">商品的价格和拼团活动在这里维护；商品图片和介绍在前端商品配置里。商品 ID 需与前端配置一致（例如 JJ-01）。</p>
-    <span class="spacer" />
+    <p class="muted intro">这里管价格和拼团活动。图片和介绍在前端商品配置里，两边的商品 ID 要一致。</p>
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
@@ -127,8 +126,7 @@ onMounted(load)
     <table v-cards>
       <thead>
         <tr>
-          <th>商品 ID</th>
-          <th>名称</th>
+          <th>商品</th>
           <th class="num">原价</th>
           <th>拼团活动</th>
           <th>渠道</th>
@@ -138,8 +136,9 @@ onMounted(load)
       </thead>
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id">
-          <td class="num goods"><GoodsThumb :id="s.goods_id" />{{ s.goods_id }}</td>
-          <td>{{ s.goods_name }}</td>
+          <td class="goods">
+            <GoodsThumb :id="s.goods_id" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}</span></span>
+          </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td>
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span></template>
@@ -208,6 +207,11 @@ onMounted(load)
 </template>
 
 <style scoped>
+/* 文字自己换行，按钮始终留在右边 */
+.intro {
+  flex: 1 1 0;
+  min-width: 0;
+}
 .blank {
   flex: none;
   width: 36px;
