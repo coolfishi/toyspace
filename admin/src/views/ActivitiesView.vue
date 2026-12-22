@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
+import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
@@ -217,6 +218,8 @@ async function saveDiscount() {
 }
 
 const confirm = ref<{ kind: 'activity' | 'discount'; id: string | number; name: string } | null>(null)
+// 名称会出现在弹窗标题里
+watch(confirm, (c) => c && ensureTitleFont(c.name))
 async function remove() {
   const c = confirm.value
   if (!c) return

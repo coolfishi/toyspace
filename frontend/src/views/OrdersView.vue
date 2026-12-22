@@ -21,6 +21,7 @@ import { maskUserId } from '@/services/demo/demoApi'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { Order } from '@/types'
+import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, orderStatusView } from '@/utils/format'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
@@ -289,6 +290,9 @@ const accountLabel = computed(() => {
 })
 
 /** 商品名拆成系列和角色两行；对不上本地商品资料时整行显示 */
+// 已经下架、前端不认识的商品，名字用的是后端给的字
+watch(orders, (list) => ensureTitleFont(list.map((o) => o.productName).join('')))
+
 function titleOf(order: Order) {
   const p = order.productId ? findProduct(order.productId) : undefined
   const name = p && characterName(p)

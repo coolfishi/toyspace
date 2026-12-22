@@ -6,6 +6,7 @@ import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import CopyId from '@/components/CopyId.vue'
 import { useLoader } from '@/loader'
+import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import { orderStatuses } from '@/orderStatus'
@@ -71,6 +72,7 @@ const { loading, error, load, reset } = useLoader(
     return { o, t, line: buildTimeline(o, t, members, tasks) }
   },
   (d) => {
+    ensureTitleFont(d.o.product_name)
     order.value = d.o
     team.value = d.t
     timeline.value = d.line

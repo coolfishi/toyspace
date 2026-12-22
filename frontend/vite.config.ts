@@ -26,6 +26,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       include: ['tests/**/*.test.ts'],
       setupFiles: ['tests/setup.ts'],
+      // 默认会把 css 清空；字体收录范围的检查要读这一份
+      css: { include: [/title-subset/] },
     },
   }
 })
