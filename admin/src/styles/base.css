@@ -273,8 +273,19 @@ td.goods .goods-thumb {
 
 /* 名称下面还有一行编号时，图占左边，两行字都在右边 */
 @media (min-width: 1261px) {
+  /* 窗口偏窄时名称换行，不把整张表撑出横向滚动 */
+  td.goods:has(.sub) {
+    position: relative;
+    min-width: 180px;
+    padding-left: 60px;
+    white-space: normal;
+  }
   td.goods:has(.sub) .goods-thumb {
-    float: left;
+    position: absolute;
+    top: 50%;
+    left: 14px;
+    margin: 0;
+    transform: translateY(-50%);
   }
 }
 
