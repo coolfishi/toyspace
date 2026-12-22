@@ -42,6 +42,8 @@ const checking = ref(false)
 const inWechat = isWechat()
 /** 点了“查询结果”但还没到账：不是出错，平静地告诉对方再等等 */
 const notYet = ref(false)
+/** 查询本身没连上服务器：不能说成“还没收到付款” */
+const cannotCheck = ref(false)
 
 const amount = computed(() =>
   props.request?.type === 'single' ? props.market.originalPrice : props.market.payPrice,
@@ -108,6 +110,12 @@ function handleError(e: unknown) {
   error.value = errorMessage(e)
 }
 
+/** 同一件商品没付款的订单后端会接着用，超时后再点一次是安全的 */
+function handleCheckoutError(e: unknown) {
+  if (isApiError(e) && e.kind === 'timeout') error.value = '没有等到下单结果。网络好了再点一次，不会重复下单。'
+  else handleError(e)
+}
+
 async function confirm() {
   if (!props.request || busy.value) return
   busy.value = true
@@ -125,6 +133,7 @@ async function confirm() {
       payStartedAt.value = res.startedAt
       payOrderId.value = res.orderId
       notYet.value = false
+      cannotCheck.value = false
       if (payWindow && !payWindow.closed) {
         submitPayForm(res.form, PAY_WINDOW)
         phase.value = 'waiting'
@@ -137,7 +146,7 @@ async function confirm() {
     }
   } catch (e) {
     payWindow?.close()
-    handleError(e)
+    handleCheckoutError(e)
   } finally {
     busy.value = false
   }
@@ -218,6 +227,7 @@ async function checkPayment(): Promise<boolean> {
   checking.value = true
   try {
     const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
+    cannotCheck.value = false
     if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
       error.value = ''
       paidOrder.value = found
@@ -232,6 +242,7 @@ async function checkPayment(): Promise<boolean> {
       emit('unauthorized')
       return true
     }
+    cannotCheck.value = isApiError(e) && ['network', 'timeout', 'http'].includes(e.kind)
     return false
   } finally {
     checking.value = false
@@ -308,7 +319,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <span class="spinner" aria-hidden="true" />
         <span>
           {{ checking ? '正在查询订单…' : '等待付款中' }}
-          <small v-if="notYet">还没收到付款结果。付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
+          <small v-if="cannotCheck">没连上服务器，暂时查不到付款结果。网络恢复后会自动再查，不用重复付款。</small>
+          <small v-else-if="notYet">还没收到付款结果。付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
         </span>
       </p>
       <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>

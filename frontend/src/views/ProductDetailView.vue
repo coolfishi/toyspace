@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBackOnline } from '@/composables/useBackOnline'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
@@ -164,6 +165,13 @@ function onUnauthorized() {
   router.push({ name: 'login', query: { redirect: route.fullPath } })
 }
 
+/** 确认下单时才发现登录过期：记住选的是什么，登录回来接着确认 */
+function onCheckoutUnauthorized() {
+  const p = pending.value
+  if (p) saveIntent({ productId: p.productId, type: p.type, teamId: p.teamId })
+  onUnauthorized()
+}
+
 function isJoinable(team: Team | undefined) {
   return !!team && !team.isMine && team.validEndTime > Date.now() && team.lockCount < team.targetCount
 }
@@ -211,6 +219,9 @@ function onCheckoutChanged() {
 }
 
 watch([() => props.goodsId, wantedId], loadMarket, { immediate: true })
+useBackOnline(() => {
+  if (state.value === 'error') loadMarket()
+})
 watch(
   () => product.value?.name,
   (name) => {
@@ -499,7 +510,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       @changed="onCheckoutChanged"
       @unauthorized="
         checkoutOpen = false;
-        onUnauthorized()
+        onCheckoutUnauthorized()
       "
     />
   </article>

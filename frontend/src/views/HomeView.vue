@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBackOnline } from '@/composables/useBackOnline'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
@@ -89,6 +90,9 @@ const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
 const liveTeams = computed(() => (teams.value ?? []).filter((t) => t.validEndTime > now.value))
 
 onMounted(loadTeams)
+useBackOnline(() => {
+  if (teamsState.value === 'error') loadTeams()
+})
 </script>
 
 <template>

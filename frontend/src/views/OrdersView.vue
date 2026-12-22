@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useBackOnline } from '@/composables/useBackOnline'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
@@ -170,6 +171,10 @@ async function loadFirst() {
   }
 }
 
+useBackOnline(() => {
+  if (state.value === 'error') loadFirst()
+})
+
 async function loadMore() {
   if (!session.user || loadingMore.value || !hasMore.value) return
   loadingMore.value = true
@@ -246,6 +251,18 @@ async function doRefund() {
     if (isApiError(e) && e.kind === 'unauthorized') {
       refundTarget.value = null
       return onUnauthorized()
+    }
+    if (isApiError(e) && e.kind === 'timeout') {
+      // 没等到结果不等于没受理：看一眼订单现在的状态
+      await refreshLoaded().catch(() => undefined)
+      const now = orders.value.find((o) => o.orderId === target.orderId)
+      if (now && now.status !== target.status) {
+        toast.show(now.status === 'CLOSE' ? '订单已取消' : '已提交退单，退款处理中', 'success')
+        refundTarget.value = null
+        return
+      }
+      refundError.value = '没有等到结果。网络好了再点一次就行，不会重复处理。'
+      return
     }
     refundError.value = errorMessage(e)
   } finally {
