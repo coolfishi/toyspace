@@ -184,8 +184,8 @@ onMounted(load)
     </table>
   </div>
 
-  <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" @close="open = false">
-    <form id="sku-form" class="stack" @submit.prevent="save">
+  <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" form @close="open = false">
+    <form id="sku-form" class="stack pair-land" @submit.prevent="save">
       <label class="field">
         <span>商品 ID</span>
         <input v-model="form.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />

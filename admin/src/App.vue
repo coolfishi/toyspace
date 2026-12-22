@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearToken, session } from './api'
 import StateNote from './components/StateNote.vue'
@@ -44,6 +44,17 @@ const shortName: Record<string, string> = { '/orders': '订单', '/teams': '队�
 const inTabs = (path: string) => tabs.some((t) => t.to === path)
 
 watch(() => route.fullPath, () => (navOpen.value = false))
+
+// 登录成功等跳转后，原来的按钮没了、焦点掉到页面开头；接到正文上，再按 Tab 就从内容开始
+watch(
+  () => route.path,
+  async () => {
+    await nextTick()
+    if (document.activeElement && document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>('main.content')?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
 
 // 打开导航后键盘从第一个菜单项开始；关掉时焦点回到原来的按钮
 let opener: HTMLElement | null = null
@@ -106,7 +117,7 @@ function logout() {
         </button>
         <h1>{{ route.meta.title }}</h1>
       </header>
-      <main class="content">
+      <main class="content" tabindex="-1">
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
           <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
         </StateNote>
@@ -125,7 +136,7 @@ function logout() {
     </nav>
   </div>
   <RouterView v-else-if="!firstPageFailed" />
-  <main v-else class="content">
+  <main v-else class="content" tabindex="-1">
     <StateNote kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
       <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
     </StateNote>

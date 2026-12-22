@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onUpdated, ref, useId, watch } from 'vue'
 
-const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean }>()
+const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
@@ -42,6 +42,15 @@ watch(
   },
 )
 
+// 出错原因写在表单末尾，表单长时可能在滚动区外；一出现就滚到看得见的地方
+let shownError = ''
+onUpdated(() => {
+  const line = panel.value?.querySelector<HTMLElement>('.error-line')
+  const text = line?.textContent ?? ''
+  if (text && text !== shownError) line?.scrollIntoView?.({ block: 'nearest' })
+  shownError = text
+})
+
 // 提交时按钮被禁用，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
 onUpdated(() => {
   requestAnimationFrame(() => {
@@ -54,7 +63,7 @@ onUpdated(() => {
 <template>
   <Teleport to="body">
     <div v-if="open" class="overlay" @mousedown.self="close">
-      <div ref="panel" class="panel" :class="{ wide }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
+      <div ref="panel" class="panel" :class="{ wide, form }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
         <div class="head">
           <h2 :id="titleId">{{ title }}</h2>
           <button type="button" class="x" aria-label="关闭" :disabled="busy" @click="close">
@@ -164,6 +173,53 @@ onUpdated(() => {
   }
   .foot :deep(.btn) {
     flex: 1;
+  }
+}
+/* 滚到出错原因时，让开底部吸住的按钮 */
+.body :deep(.error-line) {
+  scroll-margin-bottom: 100px;
+}
+/* 手机横屏填表：标题、按钮收成顶上一条，剩下的高度都给输入框，只滚动表单 */
+@media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .overlay {
+    padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .panel.form {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    width: min(760px, 100%);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 0;
+    overflow: hidden;
+  }
+  .form .head {
+    display: contents;
+  }
+  .form .head h2 {
+    grid-area: 1 / 1;
+    padding-left: 18px;
+    font-size: 1.25rem;
+  }
+  .form .foot {
+    position: static;
+    grid-area: 1 / 2;
+    margin: 0;
+    padding: 5px 0;
+    border: 0;
+  }
+  .form .x {
+    grid-area: 1 / 3;
+    margin: 0 6px;
+  }
+  .form .body {
+    grid-area: 2 / 1 / auto / -1;
+    align-self: stretch;
+    padding: 12px 18px 14px;
+    overflow: auto;
+    border-top: 1px solid var(--line);
   }
 }
 </style>

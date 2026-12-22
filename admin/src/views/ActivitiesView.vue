@@ -367,50 +367,50 @@ onMounted(load)
     </section>
   </div>
 
-  <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" wide @close="actOpen = false">
+  <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" wide form @close="actOpen = false">
     <form id="act-form" class="stack" @submit.prevent="saveActivity">
       <div class="grid-2 pairs">
-        <label class="field full">
+        <label class="field full c4">
           <span>活动名称</span>
           <input v-model="act.activityName" class="input" maxlength="128" required />
         </label>
-        <label class="field full-sm">
+        <label class="field full-sm c4">
           <span>优惠规则</span>
           <select v-model="act.discountId" class="input" required>
             <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ d.discount_name }}（{{ describe(d.market_plan, d.market_expr) }}）</option>
           </select>
         </label>
-        <label class="field full-sm">
+        <label class="field full-sm c4">
           <span>成团方式</span>
           <select v-model.number="act.groupType" class="input">
             <option :value="0">到时自动成团</option>
             <option :value="1">人数达到目标才成团</option>
           </select>
         </label>
-        <label class="field">
+        <label class="field c3">
           <span>成团人数</span>
           <input v-model.number="act.target" class="input" type="number" min="1" max="20" required />
         </label>
-        <label class="field">
+        <label class="field c3">
           <span>每人参与次数</span>
           <input v-model.number="act.takeLimitCount" class="input" type="number" min="1" max="100" required />
         </label>
-        <label class="field">
+        <label class="field c3">
           <span>拼团时长（分钟）</span>
           <input v-model.number="act.validTime" class="input" type="number" min="1" max="10080" required />
           <small>超时未成团会退款。</small>
         </label>
-        <label class="field">
+        <label class="field c3">
           <span>状态</span>
           <select v-model.number="act.status" class="input">
             <option v-for="(s, k) in statusView" :key="k" :value="Number(k)">{{ s.label }}</option>
           </select>
         </label>
-        <label class="field full-sm">
+        <label class="field full-sm c6">
           <span>开始时间</span>
           <input v-model="act.startTime" class="input" type="datetime-local" required />
         </label>
-        <label class="field full-sm">
+        <label class="field full-sm c6">
           <span>结束时间</span>
           <input v-model="act.endTime" class="input" type="datetime-local" required />
         </label>
@@ -429,8 +429,8 @@ onMounted(load)
     </template>
   </AdminModal>
 
-  <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" @close="disOpen = false">
-    <form id="dis-form" class="stack" @submit.prevent="saveDiscount">
+  <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" form @close="disOpen = false">
+    <form id="dis-form" class="stack pair-land" @submit.prevent="saveDiscount">
       <label class="field">
         <span>优惠名称</span>
         <input v-model="dis.discountName" class="input" maxlength="64" required />
