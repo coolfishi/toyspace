@@ -12,6 +12,8 @@ import './styles/base.css'
 
 const router = createRouter({
   history: createWebHistory('/admin'),
+  // 返回时回到原位（列表要等数据，由 listQuery 的 rememberList 补一次），换页从头看起
+  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { title: '登录', public: true } },
     { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue'), meta: { title: '概览' } },

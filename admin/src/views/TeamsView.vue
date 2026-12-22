@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
-import { queryText, useQueryChange } from '@/listQuery'
+import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -44,6 +44,7 @@ const route = useRoute()
 const status = ref(queryText(route.query.status))
 const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
+const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Team> | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -52,6 +53,7 @@ const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
 
 async function load() {
+  memo.save()
   loading.value = true
   error.value = ''
   try {
@@ -61,6 +63,7 @@ async function load() {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
     loading.value = false
+    memo.restoreScroll()
   }
 }
 
