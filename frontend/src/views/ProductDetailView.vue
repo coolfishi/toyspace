@@ -42,7 +42,9 @@ const purchasability = computed(() => api.purchasability(props.goodsId))
 const isLive = api.mode === 'live'
 
 const market = ref<MarketInfo | null>(null)
-const state = ref<'idle' | 'loading' | 'ready' | 'error' | 'login'>('idle')
+const state = ref<'idle' | 'loading' | 'ready' | 'error' | 'login' | 'closed'>('idle')
+// 活动本身不可用：没配置、已关闭、没开放、没开始、已结束。重试没有用，和加载失败分开显示
+const closedCodes = ['E0002', 'E0003', 'E0004', 'E0101', 'E0102']
 const loadError = ref('')
 const retryCooldown = ref(false)
 
@@ -68,7 +70,7 @@ async function loadMarket() {
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     loadError.value = errorMessage(e)
-    state.value = 'error'
+    state.value = isApiError(e) && closedCodes.includes(e.code ?? '') ? 'closed' : 'error'
     if (isApiError(e) && e.kind === 'rate_limit') {
       retryCooldown.value = true
       setTimeout(() => (retryCooldown.value = false), 3000)
@@ -202,6 +204,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <span class="visually-hidden">正在加载价格</span>
         </div>
 
+        <StateBlock v-else-if="state === 'closed'" kind="empty" title="现在还不能拼团" :detail="loadError">
+          <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
+        </StateBlock>
+
         <StateBlock
           v-else-if="state === 'error'"
           kind="error"
@@ -272,6 +278,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </template>
           <p v-else-if="state === 'login'" class="empty-teams">登录后可以看到这件商品正在进行的拼团。</p>
           <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
+          <p v-else-if="state === 'closed'" class="empty-teams">有活动时，正在进行的拼团会显示在这里。</p>
           <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
         </section>
       </div>
@@ -321,6 +328,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         class="btn btn-primary"
         >登录后购买</RouterLink
       >
+      <RouterLink v-else-if="state === 'closed'" to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
       <button v-else-if="state === 'error'" type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
         {{ retryCooldown ? '稍等几秒' : '重新加载价格' }}
       </button>
