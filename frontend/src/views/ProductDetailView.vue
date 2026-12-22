@@ -14,7 +14,7 @@ import { categoryName, copyrightNotice, findProduct, products } from '@/data/pro
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
-import type { MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
+import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { characterName } from '@/utils/format'
 import { saveIntent, takeIntent } from '@/utils/intent'
 import XrayNote from '@/xray/XrayNote.vue'
@@ -60,6 +60,7 @@ async function loadMarket() {
   // 真实模式价格和队伍需要登录后查询
   if (isLive && !session.user) {
     state.value = 'login'
+    loadPublicTeams()
     return
   }
   state.value = 'loading'
@@ -75,6 +76,24 @@ async function loadMarket() {
       retryCooldown.value = true
       setTimeout(() => (retryCooldown.value = false), 3000)
     }
+  }
+}
+
+/** 未登录也能看到正在进行的团：和首页用同一个公开接口，挑出这件商品的；null 表示不确定，只显示登录提示 */
+const PUBLIC_LIMIT = 20
+const publicTeams = ref<ActiveTeam[] | null>(null)
+
+async function loadPublicTeams() {
+  const id = props.goodsId
+  publicTeams.value = null
+  try {
+    const all = await api.listActiveTeams(PUBLIC_LIMIT)
+    if (id !== props.goodsId || !all) return
+    const mine = all.filter((t) => t.productId === id)
+    // 列表取满了却没有这件商品，不能断定没人开团
+    publicTeams.value = mine.length || all.length < PUBLIC_LIMIT ? mine : null
+  } catch {
+    /* 拿不到就显示登录提示 */
   }
 }
 
@@ -194,7 +213,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <span class="price-label">拼团价</span>
             <span class="price-hidden num" aria-hidden="true">¥<i /><i /><i /></span>
           </div>
-          <p class="rule">登录后查看拼团价和正在进行的拼团。</p>
+          <p class="rule">登录后查看拼团价，还能发起或加入拼团。</p>
           <RouterLink :to="{ name: 'login', query: { redirect: route.path } }" class="btn btn-primary btn-block">
             登录看价格
           </RouterLink>
@@ -276,7 +295,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             </ul>
             <p v-else class="empty-teams">还没有人开团。发起拼团后，把商品页分享给朋友一起拼。</p>
           </template>
-          <p v-else-if="state === 'login'" class="empty-teams">登录后可以看到这件商品正在进行的拼团。</p>
+          <ul v-else-if="state === 'login' && publicTeams?.length" class="teams">
+            <TeamItem v-for="t in publicTeams" :key="t.teamId" :team="t" @join="startPurchase('join', $event)" />
+          </ul>
+          <p v-else-if="state === 'login'" class="empty-teams">
+            {{ publicTeams ? '还没有人开团。登录后可以发起，再分享给朋友。' : '登录后可以看到这件商品正在进行的拼团。' }}
+          </p>
           <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
           <p v-else-if="state === 'closed'" class="empty-teams">有活动时，正在进行的拼团会显示在这里。</p>
           <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
@@ -326,7 +350,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         v-else-if="state === 'login'"
         :to="{ name: 'login', query: { redirect: route.path } }"
         class="btn btn-primary"
-        >登录后购买</RouterLink
+        >登录看价格</RouterLink
       >
       <RouterLink v-else-if="state === 'closed'" to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
       <button v-else-if="state === 'error'" type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
@@ -759,7 +783,9 @@ h1 {
 }
 
 @media (max-width: 720px) {
-  .buy .actions {
+  /* 底部购买栏已经有同一个按钮 */
+  .buy .actions,
+  .locked .btn-block {
     display: none;
   }
   .detail {
