@@ -757,6 +757,23 @@ h2 {
   }
 }
 
+/* 宽屏：盒子放大，略微探出版心，把右上方的空地填起来 */
+@media (min-width: 1360px) {
+  .hero-grid {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 40px;
+  }
+  .hero-copy p {
+    max-width: 17em;
+  }
+  .hero-shelf {
+    margin-right: -56px;
+  }
+  :global(html.xray-open .hero-shelf) {
+    margin-right: 0;
+  }
+}
+
 @media (min-width: 2300px) {
   .hero-copy h1 {
     font-size: 11.5rem;

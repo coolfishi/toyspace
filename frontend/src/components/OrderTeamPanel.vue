@@ -228,6 +228,21 @@ button.vacant .who {
   color: var(--warn);
 }
 
+/* 放得下时队伍号收到右上角，不单独占一行 */
+@media (min-width: 721px) {
+  .panel {
+    position: relative;
+  }
+  .headline {
+    padding-right: 15em;
+  }
+  .foot {
+    position: absolute;
+    top: 15px;
+    right: 16px;
+  }
+}
+
 .foot {
   display: flex;
   flex-wrap: wrap;
