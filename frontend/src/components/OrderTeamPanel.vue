@@ -36,10 +36,13 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </template>
       <template v-else>
         <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，还差
-        <strong class="num">{{ left }}</strong> 人 · 剩余
-        <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
-          formatCountdown(remaining)
-        }}</time>
+        <strong class="num">{{ left }}</strong> 人 ·
+        <span class="keep"
+          >剩余
+          <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
+            formatCountdown(remaining)
+          }}</time></span
+        >
         <XrayNote
           label="等待成团"
           text="付款后商城调用拼团结算：结算责任链校验渠道、交易单号和付款时间（必须早于截止时间），通过后完成人数加一；满员时触发成团回调。"
@@ -58,18 +61,23 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         <span class="who">{{ m.isMe ? '我' : m.label }}</span>
         <span class="paid">{{ m.paid ? '已付款' : '待付款' }} <em v-if="m.isLeader" class="tag">团长</em></span>
       </li>
-      <li v-for="i in state === 'open' ? empty : 0" :key="`e${i}`" class="member vacant">
-        <span class="dot" aria-hidden="true">?</span>
-        <span class="who">虚位以待</span>
-        <span class="paid">等人加入</span>
+      <li v-for="i in state === 'open' ? empty : 0" :key="`e${i}`" class="seat">
+        <!-- 空位就是邀请入口 -->
+        <button v-if="productId" type="button" class="member vacant" @click="invite(productId, team.teamId)">
+          <span class="dot" aria-hidden="true">+</span>
+          <span class="who">邀请朋友</span>
+          <span class="paid">等人加入</span>
+        </button>
+        <span v-else class="member vacant">
+          <span class="dot" aria-hidden="true">?</span>
+          <span class="who">虚位以待</span>
+          <span class="paid">等人加入</span>
+        </span>
       </li>
     </ul>
 
     <p class="foot">
       <span class="num">队伍号 {{ team.teamId }}</span>
-      <button v-if="state === 'open' && left > 0 && productId" type="button" class="link" @click="invite(productId, team.teamId)">
-        邀请朋友参团
-      </button>
     </p>
   </div>
 </template>
@@ -156,6 +164,31 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   border: 2px solid var(--violet);
 }
 
+.keep {
+  white-space: nowrap;
+}
+
+.seat {
+  display: grid;
+}
+
+button.vacant {
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.vacant .who {
+  color: var(--violet);
+}
+
+@media (hover: hover) {
+  button.vacant:hover {
+    border-style: solid;
+    background: var(--card);
+  }
+}
+
 .vacant {
   background: transparent;
   border: 1.5px dashed color-mix(in srgb, var(--violet) 45%, transparent);
@@ -200,25 +233,5 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   gap: 4px 16px;
   font-size: var(--t-xs);
   color: var(--graphite);
-}
-
-.link {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  color: var(--violet);
-  font-weight: 700;
-}
-
-/* 点击区域外扩，视觉大小不变 */
-.link::after {
-  content: '';
-  position: absolute;
-  inset: -11px -8px;
 }
 </style>

@@ -506,7 +506,7 @@ h1 {
 }
 
 .pending p {
-  flex: 1 1 240px;
+  flex: 1 1 180px;
   color: var(--ink);
 }
 
