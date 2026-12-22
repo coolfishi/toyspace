@@ -1,20 +1,28 @@
 :root {
-  --paper: #faf7f2;
+  /* 与商城同一套颜色：墙灰 / 白 / 墨蓝 / 咒术靛蓝 / 贴纸黄 */
+  --paper: #e9ecf1;
   --panel: #ffffff;
-  --plinth: #efe8dd;
-  --line: #e4dccf;
-  --ink: #22201e;
-  --graphite: #6b6560;
-  --violet: #6a2bff;
-  --violet-press: #5114e0;
-  --violet-mist: #eee7ff;
-  --ok: #1d7550;
-  --ok-bg: #e2f1e8;
-  --warn: #8f5500;
-  --warn-bg: #fbeed6;
+  --plinth: #dfe3ea;
+  --row-hover: #f4f6f9;
+  --line: #d9dde6;
+  --field-line: #8b90a6;
+  --ink: #161a3a;
+  --ink-deep: #05071c;
+  --graphite: #565b76;
+  --violet: #2d2f8c;
+  --violet-press: #1f2170;
+  --violet-mist: #e1e3f7;
+  --sticker: #ffd92e;
+  --ok: #17704b;
+  --ok-bg: #dcefe5;
+  --warn: #8a5000;
+  --warn-bg: #fcefcf;
   --danger: #b0301b;
-  --danger-bg: #fbe5df;
+  --danger-bg: #fbe3dd;
+  --shadow-panel: 0 1px 0 rgba(22, 26, 58, 0.06), 0 12px 22px -16px rgba(22, 26, 58, 0.35);
 
+  --font-title: 'ZCOOL QingKe HuangYou', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-figure: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
   --font-display: 'Bricolage Grotesque Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-body: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   --sidebar: 220px;
@@ -45,14 +53,17 @@ p {
 }
 
 h1 {
-  font-size: 1.625rem;
-  font-weight: 900;
-  letter-spacing: -0.01em;
+  font-family: var(--font-title);
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1.15;
 }
 
 h2 {
-  font-size: 1.0625rem;
-  font-weight: 700;
+  font-family: var(--font-title);
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 button,
@@ -86,12 +97,13 @@ textarea {
   height: 36px;
   padding: 0 14px;
   border: 1.5px solid transparent;
-  border-radius: 999px;
+  border-radius: 9px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
   background: transparent;
   text-decoration: none;
+  transition: background-color 0.15s, color 0.15s;
 }
 
 .btn:disabled {
@@ -100,7 +112,7 @@ textarea {
 }
 
 .btn-primary {
-  background: var(--violet);
+  background: var(--ink);
   color: #fff;
 }
 
@@ -110,11 +122,11 @@ textarea {
 
 .btn-secondary {
   border-color: var(--ink);
+  background: var(--panel);
 }
 
 .btn-secondary:not(:disabled):hover {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--sticker);
 }
 
 .btn-danger {
@@ -164,8 +176,8 @@ textarea.input {
   width: 100%;
   height: 36px;
   padding: 0 10px;
-  border: 1.5px solid var(--line);
-  border-radius: 10px;
+  border: 1.5px solid var(--field-line);
+  border-radius: 9px;
   background: #fff;
 }
 
@@ -177,6 +189,7 @@ textarea.input {
 .input:focus {
   outline: none;
   border-color: var(--ink);
+  box-shadow: 0 0 0 3px var(--sticker);
 }
 
 .grid-2 {
@@ -190,10 +203,13 @@ textarea.input {
   gap: 14px;
 }
 
-/* 数据表：细线分隔、数字等宽，不用卡片阴影 */
+/* 数据表：白色面板、细线分隔、数字等宽 */
 .table-wrap {
+  position: relative;
   overflow-x: auto;
-  border-top: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 
 table {
@@ -204,7 +220,7 @@ table {
 
 th,
 td {
-  padding: 10px 12px;
+  padding: 12px 14px;
   text-align: left;
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
@@ -212,8 +228,12 @@ td {
 
 th {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 700;
   color: var(--graphite);
+}
+
+tbody tr:last-child > td {
+  border-bottom: 0;
 }
 
 td.num,
@@ -221,8 +241,17 @@ th.num {
   text-align: right;
 }
 
+/* 订单号这类编号列表头靠左，内容也靠左（data-start 由 v-cards 写入） */
+td.num[data-start] {
+  text-align: left;
+}
+
+td a:not(.btn) {
+  color: var(--violet);
+}
+
 tbody tr:hover {
-  background: #fdfbf7;
+  background: var(--row-hover);
 }
 
 .toolbar {
@@ -238,7 +267,9 @@ tbody tr:hover {
 }
 
 .empty {
-  padding: 40px 0;
+  padding: 56px 20px;
+  border: 2px dashed #c3c8d4;
+  border-radius: 14px;
   text-align: center;
   color: var(--graphite);
 }
@@ -278,4 +309,138 @@ tbody tr:hover {
   height: 1px;
   overflow: hidden;
   clip: rect(0 0 0 0);
+}
+
+/* 表格放不下时操作列固定在右侧，不用滚到头才能点 */
+@media (min-width: 721px) {
+  .table-wrap > table > thead > tr > th:last-child:not(.num),
+  .table-wrap > table > tbody > tr:not(.detail) > td:last-child:not(.num) {
+    position: sticky;
+    right: 0;
+    background: linear-gradient(90deg, transparent, var(--panel) 14px);
+  }
+  .table-wrap > table > tbody > tr:not(.detail):hover > td:last-child:not(.num) {
+    background: linear-gradient(90deg, transparent, var(--row-hover) 14px);
+  }
+}
+
+/* 手机：每行变成一张卡片，列名由 v-cards 指令写到 data-label */
+@media (max-width: 720px) {
+  .input,
+  select.input,
+  textarea.input {
+    height: 44px;
+    /* 小于 16px 时 iOS 聚焦会放大页面 */
+    font-size: 16px;
+  }
+  textarea.input {
+    height: auto;
+  }
+  .btn:not(.btn-link) {
+    height: 44px;
+  }
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
+  .toolbar .input {
+    flex: 1 1 140px;
+    width: auto;
+  }
+  .toolbar .spacer {
+    display: none;
+  }
+  .toolbar h2 {
+    margin-right: auto;
+  }
+
+  .table-wrap {
+    overflow: visible;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .cards,
+  .cards > tbody {
+    display: grid;
+    gap: 12px;
+    white-space: normal;
+  }
+  .cards > thead {
+    display: none;
+  }
+  .cards > tbody > tr {
+    display: grid;
+    padding: 10px 16px 14px;
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow-panel);
+  }
+  .cards > tbody > tr > td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 2px 8px;
+    padding: 4px 0;
+    border-bottom: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .cards > tbody > tr > td[data-label]:not([data-label=''])::before {
+    content: attr(data-label);
+    flex: none;
+    margin-right: auto;
+    padding-right: 12px;
+    font-family: var(--font-body);
+    font-size: 13px;
+    color: var(--graphite);
+  }
+  /* 第一列是编号或名称，当卡片标题 */
+  .cards > tbody > tr:not(.detail) > td:first-child {
+    margin-bottom: 4px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+    font-size: 15px;
+    font-weight: 700;
+  }
+  /* 空的备注之类不占一行 */
+  .cards > tbody > tr > td[data-empty] {
+    display: none;
+  }
+  /* 操作列：做成好点的按钮 */
+  .cards > tbody > tr > td[data-label=''] {
+    gap: 10px;
+    padding-top: 10px;
+  }
+  .cards > tbody > tr > td[data-label=''] > .btn-link {
+    flex: 1;
+    min-height: 40px;
+    border-radius: 9px;
+    background: var(--violet-mist);
+    font-weight: 700;
+  }
+  .cards > tbody > tr > td[data-label=''] > .btn-link.danger {
+    background: var(--danger-bg);
+  }
+  /* 展开的明细行接在上一张卡片下面 */
+  .cards > tbody > tr.detail {
+    margin-top: -18px;
+    padding: 4px 16px 12px;
+    border-radius: 0 0 14px 14px;
+  }
+  .cards > tbody > tr.detail > td {
+    display: block;
+    padding: 8px 0 0;
+    background: none;
+    text-align: left;
+  }
+  .cards .inner > tbody {
+    gap: 8px;
+  }
+  .cards .inner > tbody > tr {
+    padding: 4px 12px;
+    border-radius: 10px;
+    background: var(--paper);
+    box-shadow: none;
+  }
 }

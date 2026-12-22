@@ -119,15 +119,20 @@ onMounted(load)
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 .list li {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  padding: 16px 0;
+  padding: 18px 20px;
   border-bottom: 1px solid var(--line);
+}
+.list li:last-child {
+  border-bottom: 0;
 }
 .name {
   font-weight: 700;
@@ -158,7 +163,7 @@ code {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--line);
+  background: var(--field-line);
   cursor: pointer;
 }
 .switch[aria-checked='true'] {
@@ -183,8 +188,24 @@ code {
 }
 @media (max-width: 700px) {
   .list li {
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+  }
+  .text {
+    flex: 1 1 200px;
+  }
+  .control:has(.inline) {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .inline {
+    width: 100%;
+  }
+  .inline .input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
 }
 </style>

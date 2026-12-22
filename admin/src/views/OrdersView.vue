@@ -82,7 +82,7 @@ onMounted(load)
   <div v-else-if="data && !data.list.length" class="empty">没有符合条件的订单。</div>
   <template v-else-if="data">
     <div class="table-wrap">
-      <table>
+      <table v-cards>
         <thead>
           <tr>
             <th>订单号</th>

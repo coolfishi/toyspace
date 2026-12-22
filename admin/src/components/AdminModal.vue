@@ -68,16 +68,16 @@ watch(
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(34, 32, 30, 0.45);
+  background: rgba(5, 7, 28, 0.6);
 }
 .panel {
   width: min(520px, 100%);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 22px;
-  border-radius: 20px;
-  background: var(--paper);
-  box-shadow: 0 24px 60px rgba(34, 32, 30, 0.28);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(5, 7, 28, 0.35);
 }
 .panel.wide {
   width: min(760px, 100%);
@@ -106,5 +106,33 @@ footer {
   justify-content: flex-end;
   gap: 10px;
   margin-top: 20px;
+}
+header h2 {
+  font-size: 1.625rem;
+}
+.panel {
+  animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@media (max-width: 560px) {
+  .overlay {
+    align-items: end;
+    padding: 0;
+  }
+  .panel,
+  .panel.wide {
+    width: 100%;
+    max-height: calc(100dvh - 40px);
+    padding: 20px 18px max(18px, env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+  }
+  footer :deep(.btn) {
+    flex: 1;
+  }
 }
 </style>

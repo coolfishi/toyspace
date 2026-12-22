@@ -89,7 +89,7 @@ onMounted(load)
   <div v-else-if="data && !data.list.length" class="empty">没有符合条件的通知任务。</div>
   <template v-else-if="data">
     <div class="table-wrap">
-      <table>
+      <table v-cards>
         <thead>
           <tr>
             <th class="num">#</th>
@@ -143,7 +143,7 @@ onMounted(load)
   width: 160px;
 }
 .detail > td {
-  background: #fdfbf7;
+  background: var(--row-hover);
 }
 pre {
   margin: 0;

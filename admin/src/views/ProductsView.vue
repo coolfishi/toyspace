@@ -106,7 +106,7 @@ onMounted(load)
   <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
   <div v-else-if="!rows.length" class="empty">还没有商品，先新增一件。</div>
   <div v-else class="table-wrap">
-    <table>
+    <table v-cards>
       <thead>
         <tr>
           <th>商品 ID</th>

@@ -78,40 +78,42 @@ onMounted(load)
       </div>
     </section>
 
-    <section class="attention" aria-labelledby="att-title">
-      <h2 id="att-title">需要处理</h2>
-      <ul>
-        <li>
-          <span>退款处理中的订单</span>
-          <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="num">{{ data.pendingRefunds }}</RouterLink>
-        </li>
-        <li>
-          <span>发送失败的通知</span>
-          <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="num">{{ data.failedNotifies }}</RouterLink>
-        </li>
-      </ul>
-    </section>
+    <div class="columns">
+      <section class="attention" aria-labelledby="att-title">
+        <h2 id="att-title">需要处理</h2>
+        <ul>
+          <li>
+            <span>退款处理中的订单</span>
+            <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="num count" :class="{ zero: !data.pendingRefunds }">{{ data.pendingRefunds }}</RouterLink>
+          </li>
+          <li>
+            <span>发送失败的通知</span>
+            <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="num count" :class="{ zero: !data.failedNotifies }">{{ data.failedNotifies }}</RouterLink>
+          </li>
+        </ul>
+      </section>
 
-    <section class="attention" aria-labelledby="int-title">
-      <h2 id="int-title">接入状态</h2>
-      <ul>
-        <li>
-          <span>微信扫码登录</span>
-          <Badge :tone="data.integrations.wechat ? 'ok' : 'warn'" :label="data.integrations.wechat ? '已配置' : '未配置'" />
-        </li>
-        <li>
-          <span>支付宝支付</span>
-          <Badge
-            :tone="data.integrations.alipay ? 'ok' : 'warn'"
-            :label="data.integrations.payProvider === 'mock' ? '测试模式' : data.integrations.alipay ? '已配置' : '未配置'"
-          />
-        </li>
-        <li v-for="d in data.dcc" :key="d.key">
-          <span>{{ d.label }}</span>
-          <span class="num">{{ d.value ?? '未设置' }}</span>
-        </li>
-      </ul>
-    </section>
+      <section class="attention" aria-labelledby="int-title">
+        <h2 id="int-title">接入状态</h2>
+        <ul>
+          <li>
+            <span>微信扫码登录</span>
+            <Badge :tone="data.integrations.wechat ? 'ok' : 'warn'" :label="data.integrations.wechat ? '已配置' : '未配置'" />
+          </li>
+          <li>
+            <span>支付宝支付</span>
+            <Badge
+              :tone="data.integrations.alipay ? 'ok' : 'warn'"
+              :label="data.integrations.payProvider === 'mock' ? '测试模式' : data.integrations.alipay ? '已配置' : '未配置'"
+            />
+          </li>
+          <li v-for="d in data.dcc" :key="d.key">
+            <span>{{ d.label }}</span>
+            <span class="num">{{ d.value ?? '未设置' }}</span>
+          </li>
+        </ul>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -137,8 +139,9 @@ onMounted(load)
 }
 .figure {
   padding: 18px 20px;
-  border-radius: 16px;
-  background: var(--plinth);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 .figure.main {
   background: var(--ink);
@@ -146,30 +149,58 @@ onMounted(load)
 }
 .label {
   font-size: 13px;
-  opacity: 0.75;
+  font-weight: 700;
 }
 .value {
   margin-top: 4px;
-  font-size: 34px;
-  font-weight: 800;
-  line-height: 1.1;
+  font-family: var(--font-figure);
+  font-size: 44px;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
 }
 .figure.main .value {
-  color: #c9b2ff;
+  color: var(--sticker);
 }
 .sub {
   margin-top: 6px;
   font-size: 13px;
   opacity: 0.8;
 }
+.columns {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  align-items: start;
+  gap: 14px;
+}
 .attention {
-  max-width: 560px;
+  padding: 20px 20px 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 .attention ul {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  border-top: 2px solid var(--ink);
+}
+.attention li:last-child {
+  border-bottom: 0;
+}
+.attention .count {
+  min-width: 36px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  text-align: center;
+  text-decoration: none;
+}
+.attention .count:hover {
+  text-decoration: underline;
+}
+.attention .count.zero {
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .attention li {
   display: flex;
@@ -187,6 +218,15 @@ code {
 }
 @media (max-width: 860px) {
   .figures {
+    grid-template-columns: 1fr 1fr;
+  }
+  .figure.main {
+    grid-column: 1 / -1;
+  }
+  .figure {
+    padding: 14px 16px;
+  }
+  .columns {
     grid-template-columns: 1fr;
   }
 }

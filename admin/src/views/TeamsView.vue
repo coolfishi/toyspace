@@ -105,7 +105,7 @@ onMounted(load)
   <div v-else-if="data && !data.list.length" class="empty">没有符合条件的拼团队伍。</div>
   <template v-else-if="data">
     <div class="table-wrap">
-      <table>
+      <table v-cards>
         <thead>
           <tr>
             <th>队伍</th>
@@ -143,7 +143,7 @@ onMounted(load)
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
                 <p v-if="!members[t.team_id]" class="muted">正在加载成员…</p>
-                <table v-else class="inner">
+                <table v-else v-cards class="inner">
                   <thead>
                     <tr>
                       <th>用户</th>
@@ -204,14 +204,14 @@ onMounted(load)
   border-radius: inherit;
 }
 .bar.lock {
-  background: #c9b2ff;
+  background: #a9ace0;
 }
 .bar.paid {
   background: var(--violet);
 }
 .detail > td {
-  background: #fdfbf7;
-  padding: 8px 12px 14px 36px;
+  background: var(--row-hover);
+  padding: 8px 14px 14px 36px;
 }
 .inner th,
 .inner td {

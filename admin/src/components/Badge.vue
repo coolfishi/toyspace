@@ -9,8 +9,8 @@ defineProps<{ tone: 'ok' | 'warn' | 'danger' | 'violet' | 'muted'; label: string
 <style scoped>
 .badge {
   display: inline-block;
-  padding: 1px 9px;
-  border-radius: 999px;
+  padding: 2px 9px;
+  border-radius: 6px;
   font-size: 12px;
   font-weight: 700;
 }

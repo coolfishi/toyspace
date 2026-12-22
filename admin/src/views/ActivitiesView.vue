@@ -212,7 +212,7 @@ onMounted(load)
       </div>
       <div v-if="!activities.length" class="empty">还没有活动。先建一条优惠，再新增活动。</div>
       <div v-else class="table-wrap">
-        <table>
+        <table v-cards>
           <thead>
             <tr>
               <th>活动</th>
@@ -262,7 +262,7 @@ onMounted(load)
       </div>
       <div v-if="!discounts.length" class="empty">还没有优惠规则。</div>
       <div v-else class="table-wrap">
-        <table>
+        <table v-cards>
           <thead>
             <tr>
               <th>名称</th>

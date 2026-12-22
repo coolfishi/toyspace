@@ -161,12 +161,12 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   padding: 18px 20px;
   border-radius: 14px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  box-shadow: var(--shadow-panel);
 }
 
 .summary h2 {
   margin: 2px 0 6px;
-  font-size: 20px;
+  font-size: 1.75rem;
 }
 
 .facts {
@@ -204,8 +204,11 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   position: relative;
   display: grid;
   gap: 4px;
-  margin: 24px 0 0;
-  padding: 0;
+  margin: 14px 0 0;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
   list-style: none;
   counter-reset: step;
 }
@@ -238,10 +241,10 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 .timeline li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 13.5px;
+  left: 13px;
   top: 38px;
   bottom: -6px;
-  width: 1px;
+  width: 2px;
   background: var(--line);
 }
 
