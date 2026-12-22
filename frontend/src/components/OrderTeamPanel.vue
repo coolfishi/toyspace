@@ -14,6 +14,8 @@ const remaining = computed(() => props.team.validEndTime - now.value)
 // 到期后即使接口还没刷新，也按已结束展示
 const state = computed(() => (props.team.state === 'open' && remaining.value <= 0 ? 'failed' : props.team.state))
 const left = computed(() => Math.max(0, props.team.targetCount - props.team.completeCount))
+// 自己还没付款时，“去付款”才是主按钮
+const mePaid = computed(() => props.team.members.some((m) => m.isMe && m.paid))
 const empty = computed(() => Math.max(0, props.team.targetCount - props.team.members.length))
 </script>
 
@@ -35,8 +37,8 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         />
       </template>
       <template v-else>
-        <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，还差
-        <strong class="num">{{ left }}</strong> 人，<span class="keep"
+        <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，<span class="keep">还差 <strong class="num">{{ left }}</strong> 人，</span
+        ><span class="keep"
           >剩余
           <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
@@ -49,7 +51,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </template>
     </p>
 
-    <ul class="members" :aria-label="`队伍成员 ${team.members.length}/${team.targetCount}`">
+    <ul class="members" :class="{ many: team.targetCount > 3 }" :aria-label="`队伍成员 ${team.members.length}/${team.targetCount}`">
       <li
         v-for="(m, i) in team.members"
         :key="i"
@@ -74,6 +76,10 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         </span>
       </li>
     </ul>
+    <!-- 手机上座位缩成一排圆点，邀请单独给一个好点的按钮 -->
+    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId)">
+      邀请朋友
+    </button>
 
     <p class="foot">
       <span class="num">队伍号 {{ team.teamId }}</span>
@@ -252,26 +258,77 @@ button.vacant .who {
   color: var(--graphite);
 }
 
-/* 最窄的手机也排两列，十人团不会拉得太长 */
-@media (max-width: 350px) {
+.call {
+  display: none;
+}
+
+@media (max-width: 600px) {
   .panel {
-    padding-inline: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px 14px;
+  }
+  .headline,
+  .foot {
+    grid-column: 1 / -1;
+  }
+  .call {
+    display: inline-flex;
   }
   .members {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 6px;
   }
-  .member {
-    column-gap: 6px;
-    padding-inline: 6px;
+  /* 没有邀请按钮、或人多一行放不下时，座位占满整行 */
+  .members:nth-last-child(2),
+  .members.many {
+    grid-column: 1 / -1;
+  }
+  .members.many + .call {
+    grid-column: 1 / -1;
+  }
+  .member,
+  button.vacant {
+    position: relative;
+    grid-template-columns: 52px;
+    justify-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    text-align: center;
   }
   .dot {
-    width: 24px;
-    height: 24px;
+    grid-row: auto;
+    width: 38px;
+    height: 38px;
+  }
+  /* 圆点里已经有“我”或首字，名字只留给读屏 */
+  .who {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .paid {
+    white-space: nowrap;
+  }
+  .many .vacant .paid {
+    display: none;
+  }
+  .many .vacant {
+    align-self: start;
   }
   .tag {
-    margin-left: 0;
-    padding: 0 3px;
+    position: absolute;
+    top: -5px;
+    right: 0;
+    margin: 0;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 1.5;
   }
 }
 </style>

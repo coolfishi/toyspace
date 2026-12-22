@@ -363,7 +363,7 @@ onMounted(async () => {
             </p>
             <p class="status">
               <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o).label }}</span>
-              <span v-if="orderStatusView(o).note && !isConfirming(o)" class="note">{{ orderStatusView(o).note }}</span>
+              <span v-if="orderStatusView(o).note && !isConfirming(o)" class="note" :class="{ spare: isUnpaid(o) || (o.team?.state === 'open' && isTeamShown(o)) }">{{ orderStatusView(o).note }}</span>
               <button
                 v-if="o.team"
                 type="button"
@@ -746,6 +746,10 @@ h1 {
   }
   .status {
     margin-top: 4px;
+  }
+  /* 按钮或下面的拼团面板已经说清楚了，窄屏不再重复 */
+  .note.spare {
+    display: none;
   }
   .shelf {
     margin-top: 40px;
