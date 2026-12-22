@@ -24,3 +24,19 @@ export function takeReloadScroll(): { top: number } | null {
     return null
   }
 }
+
+/** 接口数据后到会把页面撑高：几秒内跟着对准原位置，用户一动手就停 */
+export function holdScroll(top: number, ms = 5000) {
+  if (typeof ResizeObserver === 'undefined') return
+  const stopEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+  const apply = () => window.scrollTo({ top, behavior: 'instant' })
+  const observer = new ResizeObserver(apply)
+  const timer = window.setTimeout(stop, ms)
+  function stop() {
+    observer.disconnect()
+    window.clearTimeout(timer)
+    stopEvents.forEach((name) => window.removeEventListener(name, stop))
+  }
+  stopEvents.forEach((name) => window.addEventListener(name, stop, { passive: true }))
+  observer.observe(document.body)
+}

@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
 import { createRouter, createWebHistory, START_LOCATION, type RouterHistory } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
-import { takeReloadScroll } from './reloadScroll'
+import { holdScroll, takeReloadScroll } from './reloadScroll'
 
 export function createAppRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
   const router = createRouter({
@@ -29,7 +29,10 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         await router.isReady()
         await nextTick()
         const reloaded = takeReloadScroll()
-        if (reloaded) return reloaded
+        if (reloaded) {
+          holdScroll(reloaded.top)
+          return reloaded
+        }
       }
       if (saved) return saved
       if (to.hash) {
