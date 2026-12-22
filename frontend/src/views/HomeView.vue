@@ -809,4 +809,29 @@ h2 {
     font-size: 1.0625rem;
   }
 }
+
+/* 小笔记本：窗口矮，首屏收紧，让三只盒子和价格都露出来 */
+@media (min-width: 1000px) and (min-height: 501px) and (max-height: 740px) {
+  .hero-copy {
+    padding-block: 28px;
+  }
+  .hero-copy h1 {
+    font-size: 7.25rem;
+  }
+  .hero-copy p {
+    margin-top: 14px;
+    font-size: var(--t-md);
+  }
+  .hero-actions {
+    margin-top: 20px;
+  }
+  .hero-shelf {
+    justify-self: end;
+    width: min(100%, 580px);
+    margin-top: 44px;
+  }
+  .shelf {
+    padding-top: 104px;
+  }
+}
 </style>

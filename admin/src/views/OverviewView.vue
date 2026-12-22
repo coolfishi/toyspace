@@ -73,7 +73,7 @@ onMounted(load)
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <div v-else-if="data" class="stack">
+  <div v-else-if="data" class="stack readable">
     <div v-if="downgraded" class="alert" role="alert">
       降级开关已开启，用户现在无法参与拼团。
       <RouterLink to="/switches">去运行开关关闭</RouterLink>

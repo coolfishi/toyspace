@@ -98,54 +98,56 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 </script>
 
 <template>
-  <form class="toolbar" @submit.prevent="submit">
-    <input
-      v-model="input"
-      class="input search"
-      inputmode="numeric"
-      maxlength="12"
-      placeholder="输入 12 位商城订单号"
-      aria-label="订单号"
-    />
-    <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
-    <span class="spacer" />
-    <span class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
-  </form>
+  <div class="readable">
+    <form class="toolbar" @submit.prevent="submit">
+      <input
+        v-model="input"
+        class="input search"
+        inputmode="numeric"
+        maxlength="12"
+        placeholder="输入 12 位商城订单号"
+        aria-label="订单号"
+      />
+      <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
+      <span class="spacer" />
+      <span class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
+    </form>
 
-  <StateNote v-if="error" kind="error" title="没有查出来" :detail="error" />
-  <p v-else-if="loading" class="muted">正在查询…</p>
-  <StateNote v-else-if="!order" title="查一笔订单的全过程" detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。" />
+    <StateNote v-if="error" kind="error" title="没有查出来" :detail="error" />
+    <p v-else-if="loading" class="muted">正在查询…</p>
+    <StateNote v-else-if="!order" title="查一笔订单的全过程" detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。" />
 
-  <template v-else-if="order && timeline">
-    <section class="summary" aria-label="订单摘要">
-      <div>
-        <p class="muted">订单 <span class="num">{{ order.order_id }}</span></p>
-        <h2>{{ order.product_name }}</h2>
-        <p class="facts">
-          <span>{{ Number(order.market_type) === 1 ? '拼团' : '单独购买' }}</span>
-          <span>实付 {{ fmtMoney(order.pay_amount) }}</span>
-          <span v-if="team">
-            队伍 <span class="num">{{ team.team_id }}</span>：{{ team.complete_count }}/{{ team.target_count }} 人付款，截止
-            {{ fmtTime(team.valid_end_time) }}
-          </span>
-        </p>
-      </div>
-      <p class="now" :class="timeline.summaryTone">{{ timeline.summary }}</p>
-    </section>
-
-    <!-- 编号表示事件的先后顺序 -->
-    <ol class="timeline">
-      <li v-for="s in timeline.steps" :key="s.key" :class="s.tone">
-        <div class="head">
-          <h3>{{ s.title }}</h3>
-          <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
-          <span class="source">{{ s.source }}</span>
+    <template v-else-if="order && timeline">
+      <section class="summary" aria-label="订单摘要">
+        <div>
+          <p class="muted">订单 <span class="num">{{ order.order_id }}</span></p>
+          <h2>{{ order.product_name }}</h2>
+          <p class="facts">
+            <span>{{ Number(order.market_type) === 1 ? '拼团' : '单独购买' }}</span>
+            <span>实付 {{ fmtMoney(order.pay_amount) }}</span>
+            <span v-if="team">
+              队伍 <span class="num">{{ team.team_id }}</span>：{{ team.complete_count }}/{{ team.target_count }} 人付款，截止
+              {{ fmtTime(team.valid_end_time) }}
+            </span>
+          </p>
         </div>
-        <p class="detail">{{ s.detail }}</p>
-        <p class="at num">{{ s.at ? fmtTime(s.at) : '—' }}</p>
-      </li>
-    </ol>
-  </template>
+        <p class="now" :class="timeline.summaryTone">{{ timeline.summary }}</p>
+      </section>
+
+      <!-- 编号表示事件的先后顺序 -->
+      <ol class="timeline">
+        <li v-for="s in timeline.steps" :key="s.key" :class="s.tone">
+          <div class="head">
+            <h3>{{ s.title }}</h3>
+            <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
+            <span class="source">{{ s.source }}</span>
+          </div>
+          <p class="detail">{{ s.detail }}</p>
+          <p class="at num">{{ s.at ? fmtTime(s.at) : '—' }}</p>
+        </li>
+      </ol>
+    </template>
+  </div>
 </template>
 
 <style scoped>

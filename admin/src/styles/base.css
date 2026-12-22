@@ -538,3 +538,10 @@ p,
 small {
   text-wrap: pretty;
 }
+
+/* 大显示器：卡片和时间线类页面限宽，内容和右侧时间不会隔太远；表格仍铺满 */
+@media (min-width: 1500px) {
+  .readable {
+    max-width: 1180px;
+  }
+}
