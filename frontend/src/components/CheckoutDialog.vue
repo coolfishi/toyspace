@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useInvite } from '@/composables/useInvite'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
@@ -30,6 +31,7 @@ const busy = ref(false)
 const error = ref('')
 const order = ref<Order | null>(null)
 const result = ref<Result | null>(null)
+const paidOrder = ref<Order | null>(null)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
@@ -167,6 +169,7 @@ async function settle(action: 'confirm' | 'cancel') {
   try {
     const settled = await api.settleDemoPayment(props.user, order.value.orderId, action)
     order.value = settled
+    paidOrder.value = settled
     result.value = describe(settled, action === 'cancel')
     phase.value = 'result'
     emit('changed')
@@ -212,6 +215,7 @@ async function checkPayment(): Promise<boolean> {
     const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
     if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
       error.value = ''
+      paidOrder.value = found
       result.value = describe(found)
       phase.value = 'result'
       emit('changed')
@@ -235,6 +239,15 @@ async function checkNow() {
   error.value = ''
   notYet.value = !(await checkPayment())
 }
+
+/** 付款成功但还缺人：主按钮换成邀请朋友 */
+const invite = useInvite()
+const inviteTeamId = ref<string | null>(null)
+watch(result, () => {
+  const r = result.value
+  const open = r?.tone === 'success' && !!r.seats && r.seats.filled < r.seats.total
+  inviteTeamId.value = open ? (paidOrder.value?.team?.teamId ?? props.request?.teamId ?? null) : null
+})
 
 const locked = computed(() => busy.value || phase.value === 'cashier')
 </script>
@@ -327,7 +340,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </template>
       <template v-else>
         <RouterLink to="/orders" class="btn btn-secondary" @click="emit('close')">查看订单</RouterLink>
-        <button type="button" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</button>
+        <button v-if="inviteTeamId" type="button" class="btn btn-primary" data-autofocus @click="invite(product.id, inviteTeamId)">
+          邀请朋友
+        </button>
+        <button v-else type="button" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</button>
       </template>
     </template>
   </BaseModal>

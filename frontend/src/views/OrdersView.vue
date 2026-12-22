@@ -5,6 +5,7 @@ import BaseModal from '@/components/BaseModal.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import GoodsStrip from '@/components/GoodsStrip.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
+import { useInvite } from '@/composables/useInvite'
 import PriceTag from '@/components/PriceTag.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
@@ -46,6 +47,7 @@ const pendingPay = ref(readPendingPayment())
 // 地址里的参数只决定显示什么，付没付款以服务器返回的订单状态为准
 const returned = String(route.query.out_trade_no ?? '')
 const justPaid = ref(/^[\w-]{6,64}$/.test(returned))
+const invite = useInvite()
 const paidOrder = ref<Order | null>(null)
 // 支付页是新开的窗口，付完可以直接关掉
 const inPayWindow = window.name === PAY_WINDOW
@@ -313,9 +315,19 @@ onMounted(async () => {
       </svg>
       <p>
         <strong>付款成功</strong><br />
-        {{ paidOrder.team?.state === 'open' ? '名额已锁定，把商品分享给朋友，人齐就成团。' : '订单已支付，等待发货。' }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
+        {{ paidOrder.team?.state === 'open' ? '名额已锁定，喊朋友来，人齐就成团。' : '订单已支付，等待发货。' }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
       </p>
-      <button type="button" class="btn btn-quiet" @click="paidOrder = null">知道了</button>
+      <div class="paid-acts">
+        <button
+          v-if="paidOrder.team?.state === 'open' && paidOrder.productId"
+          type="button"
+          class="btn btn-primary btn-small"
+          @click="invite(paidOrder.productId, paidOrder.team.teamId)"
+        >
+          邀请朋友
+        </button>
+        <button type="button" class="btn btn-quiet" @click="paidOrder = null">知道了</button>
+      </div>
     </div>
 
     <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
@@ -503,8 +515,15 @@ h1 {
   color: var(--ok);
 }
 
-.pending .btn {
+.pending > .btn,
+.paid-acts {
   margin-left: auto;
+}
+
+.paid-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .list {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import type { OrderTeam } from '@/types'
 import { formatCountdown } from '@/utils/format'
@@ -7,6 +8,7 @@ import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ team: OrderTeam; productId?: string }>()
 
+const invite = useInvite()
 const now = useNow()
 const remaining = computed(() => props.team.validEndTime - now.value)
 // 到期后即使接口还没刷新，也按已结束展示
@@ -65,9 +67,9 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
     <p class="foot">
       <span class="num">队伍号 {{ team.teamId }}</span>
-      <RouterLink v-if="state === 'open' && productId" :to="`/products/${productId}`" class="link">
-        去商品页邀请好友参团
-      </RouterLink>
+      <button v-if="state === 'open' && left > 0 && productId" type="button" class="link" @click="invite(productId, team.teamId)">
+        邀请朋友参团
+      </button>
     </p>
   </div>
 </template>
@@ -202,6 +204,13 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .link {
   position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
   color: var(--violet);
   font-weight: 700;
 }

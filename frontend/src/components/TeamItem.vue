@@ -10,7 +10,7 @@ const props = defineProps<{
   busy?: boolean
   disabledReason?: string
 }>()
-defineEmits<{ join: [team: Team] }>()
+defineEmits<{ join: [team: Team]; invite: [team: Team] }>()
 
 const now = useNow()
 const remaining = computed(() => props.team.validEndTime - now.value)
@@ -18,6 +18,9 @@ const expired = computed(() => remaining.value <= 0)
 const full = computed(() => props.team.lockCount >= props.team.targetCount)
 const done = computed(() => props.team.completeCount >= props.team.targetCount)
 const left = computed(() => Math.max(0, props.team.targetCount - props.team.lockCount))
+
+/** 自己的团还缺人：按钮换成喊朋友来 */
+const canInvite = computed(() => !!props.team.isMine && !expired.value && !full.value && !done.value)
 
 const blockedLabel = computed(() => {
   if (done.value) return '已成团'
@@ -55,7 +58,9 @@ const blockedLabel = computed(() => {
         </template>
       </p>
     </div>
+    <button v-if="canInvite" type="button" class="btn btn-small btn-secondary" @click="$emit('invite', team)">邀请朋友</button>
     <button
+      v-else
       type="button"
       class="btn btn-small"
       :class="blockedLabel ? 'btn-secondary' : 'btn-primary'"
