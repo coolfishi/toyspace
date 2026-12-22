@@ -4,6 +4,7 @@ import { AdminError, api } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { useLoader } from '@/loader'
 import { toast } from '@/toast'
 
 interface Item {
@@ -18,8 +19,6 @@ interface Item {
 
 const items = ref<Item[]>([])
 const drafts = ref<Record<string, string>>({})
-const loading = ref(true)
-const error = ref('')
 const saving = ref<string | null>(null)
 const failed = ref('')
 const pending = ref<{ item: Item; value: string } | null>(null)
@@ -33,17 +32,12 @@ function take(list: Item[]) {
   drafts.value = { ...Object.fromEntries(list.map((i) => [i.key, i.value ?? ''])), ...Object.fromEntries(kept) }
 }
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    take(await api<Item[]>('/dcc'))
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-  }
-}
+const { loading, error, load } = useLoader(
+  () => api<Item[]>('/dcc'),
+  (list) => {
+    if (!saving.value) take(list)
+  },
+)
 
 let timer = 0
 /** 保存后在后台核对一次；读不到就保持刚保存的样子，不把整页换成错误提示 */

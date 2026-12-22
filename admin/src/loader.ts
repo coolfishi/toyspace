@@ -1,0 +1,90 @@
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+
+/** 顶栏上的“几点更新 · 刷新”，由当前页面登记 */
+export const freshness = reactive<{ at: number; busy: boolean; failed: boolean; run: (() => void) | null }>({
+  at: 0,
+  busy: false,
+  failed: false,
+  run: null,
+})
+
+interface Options {
+  /** 停在页面上时每隔多久悄悄更新一次；不填就只在回来时更新 */
+  every?: number
+  /** 离开多久再回来才更新 */
+  stale?: number
+}
+
+/**
+ * 页面数据的加载：
+ * - load：换条件、翻页时用，出错整块提示；
+ * - 悄悄更新：放久了回来、点顶栏刷新时用，失败就留着原来的数据。
+ * 连着点筛选时，先发的请求后回来也不会盖掉新结果。
+ */
+export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void, options: Options = {}) {
+  const loading = ref(true)
+  const error = ref('')
+  let seq = 0
+
+  async function run(quiet: boolean) {
+    const mine = ++seq
+    if (quiet) freshness.busy = true
+    else {
+      loading.value = true
+      error.value = ''
+    }
+    try {
+      const data = await fetcher()
+      if (mine !== seq) return
+      apply(data)
+      error.value = ''
+      freshness.at = Date.now()
+      freshness.failed = false
+    } catch (e) {
+      if (mine !== seq) return
+      if (quiet && !error.value) freshness.failed = true
+      else error.value = e instanceof Error ? e.message : '加载失败'
+    } finally {
+      if (mine === seq) {
+        loading.value = false
+        freshness.busy = false
+      }
+    }
+  }
+
+  const refresh = () => {
+    // 正在换条件，结果马上就来，不用再查一遍
+    if (loading.value) return
+    void run(!error.value)
+  }
+
+  const { every = 0, stale = 60_000 } = options
+  let timer = 0
+  let leftAt = 0
+  function onVisible() {
+    if (document.hidden) {
+      leftAt = Date.now()
+      return
+    }
+    if (leftAt && Date.now() - leftAt >= stale) refresh()
+    leftAt = 0
+  }
+  const onOnline = () => {
+    if (error.value || freshness.failed) refresh()
+  }
+  onMounted(() => {
+    Object.assign(freshness, { at: 0, busy: false, failed: false, run: refresh })
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    if (every) timer = window.setInterval(() => !document.hidden && !error.value && refresh(), every)
+  })
+  onBeforeUnmount(() => {
+    seq++
+    if (freshness.run === refresh) Object.assign(freshness, { at: 0, busy: false, failed: false, run: null })
+    document.removeEventListener('visibilitychange', onVisible)
+    window.removeEventListener('online', onOnline)
+    clearInterval(timer)
+  })
+
+  return { loading, error, load: () => run(false), refresh }
+}

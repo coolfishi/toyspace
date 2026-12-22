@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
+import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -38,26 +39,22 @@ const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Order> | null>(null)
-const loading = ref(true)
-const error = ref('')
 const phone = usePhone()
 const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (o) => o.order_time))
 const options = [{ value: '', label: '全部' }, ...Object.entries(orderStatuses).map(([value, s]) => ({ value, label: s.label }))]
 
+const { loading, error, load: fetchList } = useLoader(
+  () => api<Page<Order>>(`/orders?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`),
+  (d) => {
+    data.value = d
+  },
+)
+
 async function load() {
   memo.save()
-  loading.value = true
-  error.value = ''
-  try {
-    const q = new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })
-    data.value = await api<Page<Order>>(`/orders?${q}`)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-    memo.restoreScroll()
-  }
+  await fetchList()
+  memo.restoreScroll()
 }
 
 function search() {

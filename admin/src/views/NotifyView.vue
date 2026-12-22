@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtShortTime, type Page } from '@/api'
+import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -46,8 +47,6 @@ const status = ref(queryText(route.query.status))
 const page = ref(1)
 const memo = rememberList({ status, page })
 const data = ref<Page<Task> | null>(null)
-const loading = ref(true)
-const error = ref('')
 const phone = usePhone()
 const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (t) => t.create_time))
@@ -55,19 +54,17 @@ const options = [{ value: '', label: '全部' }, ...Object.entries(statusView).m
 const retrying = ref<number | null>(null)
 const shown = ref<number | null>(null)
 
+const { loading, error, load: fetchList } = useLoader(
+  () => api<Page<Task>>(`/notify-tasks?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value })}`),
+  (d) => {
+    data.value = d
+  },
+)
+
 async function load() {
   memo.save()
-  loading.value = true
-  error.value = ''
-  try {
-    const q = new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value })
-    data.value = await api<Page<Task>>(`/notify-tasks?${q}`)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-    memo.restoreScroll()
-  }
+  await fetchList()
+  memo.restoreScroll()
 }
 
 async function retry(t: Task) {

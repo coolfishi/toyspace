@@ -6,6 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
+import { useLoader } from '@/loader'
 import { usePhone } from '@/media'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
@@ -30,8 +31,6 @@ interface Activity {
 
 const rows = ref<Sku[]>([])
 const activities = ref<Activity[]>([])
-const loading = ref(true)
-const error = ref('')
 
 const editing = ref<string | null>(null)
 const open = ref(false)
@@ -64,17 +63,12 @@ function askDelete() {
   open.value = false
 }
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    ;[rows.value, activities.value] = await Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')])
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-  }
-}
+const { loading, error, load } = useLoader(
+  () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
+  (d) => {
+    ;[rows.value, activities.value] = d
+  },
+)
 
 function create() {
   editing.value = null
@@ -140,7 +134,7 @@ useDrafts(load, () => {
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
-  <Loading v-if="loading" />
+  <Loading v-if="loading && !rows.length" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>

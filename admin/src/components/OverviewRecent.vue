@@ -32,20 +32,28 @@ interface Block<T> {
 const orders = reactive<Block<Order>>({ rows: null, error: '' }) as Block<Order>
 const teams = reactive<Block<Team>>({ rows: null, error: '' }) as Block<Team>
 
-async function load<T>(block: Block<T>, path: string, size: number) {
-  block.error = ''
+async function load<T>(block: Block<T>, path: string, size: number, quiet = false) {
+  if (!quiet) block.error = ''
   try {
     block.rows = (await api<Page<T>>(path)).list.slice(0, size)
+    block.error = ''
   } catch (e) {
-    block.error = e instanceof Error ? e.message : '加载失败'
+    // 悄悄更新没成功：有旧数据就留着
+    if (!quiet || !block.rows) block.error = e instanceof Error ? e.message : '加载失败'
   }
 }
-const loadOrders = () => load(orders, '/orders?page=1&pageSize=6', 6)
-const loadTeams = () => load(teams, '/teams?page=1&pageSize=5&status=0', 3)
+const loadOrders = (quiet = false) => load(orders, '/orders?page=1&pageSize=6', 6, quiet)
+const loadTeams = (quiet = false) => load(teams, '/teams?page=1&pageSize=5&status=0', 3, quiet)
 
 onMounted(() => {
   loadOrders()
   loadTeams()
+})
+defineExpose({
+  refresh() {
+    loadOrders(true)
+    loadTeams(true)
+  },
 })
 </script>
 
@@ -55,7 +63,7 @@ onMounted(() => {
       <h2 id="recent-orders">最近订单</h2>
       <RouterLink to="/orders">全部订单</RouterLink>
     </div>
-    <p v-if="orders.error" class="none" role="alert">没有加载出来：{{ orders.error }} <button type="button" class="btn btn-link" @click="loadOrders">重试</button></p>
+    <p v-if="orders.error" class="none" role="alert">没有加载出来：{{ orders.error }} <button type="button" class="btn btn-link" @click="loadOrders()">重试</button></p>
     <div v-else-if="!orders.rows" class="ghost" role="status">
       <span class="visually-hidden">正在加载最近订单</span>
       <i v-for="i in 6" :key="i" aria-hidden="true" />
@@ -80,7 +88,7 @@ onMounted(() => {
       <h2 id="recent-teams">进行中的队伍</h2>
       <RouterLink :to="{ path: '/teams', query: { status: '0' } }">全部队伍</RouterLink>
     </div>
-    <p v-if="teams.error" class="none" role="alert">没有加载出来：{{ teams.error }} <button type="button" class="btn btn-link" @click="loadTeams">重试</button></p>
+    <p v-if="teams.error" class="none" role="alert">没有加载出来：{{ teams.error }} <button type="button" class="btn btn-link" @click="loadTeams()">重试</button></p>
     <div v-else-if="!teams.rows" class="ghost" role="status">
       <span class="visually-hidden">正在加载进行中的队伍</span>
       <i v-for="i in 3" :key="i" aria-hidden="true" />

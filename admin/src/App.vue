@@ -5,6 +5,7 @@ import { clearToken, session } from './api'
 import { clearDrafts } from './formDraft'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
+import { freshness } from './loader'
 import { toasts } from './toast'
 
 const route = useRoute()
@@ -12,6 +13,13 @@ const router = useRouter()
 const navOpen = ref(false)
 const reload = () => window.location.reload()
 const inShell = computed(() => route.name !== 'login' && !!session.token)
+
+/** 顶栏写清数据是几点的；没更新成功也要说，免得把旧数据当新的 */
+const freshText = computed(() => {
+  const d = new Date(freshness.at)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${freshness.failed ? '的数据，没能更新' : '更新'}`
+})
 
 const groups = [
   { label: '经营', items: [{ to: '/', icon: 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-3H4zM14 7h6V4h-6z', name: '概览' }] },
@@ -119,6 +127,10 @@ function logout() {
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
         </button>
         <h1>{{ route.meta.title }}</h1>
+        <button v-if="freshness.run && freshness.at" type="button" class="fresh" :class="{ busy: freshness.busy, failed: freshness.failed }" :aria-label="`刷新，${freshText}`" :disabled="freshness.busy" @click="freshness.run()">
+          <span class="when num" aria-hidden="true">{{ freshText }}</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 11a8 8 0 1 0-.6 4.2M20 4.5V11h-6.5" /></svg>
+        </button>
       </header>
       <main class="content" tabindex="-1">
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
@@ -289,6 +301,46 @@ nav {
   padding: 28px 32px 0;
 }
 
+.fresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--graphite);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .fresh:hover {
+    background: rgba(22, 26, 58, 0.07);
+    color: var(--ink);
+  }
+}
+.fresh svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fresh.failed {
+  color: var(--danger);
+}
+.fresh.busy svg {
+  animation: turn 0.8s linear infinite;
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .menu {
   display: none;
   border: 0;
@@ -410,6 +462,21 @@ nav {
   }
   .top h1 {
     font-size: 1.5rem;
+  }
+  .fresh {
+    min-height: 44px;
+    margin-right: -10px;
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .fresh.failed {
+    color: var(--sticker);
+  }
+  .fresh:focus-visible {
+    outline-color: var(--sticker);
+  }
+  .fresh:not(.failed):hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
   }
   .menu {
     display: grid;

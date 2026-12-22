@@ -5,6 +5,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import OverviewRecent from '@/components/OverviewRecent.vue'
+import { useLoader } from '@/loader'
 import { usePhone } from '@/media'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
@@ -21,20 +22,17 @@ interface Overview {
 
 const phone = usePhone()
 const data = ref<Overview | null>(null)
-const error = ref('')
-const loading = ref(true)
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    data.value = await api<Overview>('/overview')
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-  }
-}
+const recent = ref<InstanceType<typeof OverviewRecent> | null>(null)
+// 概览常开着看，每分钟更新一次
+const { loading, error, load } = useLoader(
+  () => api<Overview>('/overview'),
+  (d) => {
+    data.value = d
+    recent.value?.refresh()
+  },
+  { every: 60_000 },
+)
 
 const paid = computed(() => {
   const t = data.value?.todayOrders ?? {}
@@ -72,7 +70,7 @@ onMounted(load)
 </script>
 
 <template>
-  <Loading v-if="loading" kind="overview" />
+  <Loading v-if="loading && !data" kind="overview" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -162,7 +160,7 @@ onMounted(load)
       </section>
 
       <!-- 手机上底部标签栏一点就到，不重复 -->
-      <OverviewRecent v-if="!phone" />
+      <OverviewRecent ref="recent" v-if="!phone" />
     </div>
   </div>
 </template>

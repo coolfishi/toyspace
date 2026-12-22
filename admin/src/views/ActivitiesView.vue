@@ -6,6 +6,7 @@ import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
+import { useLoader } from '@/loader'
 import { usePhone } from '@/media'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
@@ -63,21 +64,14 @@ function describe(plan: string | null, expr: string | null) {
 
 const activities = ref<Activity[]>([])
 const discounts = ref<Discount[]>([])
-const loading = ref(true)
-const error = ref('')
 const busy = ref(false)
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    ;[activities.value, discounts.value] = await Promise.all([api<Activity[]>('/activities'), api<Discount[]>('/discounts')])
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-  }
-}
+const { loading, error, load } = useLoader(
+  () => Promise.all([api<Activity[]>('/activities'), api<Discount[]>('/discounts')]),
+  (d) => {
+    ;[activities.value, discounts.value] = d
+  },
+)
 
 // ---- 活动编辑 ----
 const actOpen = ref(false)
@@ -256,7 +250,7 @@ useDrafts(load, () => {
 </script>
 
 <template>
-  <Loading v-if="loading" />
+  <Loading v-if="loading && !activities.length" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>

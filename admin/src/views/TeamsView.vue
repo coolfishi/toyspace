@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
+import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -38,8 +39,6 @@ const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Team> | null>(null)
-const loading = ref(true)
-const error = ref('')
 const phone = usePhone()
 const tablet = useTablet()
 const options = [{ value: '', label: '全部' }, ...Object.entries(teamStatus).map(([value, s]) => ({ value, label: s.label }))]
@@ -47,19 +46,21 @@ const expanded = ref<string | null>(null)
 const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
 
+const { loading, error, load: fetchList } = useLoader(
+  () => api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`),
+  (d) => {
+    data.value = d
+    // 成员是按队伍单独查的，列表换新了也重新查展开的那一个
+    const open = expanded.value
+    members.value = open && members.value[open] ? { [open]: members.value[open] } : {}
+    if (open && members.value[open]) loadMembers(open)
+  },
+)
+
 async function load() {
   memo.save()
-  loading.value = true
-  error.value = ''
-  try {
-    const q = new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })
-    data.value = await api<Page<Team>>(`/teams?${q}`)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-    memo.restoreScroll()
-  }
+  await fetchList()
+  memo.restoreScroll()
 }
 
 function search() {
