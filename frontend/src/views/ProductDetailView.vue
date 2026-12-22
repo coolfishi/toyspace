@@ -8,6 +8,7 @@ import ProductShelf from '@/components/ProductShelf.vue'
 import SeatRow from '@/components/SeatRow.vue'
 import { xrayEnabled } from '@/xray/trace'
 import StateBlock from '@/components/StateBlock.vue'
+import NotFoundView from './NotFoundView.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
@@ -150,11 +151,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 </script>
 
 <template>
-  <div v-if="!product" class="container missing">
-    <StateBlock kind="empty" title="没有找到这件商品" detail="链接可能写错了，或者商品已经下架。">
-      <RouterLink to="/" class="btn btn-primary btn-small">回到首页</RouterLink>
-    </StateBlock>
-  </div>
+  <NotFoundView v-if="!product" title="没有找到这件商品" />
 
   <article v-else class="container detail" :class="{ 'has-bar': purchasability.ok }">
     <nav class="crumbs" aria-label="当前位置">
@@ -348,10 +345,6 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 </template>
 
 <style scoped>
-.missing {
-  padding-top: 64px;
-}
-
 .detail {
   padding-top: 20px;
 }
