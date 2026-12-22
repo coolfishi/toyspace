@@ -129,6 +129,11 @@ function gapOf(i: number) {
   return gapText(prev?.at ?? null, steps[i].at)
 }
 
+/** “01-01 00:00” 这样的时间不从中间断行 */
+function keepDates(text: string) {
+  return text.replace(/(\d{2})-(\d{2}) (\d{2}:\d{2})/g, '$1\u2060-\u2060$2\u00a0$3')
+}
+
 const toneBadge: Record<Tone, 'ok' | 'violet' | 'warn' | 'danger'> = { ok: 'ok', wait: 'violet', warn: 'warn', fail: 'danger' }
 const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn: '注意', fail: '失败' }
 </script>
@@ -191,7 +196,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
             </span>
           </p>
         </div>
-        <p class="now" :class="timeline.summaryTone">{{ timeline.summary }}</p>
+        <p class="now" :class="timeline.summaryTone">{{ keepDates(timeline.summary) }}</p>
       </section>
 
       <!-- 编号表示事件的先后顺序 -->
@@ -202,7 +207,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
             <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
             <span class="source">{{ s.source }}</span>
           </div>
-          <p class="detail">{{ s.detail }}</p>
+          <p class="detail">{{ keepDates(s.detail) }}</p>
           <p v-if="s.at" class="at num">
             {{ fmtTime(s.at) }}
             <span v-if="gapOf(i)" class="gap">{{ gapOf(i) }}</span>

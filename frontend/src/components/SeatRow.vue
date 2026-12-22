@@ -4,7 +4,7 @@ defineProps<{ total: number; filled: number; you?: number }>()
 </script>
 
 <template>
-  <span class="seats" aria-hidden="true">
+  <span class="seats" :class="{ crowd: total > 5 }" aria-hidden="true">
     <svg v-for="i in total" :key="i" viewBox="0 0 32 36" class="seat" :class="{ on: i <= filled, you: i === you }" :style="{ '--i': i }">
       <circle cx="16" cy="10" r="7" />
       <path d="M3 33c0-8 5.5-13 13-13s13 5 13 13z" />
@@ -19,6 +19,17 @@ defineProps<{ total: number; filled: number; you?: number }>()
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px;
+}
+
+/* 大团每行 5 个，排整齐 */
+.crowd {
+  display: inline-grid;
+  grid-template-columns: repeat(5, minmax(0, 28px));
+}
+
+.crowd .seat {
+  width: 100%;
+  height: auto;
 }
 
 .seat {

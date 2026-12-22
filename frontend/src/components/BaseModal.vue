@@ -122,6 +122,15 @@ onUpdated(() => {
   })
 })
 
+// 换到下一步时从头看起，标题不留在滚动区外面
+watch(
+  () => props.title,
+  async () => {
+    await nextTick()
+    if (panel.value) panel.value.scrollTop = 0
+  },
+)
+
 onBeforeUnmount(() => {
   document.body.style.overflow = ''
 })

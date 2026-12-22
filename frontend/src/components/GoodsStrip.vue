@@ -32,8 +32,10 @@ defineProps<{ image?: ProductImage; line?: string; name: string; sub?: string; p
 
 img {
   flex: none;
+  align-self: stretch;
   width: 76px;
-  height: 96px;
+  height: auto;
+  min-height: 96px;
   background: var(--card) center 25% / cover;
   object-fit: cover;
   object-position: center 25%;
@@ -67,5 +69,22 @@ img {
 .sub {
   font-size: var(--t-xs);
   color: var(--graphite);
+}
+
+/* 最窄的手机：金额再长也给名字留出一行 */
+@media (max-width: 350px) {
+  .strip {
+    gap: 10px;
+    padding-right: 12px;
+  }
+  img {
+    width: 60px;
+  }
+  .name {
+    font-size: 1.25rem;
+  }
+  .strip :deep(.price) {
+    font-size: 1.25rem;
+  }
 }
 </style>
