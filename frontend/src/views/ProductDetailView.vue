@@ -71,7 +71,7 @@ async function loadMarket() {
   try {
     const info = await api.getMarket(props.goodsId, session.user)
     const intent = takeIntent(props.goodsId)
-    market.value = await withTeams(info, [invitedId.value, intent?.teamId])
+    market.value = await withTeams(info, [wantedId.value, intent?.teamId])
     state.value = 'ready'
     resumeIntent(intent)
   } catch (e) {
@@ -89,22 +89,25 @@ async function loadMarket() {
 const invite = useInvite()
 const now = useNow()
 const invitedId = computed(() => invitedTeamId(route.query.team))
+/** 想看的那个团：朋友邀请的，或者在首页点的 */
+const wantedId = computed(() => invitedId.value ?? invitedTeamId(route.query.pick))
+const wantedLabel = computed(() => (invitedId.value ? '朋友的团' : '你选的'))
 const joinedId = ref<string | null>(null)
-const invitedTeam = computed(() => {
-  if (!invitedId.value) return undefined
-  return (market.value?.teams ?? publicTeams.value ?? []).find((t) => t.teamId === invitedId.value)
+const wantedTeam = computed(() => {
+  if (!wantedId.value) return undefined
+  return (market.value?.teams ?? publicTeams.value ?? []).find((t) => t.teamId === wantedId.value)
 })
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
 const inviteState = computed(() => {
-  if (!invitedId.value || invitedTeam.value?.isMine || joinedId.value === invitedId.value) return null
+  if (!wantedId.value || wantedTeam.value?.isMine || joinedId.value === wantedId.value) return null
   if (state.value !== 'ready' && !(state.value === 'login' && publicTeams.value)) return null
-  const t = invitedTeam.value
-  return t && t.validEndTime > now.value && t.lockCount < t.targetCount ? 'open' : 'gone'
+  const t = wantedTeam.value
+  return t && t.validEndTime > now.value && t.lockCount < t.targetCount ? (invitedId.value ? 'open' : null) : 'gone'
 })
 
-/** 朋友的团排最前面 */
+/** 想看的团排最前面 */
 function invitedFirst<T extends Team>(teams: T[]): T[] {
-  return [...teams].sort((a, b) => Number(b.teamId === invitedId.value) - Number(a.teamId === invitedId.value))
+  return [...teams].sort((a, b) => Number(b.teamId === wantedId.value) - Number(a.teamId === wantedId.value))
 }
 
 /** 接口每次只随机给几个别人的团，指定要看的团可能不在里面，从公开列表补上 */
@@ -146,7 +149,7 @@ async function loadPublicTeams() {
 async function refreshMarket() {
   try {
     const info = await api.getMarket(props.goodsId, session.user)
-    market.value = await withTeams(info, [invitedId.value])
+    market.value = await withTeams(info, [wantedId.value])
   } catch {
     /* 保留旧数据 */
   }
@@ -200,11 +203,11 @@ function resumeIntent(intent: PurchaseIntent | null) {
 
 function onCheckoutChanged() {
   // 已经加入朋友的团，邀请条用不上了；团满后也不会误报“没找到”
-  if (pending.value?.teamId && pending.value.teamId === invitedId.value) joinedId.value = pending.value.teamId
+  if (pending.value?.teamId && pending.value.teamId === wantedId.value) joinedId.value = pending.value.teamId
   refreshMarket()
 }
 
-watch([() => props.goodsId, invitedId], loadMarket, { immediate: true })
+watch([() => props.goodsId, wantedId], loadMarket, { immediate: true })
 watch(
   () => product.value?.name,
   (name) => {
@@ -254,12 +257,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <span aria-current="page">{{ product.name }}</span>
     </nav>
 
-    <div v-if="inviteState" class="invite" :class="inviteState" role="status">
-      <p v-if="inviteState === 'open' && invitedTeam">
+    <div v-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
+      <p v-if="inviteState === 'open' && wantedTeam">
         <strong>朋友喊你来拼团</strong>
         <span>
-          还差 {{ invitedTeam.targetCount - invitedTeam.lockCount }} 人，剩余
-          <time class="num">{{ formatCountdown(invitedTeam.validEndTime - now) }}</time>
+          还差 {{ wantedTeam.targetCount - wantedTeam.lockCount }} 人，剩余
+          <time class="num">{{ formatCountdown(wantedTeam.validEndTime - now) }}</time>
         </span>
       </p>
       <p v-else>
@@ -271,7 +274,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         type="button"
         class="btn btn-primary btn-small"
         :disabled="checkoutOpen"
-        @click="startPurchase('join', invitedTeam)"
+        @click="startPurchase('join', wantedTeam)"
       >
         加入这个团
       </button>
@@ -375,6 +378,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
               text="参团时拼团服务用 Redis 原子自增抢占队伍名额，超过目标人数直接失败，避免高并发下超卖；退单后通过恢复键把名额补回来。"
             />
           </h2>
+          <!-- 从首页点进来会直接滚到这里，提示就放在这里 -->
+          <p v-if="inviteState === 'gone' && !invitedId" class="pick-gone" role="status">你选的团可能已经满员或结束了，看看别的团，或者自己发起一个。</p>
           <template v-if="state === 'ready' && market">
             <ul v-if="market.teams.length" class="teams">
               <TeamItem
@@ -382,6 +387,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :key="t.teamId"
                 :team="t"
                 :busy="checkoutOpen"
+                :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
                 @invite="invite(product.id, $event.teamId)"
               />
@@ -389,7 +395,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <p v-else class="empty-teams">还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。</p>
           </template>
           <ul v-else-if="state === 'login' && publicTeams?.length" class="teams">
-            <TeamItem v-for="t in publicTeams" :key="t.teamId" :team="t" @join="startPurchase('join', $event)" />
+            <TeamItem
+              v-for="t in publicTeams"
+              :key="t.teamId"
+              :team="t"
+              :tag="t.teamId === wantedId ? wantedLabel : undefined"
+              @join="startPurchase('join', $event)"
+            />
           </ul>
           <p v-else-if="state === 'login'" class="empty-teams">
             {{ publicTeams ? '还没有人开团。登录后可以发起，再邀请朋友。' : '登录后可以看到这件商品正在进行的拼团。' }}
@@ -511,6 +523,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   content: '';
   position: absolute;
   inset: -10px -6px;
+}
+
+.pick-gone {
+  margin-bottom: 12px;
+  font-size: var(--t-sm);
+  color: var(--warn);
 }
 
 .invite {

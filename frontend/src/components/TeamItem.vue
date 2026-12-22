@@ -9,6 +9,8 @@ const props = defineProps<{
   /** 提交中：禁止重复点击 */
   busy?: boolean
   disabledReason?: string
+  /** 标出想看的那个团，例如“朋友的团” */
+  tag?: string
 }>()
 defineEmits<{ join: [team: Team]; invite: [team: Team] }>()
 
@@ -45,6 +47,7 @@ const blockedLabel = computed(() => {
     <div class="info">
       <p class="owner">
         {{ team.isMine ? '我的拼团' : `${team.ownerLabel} 的拼团` }}
+        <span v-if="tag" class="tag">{{ tag }}</span>
       </p>
       <p class="meta">
         <template v-if="done">人已凑齐，拼团成功</template>
@@ -142,6 +145,19 @@ const blockedLabel = computed(() => {
 .owner {
   font-weight: 900;
   font-size: var(--t-sm);
+}
+
+.tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--sticker);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
 }
 
 .meta {

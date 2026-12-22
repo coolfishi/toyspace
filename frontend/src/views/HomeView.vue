@@ -155,7 +155,7 @@ onMounted(loadTeams)
       <ul v-else class="team-strip">
         <li v-for="t in liveTeams" :key="t.teamId">
           <RouterLink
-            :to="{ path: `/products/${t.productId}`, hash: '#teams' }"
+            :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
             :class="findProduct(t.productId)?.category"
           >
