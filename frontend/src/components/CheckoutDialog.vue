@@ -9,7 +9,7 @@ import { characterName } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import BaseModal from './BaseModal.vue'
 import SeatRow from './SeatRow.vue'
-import PriceTag from './PriceTag.vue'
+import GoodsStrip from './GoodsStrip.vue'
 
 const props = defineProps<{
   open: boolean
@@ -223,15 +223,14 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 <template>
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
-    <div class="summary">
-      <img :src="product.images[0].src" alt="" width="72" height="72" />
-      <div>
-        <p class="line num">{{ product.line }}</p>
-        <p class="name">{{ characterName(product) }}</p>
-        <p class="sub">{{ product.size }}</p>
-      </div>
-      <PriceTag :value="amount" :tone="request?.type === 'single' ? 'ink' : 'violet'" />
-    </div>
+    <GoodsStrip
+      :image="product.images[0].src"
+      :line="product.line"
+      :name="characterName(product)"
+      :sub="product.size"
+      :price="amount"
+      :tone="request?.type === 'single' ? 'ink' : 'violet'"
+    />
 
     <template v-if="phase === 'confirm'">
       <p class="note">{{ copy.note }}</p>
@@ -307,45 +306,6 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 </template>
 
 <style scoped>
-.summary {
-  display: grid;
-  grid-template-columns: 76px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 14px;
-  padding: 0 18px 0 0;
-  border-radius: 14px;
-  background: var(--paper);
-  overflow: hidden;
-}
-
-.summary img {
-  width: 76px;
-  height: 96px;
-  background: var(--card);
-  object-fit: cover;
-  object-position: center 25%;
-}
-
-.line {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--t-xs);
-  letter-spacing: 0.04em;
-  color: var(--graphite);
-}
-
-.name {
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  line-height: 1.2;
-}
-
-.sub {
-  font-size: var(--t-xs);
-  color: var(--graphite);
-}
-
 .note {
   margin-top: 16px;
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useId, watch } from 'vue'
+import { nextTick, onUpdated, ref, useId, watch } from 'vue'
 
 const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -41,12 +41,20 @@ watch(
     }
   },
 )
+
+// 提交时按钮被禁用，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
+onUpdated(() => {
+  requestAnimationFrame(() => {
+    if (!props.open || !panel.value || panel.value.contains(document.activeElement)) return
+    panel.value.focus({ preventScroll: true })
+  })
+})
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="overlay" @mousedown.self="close">
-      <div ref="panel" class="panel" :class="{ wide }" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown="onKeydown">
+      <div ref="panel" class="panel" :class="{ wide }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
         <header>
           <h2 :id="titleId">{{ title }}</h2>
           <button type="button" class="x" aria-label="关闭" :disabled="busy" @click="close">
@@ -61,6 +69,10 @@ watch(
 </template>
 
 <style scoped>
+.panel:focus {
+  outline: none;
+}
+
 .overlay {
   position: fixed;
   inset: 0;

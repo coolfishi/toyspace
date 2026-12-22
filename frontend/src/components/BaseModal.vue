@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -114,6 +114,14 @@ watch(
   { immediate: true },
 )
 
+// 提交时按钮被禁用、切换步骤时按钮被换掉，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
+onUpdated(() => {
+  requestAnimationFrame(() => {
+    if (!props.open || !panel.value || panel.value.contains(document.activeElement)) return
+    panel.value.focus({ preventScroll: true })
+  })
+})
+
 onBeforeUnmount(() => {
   document.body.style.overflow = ''
 })
@@ -169,6 +177,10 @@ onBeforeUnmount(() => {
   place-items: center;
   padding: 16px;
   background: rgba(5, 7, 28, 0.62);
+}
+
+.panel:focus {
+  outline: none;
 }
 
 .panel {

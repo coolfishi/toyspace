@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
+import GoodsStrip from '@/components/GoodsStrip.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
 import PriceTag from '@/components/PriceTag.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
@@ -413,9 +414,8 @@ onMounted(async () => {
     </section>
 
     <BaseModal :open="!!cashier" title="模拟收银台" :locked="cashierBusy" @close="cashier = null">
-      <p v-if="cashier">
-        {{ cashier.productName }}，¥{{ cashier.payAmount }}。这是模拟收银台，不会产生真实扣款。
-      </p>
+      <GoodsStrip v-if="cashier" :image="thumbOf(cashier)" v-bind="titleOf(cashier)" :price="cashier.payAmount" />
+      <p class="dialog-note">这是模拟收银台，不会产生真实扣款。</p>
       <p v-if="cashierError" class="refund-error" role="alert">{{ cashierError }}</p>
       <template #actions>
         <button type="button" class="btn btn-secondary" :disabled="cashierBusy" @click="settleCashier('cancel')">取消支付</button>
@@ -432,11 +432,15 @@ onMounted(async () => {
       :locked="refunding"
       @close="refundTarget = null"
     >
-      <p v-if="refundTarget">
-        {{ refundTarget.productName }}，¥{{ refundTarget.payAmount }}。
-        <template v-if="refundIsCancel">订单还没付款，取消后直接关闭。</template>
-        <template v-else>退单后拼团名额会释放，款项原路退回，处理期间订单显示为“退款处理中”。</template>
-      </p>
+      <template v-if="refundTarget">
+        <GoodsStrip :image="thumbOf(refundTarget)" v-bind="titleOf(refundTarget)" :price="refundTarget.payAmount" />
+        <p class="dialog-note">
+          <template v-if="refundIsCancel">订单还没付款，取消后直接关闭。</template>
+          <template v-else>
+            款项原路退回，处理期间订单显示为“退款处理中”。<template v-if="refundTarget.team">退单后你的拼团名额会释放。</template>
+          </template>
+        </p>
+      </template>
       <p v-if="refundError" class="refund-error" role="alert">{{ refundError }}</p>
       <template #actions>
         <button type="button" class="btn btn-secondary" :disabled="refunding" data-autofocus @click="refundTarget = null">
@@ -666,13 +670,17 @@ h1 {
 }
 
 .more-error,
-.refund-error {
-  color: var(--danger);
-  font-size: var(--t-sm);
+.dialog-note {
+  margin-top: 16px;
 }
 
 .refund-error {
   margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: var(--t-sm);
 }
 
 .end {
