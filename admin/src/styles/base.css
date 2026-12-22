@@ -200,6 +200,14 @@ textarea.input {
   padding: 8px 10px;
 }
 
+/* 下拉框用统一的箭头，不用浏览器自带的 */
+select.input {
+  padding-right: 32px;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23161a3a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center / 11px;
+  text-overflow: ellipsis;
+  appearance: none;
+}
+
 .input:focus {
   outline: none;
   border-color: var(--ink);
@@ -210,6 +218,10 @@ textarea.input {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+}
+
+.grid-2 > .full {
+  grid-column: 1 / -1;
 }
 
 .stack {
@@ -386,6 +398,13 @@ td.goods .goods-thumb {
   }
   .grid-2 {
     grid-template-columns: 1fr;
+  }
+  /* 短数字一行放两个，长的独占一行 */
+  .grid-2.pairs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .grid-2.pairs > .full-sm {
+    grid-column: 1 / -1;
   }
   .toolbar .input {
     flex: 1 1 140px;

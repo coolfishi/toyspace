@@ -92,6 +92,24 @@ const act = reactive({
   endTime: '',
 })
 
+/** 分钟数换成好读的说法 */
+function duration(min: number) {
+  if (!min) return '—'
+  const d = Math.floor(min / 1440)
+  const h = Math.floor((min % 1440) / 60)
+  const m = min % 60
+  return [d && `${d} 天`, h && `${h} 小时`, m && `${m} 分钟`].filter(Boolean).join(' ')
+}
+
+const preview = computed(() => {
+  const d = discounts.value.find((x) => x.discount_id === act.discountId)
+  const day = (v: string) => (v ? v.slice(5, 10) : '—')
+  return {
+    title: `${act.target || '—'} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
+    detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${statusView[act.status]?.label ?? ''}。`,
+  }
+})
+
 function newActivity() {
   actEditing.value = null
   const end = new Date()
@@ -302,31 +320,18 @@ onMounted(load)
 
   <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" wide @close="actOpen = false">
     <form id="act-form" class="stack" @submit.prevent="saveActivity">
-      <div class="grid-2">
-        <label class="field">
+      <div class="grid-2 pairs">
+        <label class="field full">
           <span>活动名称</span>
           <input v-model="act.activityName" class="input" maxlength="128" required />
         </label>
-        <label class="field">
+        <label class="field full-sm">
           <span>优惠规则</span>
           <select v-model="act.discountId" class="input" required>
             <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ d.discount_name }}（{{ describe(d.market_plan, d.market_expr) }}）</option>
           </select>
         </label>
-        <label class="field">
-          <span>成团人数</span>
-          <input v-model.number="act.target" class="input" type="number" min="1" max="20" required />
-        </label>
-        <label class="field">
-          <span>拼团时长（分钟）</span>
-          <input v-model.number="act.validTime" class="input" type="number" min="1" max="10080" required />
-          <small>开团后多久内凑齐人数，超时未成团会退款。</small>
-        </label>
-        <label class="field">
-          <span>每人参与次数</span>
-          <input v-model.number="act.takeLimitCount" class="input" type="number" min="1" max="100" required />
-        </label>
-        <label class="field">
+        <label class="field full-sm">
           <span>成团方式</span>
           <select v-model.number="act.groupType" class="input">
             <option :value="0">到时自动成团</option>
@@ -334,12 +339,17 @@ onMounted(load)
           </select>
         </label>
         <label class="field">
-          <span>开始时间</span>
-          <input v-model="act.startTime" class="input" type="datetime-local" required />
+          <span>成团人数</span>
+          <input v-model.number="act.target" class="input" type="number" min="1" max="20" required />
         </label>
         <label class="field">
-          <span>结束时间</span>
-          <input v-model="act.endTime" class="input" type="datetime-local" required />
+          <span>每人参与次数</span>
+          <input v-model.number="act.takeLimitCount" class="input" type="number" min="1" max="100" required />
+        </label>
+        <label class="field">
+          <span>拼团时长（分钟）</span>
+          <input v-model.number="act.validTime" class="input" type="number" min="1" max="10080" required />
+          <small>超时未成团会退款。</small>
         </label>
         <label class="field">
           <span>状态</span>
@@ -347,6 +357,19 @@ onMounted(load)
             <option v-for="(s, k) in statusView" :key="k" :value="Number(k)">{{ s.label }}</option>
           </select>
         </label>
+        <label class="field full-sm">
+          <span>开始时间</span>
+          <input v-model="act.startTime" class="input" type="datetime-local" required />
+        </label>
+        <label class="field full-sm">
+          <span>结束时间</span>
+          <input v-model="act.endTime" class="input" type="datetime-local" required />
+        </label>
+      </div>
+      <!-- 边填边看：这些设置合起来是什么活动 -->
+      <div class="preview" aria-live="polite">
+        <span class="seats" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
+        <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
@@ -398,5 +421,40 @@ onMounted(load)
 <style scoped>
 .sections {
   gap: 36px;
+}
+
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--violet-mist);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.seats {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(5, 12px);
+  gap: 4px;
+}
+
+.seats:not(:has(i:nth-child(5))) {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 12px;
+}
+
+.seats i {
+  height: 12px;
+  border: 2px solid var(--violet);
+  border-radius: 4px;
+}
+
+/* 发起人先占一个 */
+.seats i:first-child {
+  background: var(--violet);
 }
 </style>
