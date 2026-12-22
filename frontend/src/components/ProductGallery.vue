@@ -187,7 +187,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   .main {
     order: 0;
-    height: min(96vw, 620px);
+    height: clamp(280px, min(96vw, 47vh), 620px);
   }
   .thumbs {
     grid-auto-flow: column;

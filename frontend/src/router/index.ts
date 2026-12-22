@@ -26,7 +26,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
       if (to.hash) {
         // 同页锚点平滑滚动；跨页直接到位
         const smooth = to.path === from.path && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-        return { el: to.hash, top: 80, behavior: smooth ? 'smooth' : 'auto' }
+        // 首页各区块自带上边距，贴着导航停；商品页留一点空
+        const header = document.querySelector<HTMLElement>('header.bar')?.offsetHeight ?? 64
+        return { el: to.hash, top: header + (to.path === '/' ? 0 : 20), behavior: smooth ? 'smooth' : 'auto' }
       }
       return { top: 0 }
     },
