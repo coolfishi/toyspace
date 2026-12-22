@@ -423,7 +423,7 @@ h2 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 48px var(--shelf-gap);
-  padding: 0 12px 16px;
+  padding: 0 0 16px;
   isolation: isolate;
   position: relative;
 }
@@ -770,7 +770,6 @@ h2 {
   .grid {
     --shelf-gap: 12px;
     gap: 28px var(--shelf-gap);
-    padding-inline: 0;
   }
   .hero-slot:nth-child(2) {
     transform: translateY(-14px) scale(1.06);

@@ -9,6 +9,7 @@ import SeatRow from '@/components/SeatRow.vue'
 import { xrayEnabled } from '@/xray/trace'
 import StateBlock from '@/components/StateBlock.vue'
 import NotFoundView from './NotFoundView.vue'
+import SizeCompare from '@/components/SizeCompare.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
@@ -312,6 +313,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <div class="about-body">
         <h2 id="about-title">设计介绍</h2>
         <p v-for="(para, i) in product.description" :key="i">{{ para }}</p>
+        <SizeCompare :product="product" />
         <p class="disclaimer">
           {{ copyrightNotice }}
           <a :href="product.sourceUrl" target="_blank" rel="noopener noreferrer">查看官方产品页</a>
