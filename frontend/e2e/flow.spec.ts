@@ -121,3 +121,32 @@ test('商品大图：翻页后关闭，停在刚看的那张', async ({ page }) 
   await expect(viewer).toBeHidden()
   await expect(page.getByRole('button', { name: '查看侧面图' })).toHaveAttribute('aria-pressed', 'true')
 })
+
+test('手机底部抽屉：拖一点弹回，拖远了关闭', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await fresh(page, 'login')
+  await page.getByRole('button', { name: '用体验账号登录' }).click()
+  await expect(page).not.toHaveURL(/login/)
+  await page.goto('products/NR-01')
+  await page.getByRole('button', { name: /发起拼团/ }).last().click()
+  const sheet = page.getByRole('dialog')
+  const title = sheet.getByRole('heading')
+
+  const drag = async (distance: number) => {
+    // 等入场动画停下再取位置
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)))
+    const box = (await title.boundingBox())!
+    await page.mouse.move(box.x + 20, box.y + 20)
+    await page.mouse.down()
+    await page.mouse.move(box.x + 20, box.y + 20 + distance, { steps: 8 })
+    // 停一下再松手，不算甩
+    await page.waitForTimeout(150)
+    await page.mouse.up()
+  }
+
+  await drag(40)
+  await expect(sheet).not.toHaveClass(/dragged/)
+  await expect(sheet).toBeVisible()
+  await drag(220)
+  await expect(sheet).toBeHidden()
+})
