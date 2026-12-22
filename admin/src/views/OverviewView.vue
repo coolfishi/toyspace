@@ -4,6 +4,8 @@ import { api, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
+import OverviewRecent from '@/components/OverviewRecent.vue'
+import { usePhone } from '@/media'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
 interface Overview {
@@ -17,6 +19,7 @@ interface Overview {
   integrations: { alipay: boolean; wechat: boolean; payProvider: string }
 }
 
+const phone = usePhone()
 const data = ref<Overview | null>(null)
 const error = ref('')
 const loading = ref(true)
@@ -136,7 +139,7 @@ onMounted(load)
         </section>
       </div>
 
-      <section class="attention" aria-labelledby="int-title">
+      <section class="attention setup" aria-labelledby="int-title">
         <h2 id="int-title">接入状态</h2>
         <ul>
           <li>
@@ -157,6 +160,9 @@ onMounted(load)
           </li>
         </ul>
       </section>
+
+      <!-- 手机上底部标签栏一点就到，不重复 -->
+      <OverviewRecent v-if="!phone" />
     </div>
   </div>
 </template>
@@ -354,10 +360,24 @@ code {
 }
 @media (min-width: 1261px) {
   .columns {
+    grid-template-areas:
+      'today todo setup'
+      'orders orders setup'
+      'orders orders teams';
+    grid-template-rows: auto 1fr auto;
     grid-template-columns: 1.4fr 1fr 1fr;
   }
   .columns > .stack {
     display: contents;
+  }
+  .today {
+    grid-area: today;
+  }
+  .todo {
+    grid-area: todo;
+  }
+  .setup {
+    grid-area: setup;
   }
 }
 @media (max-width: 860px) {

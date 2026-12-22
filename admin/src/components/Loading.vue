@@ -8,7 +8,7 @@ withDefaults(defineProps<{ kind?: 'list' | 'overview' | 'settings'; rows?: numbe
     <span class="visually-hidden">正在加载…</span>
     <template v-if="kind === 'overview'">
       <div v-for="i in 3" :key="i" class="panel figure" aria-hidden="true"><i /><i class="big" /><i /></div>
-      <div v-for="i in 2" :key="`b${i}`" class="panel block" aria-hidden="true"><i class="title" /><i v-for="j in 4" :key="j" /></div>
+      <div v-for="i in 3" :key="`b${i}`" class="panel block" aria-hidden="true"><i class="title" /><i v-for="j in 4" :key="j" /></div>
     </template>
     <template v-else>
       <div v-for="i in rows" :key="i" class="line" aria-hidden="true"><i /><i /><i /><i /></div>
@@ -112,12 +112,28 @@ i {
 .figure + .block {
   grid-column: span 10;
 }
+.block:last-child {
+  display: none;
+}
 .block i + i {
   margin-top: 24px;
 }
 .block .title {
   width: 110px;
   height: 22px;
+}
+
+/* 宽屏下面是三块，和上面三个数字对齐 */
+@media (min-width: 1261px) {
+  .figure + .block {
+    grid-column: span 7;
+  }
+  .block {
+    grid-column: span 5;
+  }
+  .block:last-child {
+    display: block;
+  }
 }
 
 @media (max-width: 860px) {
