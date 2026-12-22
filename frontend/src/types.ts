@@ -5,6 +5,8 @@ export interface ProductImage {
   alt: string
   /** 图集缩略图下的短标签，例如“正面” */
   label: string
+  /** 图片到达前先铺在底下的模糊小样（CSS background-image 的值） */
+  preview: string
 }
 
 export interface Product {

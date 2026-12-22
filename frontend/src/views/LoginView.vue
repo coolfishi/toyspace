@@ -7,7 +7,7 @@ import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { User } from '@/types'
-import { findProduct } from '@/data/products'
+import { artPreview, findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
 import { safeRedirect } from '@/utils/intent'
@@ -117,7 +117,7 @@ onMounted(() => {
   <section class="container login">
     <div class="card">
       <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
-        <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId] }" alt="" width="550" height="800" />
+        <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId], backgroundImage: artPreview(`${artId}-3`) }" alt="" width="550" height="800" />
       </div>
 
       <div class="panel">
@@ -206,7 +206,9 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background-size: cover;
   object-position: center 15%;
+  background-position: center 15%;
 }
 
 .panel {
@@ -328,9 +330,11 @@ h1 {
   }
   .art img {
     object-position: center calc(var(--face, 12%) * 0.7);
+    background-position: center calc(var(--face, 12%) * 0.7);
   }
   .art.short img {
     object-position: center var(--face, 13%);
+    background-position: center var(--face, 13%);
   }
   .panel {
     padding: 24px 20px 28px;

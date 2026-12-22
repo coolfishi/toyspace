@@ -21,7 +21,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
         <span v-if="isDemo" class="target">{{ product.demoTarget }} 人团</span>
       </p>
       <div class="window">
-        <img :src="cover.src" :alt="cover.alt" width="550" height="800" loading="lazy" />
+        <img :src="cover.src" :style="{ backgroundImage: cover.preview }" :alt="cover.alt" width="550" height="800" loading="lazy" />
       </div>
       <p class="side" aria-hidden="true">{{ categoryName(product.category) }}</p>
       <div class="nameplate">
@@ -118,7 +118,9 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   height: 100%;
   aspect-ratio: 11 / 14;
   object-fit: cover;
+  background-size: cover;
   object-position: center 30%;
+  background-position: center 30%;
   transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

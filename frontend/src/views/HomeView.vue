@@ -159,7 +159,7 @@ onMounted(loadTeams)
             class="team-card"
             :class="findProduct(t.productId)?.category"
           >
-            <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" alt="" width="96" height="96" loading="lazy" /></span>
+            <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
               <span class="team-name">{{ characterName(findProduct(t.productId)!) }}</span>
               <span class="team-meta">
@@ -532,7 +532,9 @@ h2 {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background-size: cover;
   object-position: center 22%;
+  background-position: center 22%;
   transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 

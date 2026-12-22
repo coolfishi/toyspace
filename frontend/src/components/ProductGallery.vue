@@ -55,6 +55,7 @@ function onKeydown(e: KeyboardEvent) {
           :key="img.src"
           :src="img.src"
           :alt="img.alt"
+          :style="{ backgroundImage: img.preview }"
           :aria-hidden="i !== current"
           width="550"
           height="800"
@@ -77,7 +78,7 @@ function onKeydown(e: KeyboardEvent) {
         :aria-label="`查看${img.label}图`"
         @click="go(i)"
       >
-        <img :src="img.src" alt="" width="84" height="122" loading="lazy" />
+        <img :src="img.src" :style="{ backgroundImage: img.preview }" alt="" width="84" height="122" loading="lazy" />
         <span>{{ img.label }}</span>
       </button>
     </div>
@@ -125,7 +126,9 @@ function onKeydown(e: KeyboardEvent) {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background-size: cover;
   object-position: center 30%;
+  background-position: center 30%;
   scroll-snap-align: start;
   scroll-snap-stop: always;
 }
@@ -205,9 +208,11 @@ function onKeydown(e: KeyboardEvent) {
   width: 76px;
   height: 100px;
   object-fit: cover;
+  background-size: cover;
   object-position: center 25%;
+  background-position: center 25%;
   border-radius: 10px;
-  background: var(--plinth);
+  background-color: var(--plinth);
   opacity: 0.7;
   transition: opacity 0.15s, box-shadow 0.15s, transform 0.12s;
 }
@@ -268,6 +273,7 @@ function onKeydown(e: KeyboardEvent) {
 @media (min-width: 521px) and (max-width: 720px) and (orientation: portrait) {
   .track img {
     object-position: center 12%;
+    background-position: center 12%;
   }
 }
 </style>

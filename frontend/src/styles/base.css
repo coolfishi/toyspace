@@ -319,8 +319,15 @@ input {
 .boot-inner {
   display: flex;
   align-items: center;
-  gap: 8px;
   height: var(--header-h);
+}
+
+/* 和顶栏的品牌名对齐，换成正式页面时不跳 */
+.boot-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  height: 1.75rem;
   line-height: 1;
 }
 
