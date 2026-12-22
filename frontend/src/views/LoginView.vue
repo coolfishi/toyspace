@@ -361,5 +361,56 @@ h1 {
   .account {
     padding: 10px 14px;
   }
+  /* 二维码完整露出，说明放到右边 */
+  .method:has(.qr) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .qr {
+    width: 196px;
+    height: 196px;
+  }
+  .qr img {
+    width: 180px;
+    height: 180px;
+  }
+  .qr-tip {
+    text-align: left;
+  }
+}
+
+/* 更窄的横屏放不下照片，只留登录 */
+@media (max-width: 820px) and (max-height: 500px) and (orientation: landscape) {
+  .art {
+    display: none;
+  }
+  /* 二维码在左，标题和说明在右 */
+  .panel:has(.qr) {
+    position: relative;
+    align-content: center;
+    min-height: 212px;
+    padding: 10px 24px 10px 224px;
+  }
+  .panel:has(.qr) .method {
+    display: block;
+  }
+  .panel .qr {
+    position: absolute;
+    top: 8px;
+    left: 12px;
+  }
+}
+@media (max-height: 345px) and (max-width: 820px) and (orientation: landscape) {
+  .panel:has(.qr) {
+    min-height: 190px;
+  }
+  .panel .qr {
+    width: 174px;
+    height: 174px;
+  }
+  .panel .qr img {
+    width: 158px;
+    height: 158px;
+  }
 }
 </style>
