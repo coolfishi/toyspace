@@ -49,7 +49,8 @@ function onKeydown(e: KeyboardEvent) {
 <template>
   <div class="gallery">
     <div class="main">
-      <div ref="track" class="track" @scroll.passive="onScroll" @click="viewer?.open(current)">
+      <!-- 可滚动区域默认会成为 Tab 停留点；键盘切图用下面的缩略图，这里跳过 -->
+      <div ref="track" class="track" tabindex="-1" @scroll.passive="onScroll" @click="viewer?.open(current)">
         <img
           v-for="(img, i) in images"
           :key="img.src"

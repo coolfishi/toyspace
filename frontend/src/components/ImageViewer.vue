@@ -118,6 +118,7 @@ function onKeydown(e: KeyboardEvent) {
       <div
         ref="track"
         class="track"
+        tabindex="-1"
         @scroll.passive="onScroll"
         @pointerdown="onDown"
         @pointermove="onMove"
@@ -131,7 +132,7 @@ function onKeydown(e: KeyboardEvent) {
       <p class="cap" aria-live="polite">
         {{ images[current]?.label }} <span class="num">{{ current + 1 }}/{{ images.length }}</span>
       </p>
-      <button type="button" class="ctl close" aria-label="关闭大图" @click="close">
+      <button type="button" class="ctl close" autofocus aria-label="关闭大图" @click="close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
       <button type="button" class="ctl prev" aria-label="上一张" :disabled="current === 0" @click="go(-1)">
