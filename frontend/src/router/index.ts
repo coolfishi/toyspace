@@ -40,7 +40,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         const smooth = to.path === from.path && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
         // 首页各区块自带上边距，贴着导航停；商品页留一点空
         const header = document.querySelector<HTMLElement>('header.bar')?.offsetHeight ?? 64
-        return { el: to.hash, top: header + (to.path === '/' ? 0 : 20), behavior: smooth ? 'smooth' : 'auto' }
+        // 电脑上商品页滚下去后，顶栏下面还有一条购买栏（条件和 ProductDetailView 的样式一致）
+        const buyBar = to.name === 'product' && window.matchMedia?.('(min-width: 721px) and (min-height: 561px)').matches ? 68 : 0
+        return { el: to.hash, top: header + buyBar + (to.path === '/' ? 0 : 20), behavior: smooth ? 'smooth' : 'auto' }
       }
       return { top: 0 }
     },
