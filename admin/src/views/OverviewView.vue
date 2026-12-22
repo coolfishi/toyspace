@@ -232,8 +232,11 @@ onMounted(load)
 .columns {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
-  align-items: start;
   gap: 14px;
+}
+/* 左右两栏底边对齐，多出来的高度给左边最后一块 */
+.columns > .stack {
+  grid-template-rows: auto 1fr;
 }
 .attention {
   padding: 20px 20px 8px;
@@ -308,11 +311,13 @@ onMounted(load)
 code {
   font-size: 0.75rem;
 }
-/* 大屏：三块并排铺满，不在右边空一大片 */
+/* 大屏：三块并排，和上面三个数字同一条分栏线 */
 @media (min-width: 1500px) {
   .stack.readable.wide {
     max-width: 1640px;
   }
+}
+@media (min-width: 1261px) {
   .columns {
     grid-template-columns: 1.4fr 1fr 1fr;
   }

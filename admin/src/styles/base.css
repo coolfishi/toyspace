@@ -434,6 +434,14 @@ td.goods .goods-thumb {
   }
 }
 
+/* 操作列只占按钮的宽度，多出来的分给前面的列，右边不空一截 */
+@media (min-width: 1261px) {
+  .table-wrap > table > tbody > tr:not(.detail) > td:last-child:not(.num) {
+    width: 1%;
+    white-space: nowrap;
+  }
+}
+
 @media (min-width: 1261px) {
   .table-wrap.fits > table > thead > tr > th,
   .table-wrap.fits > table > thead > tr > th:last-child:not(.num) {
