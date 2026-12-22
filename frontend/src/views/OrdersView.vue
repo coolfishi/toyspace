@@ -12,6 +12,7 @@ import { usePolling } from '@/composables/usePolling'
 import { findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
+import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import { maskUserId } from '@/services/demo/demoApi'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
@@ -40,7 +41,6 @@ const refundError = ref('')
 const pendingPay = ref(readPendingPayment())
 
 // 继续付款
-const PAY_WINDOW = 'toyspace-pay'
 const paying = ref<string | null>(null)
 const cashier = ref<Order | null>(null)
 const cashierBusy = ref(false)
@@ -54,7 +54,7 @@ async function payOrder(o: Order) {
   if (!session.user || paying.value) return
   paying.value = o.orderId
   // 真实模式：在点击当下打开支付窗口，避免被浏览器拦截
-  const payWindow = api.mode === 'live' ? window.open('', PAY_WINDOW) : null
+  const payWindow = api.mode === 'live' ? openPayWindow() : null
   try {
     const res = await api.repay(session.user, o.orderId)
     if (res.kind === 'demo') {

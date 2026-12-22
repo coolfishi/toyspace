@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
+import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
 import { characterName } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
@@ -30,8 +31,6 @@ const result = ref<Result | null>(null)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
-
-const PAY_WINDOW = 'toyspace-pay'
 
 const amount = computed(() =>
   props.request?.type === 'single' ? props.market.originalPrice : props.market.payPrice,
@@ -91,7 +90,7 @@ async function confirm() {
   error.value = ''
   // 真实模式：在点击当下打开支付窗口，避免被浏览器拦截
   let payWindow: Window | null = null
-  if (api.mode === 'live') payWindow = window.open('', PAY_WINDOW)
+  if (api.mode === 'live') payWindow = openPayWindow()
   try {
     const res = await api.checkout(props.user, props.request)
     if (res.kind === 'demo') {
@@ -124,7 +123,7 @@ async function reopenPay() {
   if (!payOrderId.value || busy.value) return
   busy.value = true
   error.value = ''
-  const payWindow = window.open('', PAY_WINDOW)
+  const payWindow = openPayWindow()
   try {
     const res = await api.repay(props.user, payOrderId.value)
     if (res.kind !== 'redirect') return
