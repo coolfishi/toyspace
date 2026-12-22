@@ -641,6 +641,18 @@ td.goods .goods-thumb {
   .cards:not(.inner) > tbody > tr {
     align-content: start;
   }
+  /* 同一排卡片高度不同时，按钮都贴着卡片底边对齐 */
+  .cards:not(.inner) > tbody > tr:has(> td[data-label=''] > .btn-link) {
+    padding-bottom: 64px;
+  }
+  .cards:not(.inner) > tbody > tr:has(> td[data-label=''] > .btn-link) > td[data-label=''] {
+    position: absolute;
+    right: 0;
+    bottom: 14px;
+    left: 0;
+    flex-wrap: nowrap;
+    padding: 0;
+  }
   .cards > tbody > tr.detail,
   .cards > tbody > tr:has(+ tr.detail) {
     grid-column: 1 / -1;

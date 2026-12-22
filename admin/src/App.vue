@@ -240,6 +240,8 @@ nav {
 }
 
 .content {
+  /* 超大屏上各页同宽（内容 1640），表格不会拉得太散 */
+  max-width: 1704px;
   padding: 20px 32px 48px;
 }
 
