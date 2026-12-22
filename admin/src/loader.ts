@@ -13,6 +13,8 @@ interface Options {
   every?: number
   /** 离开多久再回来才更新 */
   stale?: number
+  /** 整块报错时调用 */
+  onError?: (e: unknown) => void
 }
 
 /**
@@ -43,7 +45,10 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     } catch (e) {
       if (mine !== seq) return
       if (quiet && !error.value) freshness.failed = true
-      else error.value = e instanceof Error ? e.message : '加载失败'
+      else {
+        error.value = e instanceof Error ? e.message : '加载失败'
+        options.onError?.(e)
+      }
     } finally {
       if (mine === seq) {
         loading.value = false
@@ -52,9 +57,19 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     }
   }
 
+  /** 丢掉还没回来的请求，回到什么都没查的状态 */
+  function reset() {
+    seq++
+    loading.value = false
+    error.value = ''
+    Object.assign(freshness, { at: 0, busy: false, failed: false })
+  }
+
   const refresh = () => {
     // 正在换条件，结果马上就来，不用再查一遍
     if (loading.value) return
+    // 还什么都没查（链路追踪的起始页）
+    if (!freshness.at && !error.value) return
     void run(!error.value)
   }
 
@@ -86,5 +101,5 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     clearInterval(timer)
   })
 
-  return { loading, error, load: () => run(false), refresh }
+  return { loading, error, load: () => run(false), refresh, reset }
 }

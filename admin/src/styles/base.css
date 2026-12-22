@@ -376,6 +376,9 @@ td.goods .goods-thumb {
   tbody tr:hover {
     background: var(--row-hover);
   }
+  tbody tr.go {
+    cursor: pointer;
+  }
 }
 
 .toolbar {
@@ -538,14 +541,14 @@ td.goods .goods-thumb {
   text-align: left;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   /* 表头停在吸顶的顶栏下面 */
   .mid > table > thead > tr > th {
     top: 56px;
   }
 }
 
-@media (max-width: 860px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
   .mid > table > thead > tr > th {
     top: 48px;
   }
@@ -1044,7 +1047,7 @@ b.feed-end {
   width: 160px;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   .signed-in .boot-side {
     inset: 0 0 auto;
     align-items: center;
@@ -1078,7 +1081,7 @@ small {
 }
 
 /* 手机上打开弹窗或菜单时，后面的页面不跟着滚 */
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   html:has(.overlay, .side.open) {
     overflow: hidden;
   }
@@ -1184,7 +1187,7 @@ small {
 }
 
 /* 用键盘移动焦点时，停在吸顶顶栏和底部标签栏之间，不躲到它们后面 */
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   html {
     scroll-padding-top: 72px;
   }

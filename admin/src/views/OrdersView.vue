@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
+import CopyId from '@/components/CopyId.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -12,6 +13,7 @@ import Pager from '@/components/Pager.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
+import { onRow } from '@/rowClick'
 import { orderStatuses } from '@/orderStatus'
 
 interface Order {
@@ -34,6 +36,7 @@ interface Order {
 const settle: Record<number, string> = { 0: '未结算', 1: '已结算', 2: '被拒' }
 
 const route = useRoute()
+const router = useRouter()
 const status = ref(queryText(route.query.status))
 const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
@@ -70,6 +73,13 @@ function stateNote(o: Order) {
 
 function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
+}
+
+/** 点整行看链路；按住 Ctrl 或 ⌘ 点和链接一样，在新标签页打开 */
+function openTrace(o: Order, e: MouseEvent) {
+  const to = { path: '/trace', query: { orderId: o.order_id } }
+  if (e.ctrlKey || e.metaKey) window.open(router.resolve(to).href, '_blank', 'noopener')
+  else router.push(to)
 }
 
 /** 清掉筛选条件，回到全部 */
@@ -138,11 +148,11 @@ useQueryChange(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="o in data.list" :key="o.order_id">
+          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
             <td class="with-pic">
               <GoodsThumb :id="o.product_id" />
               <b>{{ o.product_name }}</b>
-              <small class="num">{{ o.order_id }}</small>
+              <small class="num"><CopyId :value="o.order_id" name="订单号" /></small>
             </td>
             <td>
               <template v-if="o.market_type === 1"
@@ -186,8 +196,8 @@ useQueryChange(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="o in data.list" :key="o.order_id">
-            <td class="num">{{ o.order_id }}</td>
+          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
+            <td class="num"><CopyId :value="o.order_id" name="订单号" /></td>
             <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name">{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>

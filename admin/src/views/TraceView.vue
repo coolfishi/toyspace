@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
+import CopyId from '@/components/CopyId.vue'
+import { useLoader } from '@/loader'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import { orderStatuses } from '@/orderStatus'
@@ -22,8 +24,6 @@ const route = useRoute()
 const router = useRouter()
 
 const input = ref(typeof route.query.orderId === 'string' ? route.query.orderId : '')
-const loading = ref(false)
-const error = ref('')
 /** 网络或服务问题可以重试；订单号不对重试也没用 */
 const canRetry = ref(false)
 /** null 表示还没取到 */
@@ -45,26 +45,18 @@ async function notifiesFor(teamId: string | null, orderId: string): Promise<Trac
   return found
 }
 
-async function lookup(orderId: string) {
-  error.value = ''
-  canRetry.value = false
-  order.value = null
-  team.value = null
-  timeline.value = null
-  if (!/^\d{12}$/.test(orderId)) {
-    error.value = '订单号是 12 位数字。'
-    if (!recent.value) loadRecent()
-    return
-  }
-  loading.value = true
-  try {
+/** 订单号没查到：再试一次也没用 */
+class NotFound extends Error {}
+/** 正在看的订单；输入框里可能已经改成别的、还没点查询 */
+let current = ''
+
+const { loading, error, load, reset } = useLoader(
+  async () => {
+    const orderId = current
+    if (!/^\d{12}$/.test(orderId)) throw new NotFound('订单号是 12 位数字。')
     const orders = await api<Page<TraceOrder>>(`/orders?keyword=${orderId}&pageSize=5`)
     const o = orders.list.find((x) => x.order_id === orderId)
-    if (!o) {
-      error.value = `没有找到订单 ${orderId}。`
-      if (!recent.value) loadRecent()
-      return
-    }
+    if (!o) throw new NotFound(`没有找到订单 ${orderId}。`)
     let t: TraceTeam | null = null
     let members: TraceMember[] = []
     if (o.team_id) {
@@ -76,15 +68,33 @@ async function lookup(orderId: string) {
       members = mem
     }
     const tasks = Number(o.market_type) === 1 ? await notifiesFor(o.team_id, orderId) : []
-    order.value = o
-    team.value = t
-    timeline.value = buildTimeline(o, t, members, tasks)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '查询失败'
-    canRetry.value = true
-  } finally {
-    loading.value = false
-  }
+    return { o, t, line: buildTimeline(o, t, members, tasks) }
+  },
+  (d) => {
+    order.value = d.o
+    team.value = d.t
+    timeline.value = d.line
+  },
+  {
+    onError(e) {
+      canRetry.value = !(e instanceof NotFound)
+      if (!canRetry.value && !recent.value) loadRecent()
+    },
+  },
+)
+
+function clear() {
+  reset()
+  canRetry.value = false
+  order.value = null
+  team.value = null
+  timeline.value = null
+}
+
+async function lookup(orderId: string) {
+  clear()
+  current = orderId
+  await load()
 }
 
 function submit() {
@@ -103,9 +113,7 @@ watch(
     } else {
       // 从导航再点一次“链路追踪”，回到起始页
       input.value = ''
-      error.value = ''
-      order.value = null
-      timeline.value = null
+      clear()
       loadRecent()
     }
   },
@@ -122,7 +130,10 @@ async function loadRecent() {
 
 onMounted(() => {
   if (input.value) lookup(input.value)
-  else loadRecent()
+  else {
+    reset()
+    loadRecent()
+  }
 })
 
 /** 距离上一个有时间的步骤过了多久 */
@@ -171,7 +182,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
       <section class="summary" aria-label="订单摘要">
         <GoodsThumb v-if="order.product_id" :id="order.product_id" />
         <div class="about">
-          <p class="muted">订单 <span class="num">{{ order.order_id }}</span></p>
+          <p class="muted">订单 <CopyId :value="order.order_id" name="订单号" /></p>
           <h2>{{ order.product_name }}</h2>
           <p class="facts">
             <span>{{ Number(order.market_type) === 1 ? '拼团' : '单独购买' }}</span>

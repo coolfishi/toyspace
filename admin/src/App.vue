@@ -415,7 +415,7 @@ nav {
   display: none;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -516,7 +516,7 @@ nav {
     padding-top: 8px;
   }
 }
-@media (min-width: 861px) and (max-height: 720px) {
+@media (min-width: 1001px) and (max-height: 720px) {
   .link {
     padding-block: 6px;
   }
@@ -662,7 +662,7 @@ nav {
 }
 
 /* 手机横屏：上下固定的栏压低，标签的图标和文字并排 */
-@media (max-width: 860px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
   .top {
     height: 48px;
   }

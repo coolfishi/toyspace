@@ -4,12 +4,14 @@ import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
+import CopyId from '@/components/CopyId.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
 import FilterChips from '@/components/FilterChips.vue'
+import { onRow } from '@/rowClick'
 import { usePhone, useTablet } from '@/media'
 
 interface Team {
@@ -171,10 +173,10 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
-            <tr>
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
               <td class="name">
                 <b>{{ t.activity_name ?? '—' }}</b> <span class="muted num">#{{ t.activity_id }}</span>
-                <small class="num">{{ t.team_id }}</small>
+                <small class="num"><CopyId :value="t.team_id" name="队伍号" /></small>
               </td>
               <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
               <td>
@@ -221,8 +223,8 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
-            <tr>
-              <td class="num">{{ t.team_id }}</td>
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
+              <td class="num"><CopyId :value="t.team_id" name="队伍号" /></td>
               <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
               <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
               <td class="num">
