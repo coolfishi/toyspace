@@ -40,7 +40,11 @@ watch(
   text-align: center;
 }
 @media (max-width: 720px) {
+  .pager {
+    flex-wrap: wrap;
+  }
   .pager > .muted {
+    white-space: nowrap;
     margin-right: auto;
   }
 }

@@ -667,7 +667,7 @@ nav {
     height: 48px;
   }
 }
-@media (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
+@media (min-width: 480px) and (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
   .content {
     padding-bottom: calc(68px + env(safe-area-inset-bottom));
   }

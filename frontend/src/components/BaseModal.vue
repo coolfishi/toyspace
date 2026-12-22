@@ -106,6 +106,8 @@ watch(
       await nextTick()
       const preferred = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
       ;(preferred ?? focusables()[0] ?? panel.value)?.focus()
+      // 屏幕很矮（或放大到几倍）时，聚焦底部按钮会把标题滚出去；打开时总是从头看起
+      if (panel.value) panel.value.scrollTop = 0
     } else {
       document.body.style.overflow = ''
       // 关闭后焦点回到触发按钮

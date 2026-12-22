@@ -309,7 +309,7 @@ button.vacant .who {
   }
   .member,
   button.vacant {
-    grid-template-columns: 52px;
+    grid-template-columns: max(52px, 3.6em);
     justify-items: center;
     gap: 4px;
     padding: 0;

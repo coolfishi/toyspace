@@ -654,6 +654,17 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   letter-spacing: 0.04em;
 }
 
+/* 字号调大时先截厂商名，盒盖始终一行；下面的规格表里有全名 */
+.box-top span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.box-top .num {
+  flex: none;
+}
+
 .box-gallery {
   padding: 12px 12px 16px;
 }
@@ -1112,10 +1123,10 @@ h1 {
 /* 手机横屏保持左右两栏，不走这里 */
 @media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
   .top {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .about {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .top {
     gap: 18px;
@@ -1179,8 +1190,8 @@ h1 {
     left: 0;
     right: 0;
     bottom: 0;
-    display: grid;
-    grid-template-columns: 1fr 1.4fr;
+    display: flex;
+    flex-wrap: wrap;
     gap: 10px;
     padding: 12px max(16px, var(--edge)) max(12px, env(safe-area-inset-bottom));
     background: var(--card);
@@ -1189,12 +1200,13 @@ h1 {
   .buy-bar > .bar-goods {
     display: none;
   }
-  /* 只有一个按钮时占满 */
-  .buy-bar > .bar-goods + :last-child {
-    grid-column: 1 / -1;
-  }
+  /* 主按钮宽一些；字号调得很大、一行放不下时各占一行 */
   .buy-bar .btn {
+    flex: 1 1 0;
     padding: 0 12px;
+  }
+  .buy-bar .btn-primary {
+    flex-grow: 1.4;
   }
 }
 
@@ -1213,6 +1225,13 @@ h1 {
 @media (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
   .buy-bar {
     padding-block: 7px max(9px, env(safe-area-inset-bottom));
+  }
+}
+
+/* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
+@media (max-width: 17em) {
+  .price-seats {
+    display: none;
   }
 }
 </style>

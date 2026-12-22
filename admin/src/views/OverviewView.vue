@@ -428,7 +428,7 @@ code {
 }
 @media (max-width: 480px) {
   .attention.today li {
-    grid-template-columns: 5.5em 1fr auto;
+    grid-template-columns: 4.2em minmax(0, 1fr) auto;
     gap: 4px 10px;
   }
   .track {

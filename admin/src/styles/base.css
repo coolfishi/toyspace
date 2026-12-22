@@ -593,7 +593,7 @@ td.goods .goods-thumb {
   .input,
   select.input,
   textarea.input {
-    height: 44px;
+    height: max(44px, 2.25rem);
     /* 小于 16px 时 iOS 聚焦会放大页面 */
     font-size: 1rem;
   }
@@ -601,7 +601,7 @@ td.goods .goods-thumb {
     height: auto;
   }
   .btn:not(.btn-link) {
-    height: 44px;
+    height: max(44px, 2.25rem);
   }
   .grid-2 {
     grid-template-columns: 1fr;
@@ -905,6 +905,11 @@ b.feed-end {
   align-items: center;
   gap: 10px;
   grid-column: 1 / -1;
+}
+
+.feed-line > b {
+  flex: none;
+  white-space: nowrap;
 }
 
 .feed-meta {

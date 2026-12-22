@@ -608,7 +608,8 @@ h2 {
 /* 拼团票：左边票根是手办，右边副券撕线，上下各咬一个半圆缺口 */
 .team-card {
   --series: var(--naruto);
-  --stub: 112px;
+  /* 跟着字号走，字调大时“去参团”也放得下 */
+  --stub: 7rem;
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr) var(--stub);
   align-items: stretch;
@@ -953,7 +954,7 @@ h2 {
     padding: 0 4px;
   }
   .team-card {
-    --stub: 82px;
+    --stub: min(5.125rem, 27vw);
     grid-template-columns: 78px minmax(0, 1fr) var(--stub);
     min-height: 104px;
   }
@@ -964,7 +965,7 @@ h2 {
     font-size: 1.25rem;
   }
   .team-go {
-    font-size: 1.0625rem;
+    font-size: min(1.0625rem, 6vw);
   }
 }
 

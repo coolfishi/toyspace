@@ -188,6 +188,11 @@ time {
 .teams .name {
   font-size: 0.875rem;
 }
+/* 字号调大时队伍号让位，不和截止时间叠在一起 */
+.teams .line > .muted:not(.end) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .bar {
   position: relative;
   grid-column: 1 / -1;
