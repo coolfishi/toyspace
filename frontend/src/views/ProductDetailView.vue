@@ -1158,7 +1158,7 @@ h1 {
     display: grid;
     grid-template-columns: 1fr 1.4fr;
     gap: 10px;
-    padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+    padding: 12px max(16px, var(--edge)) max(12px, env(safe-area-inset-bottom));
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }

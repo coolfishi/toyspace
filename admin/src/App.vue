@@ -144,7 +144,7 @@ function logout() {
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  grid-template-columns: calc(var(--sidebar) + env(safe-area-inset-left, 0px)) minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -154,7 +154,7 @@ function logout() {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 22px 14px;
+  padding: 22px 14px 22px calc(14px + env(safe-area-inset-left, 0px));
   background: var(--ink);
   color: rgba(255, 255, 255, 0.8);
 }
@@ -285,7 +285,7 @@ nav {
 .content {
   /* 超大屏上各页同宽（内容 1640），表格不会拉得太散 */
   max-width: 1704px;
-  padding: 20px 32px 48px;
+  padding: 20px max(32px, env(safe-area-inset-right, 0px)) 48px 32px;
 }
 
 .toasts {
@@ -358,7 +358,7 @@ nav {
     position: fixed;
     z-index: 60;
     left: 0;
-    width: min(280px, 82vw);
+    width: calc(min(280px, 82vw) + env(safe-area-inset-left, 0px));
     height: 100vh;
     height: 100dvh;
     transform: translateX(-100%);
@@ -390,7 +390,7 @@ nav {
     z-index: 40;
     gap: 4px;
     height: 56px;
-    padding: 0 16px 0 6px;
+    padding: 0 var(--page-x) 0 calc(var(--page-x) - 10px);
     background: var(--ink);
     color: #fff;
   }
@@ -404,13 +404,13 @@ nav {
     height: 44px;
   }
   .content {
-    padding: 16px 16px 40px;
+    padding: 16px var(--page-x) 40px;
   }
   /* 让开顶栏，菜单按钮一直点得到 */
   .toasts {
     top: 64px;
-    right: 16px;
-    left: 16px;
+    right: var(--page-x);
+    left: var(--page-x);
     width: auto;
   }
 }
@@ -418,7 +418,7 @@ nav {
 /* 矮窗口：收紧间距，导航尽量一屏放完 */
 @media (min-width: 721px) and (max-height: 720px) {
   .side {
-    padding-block: 14px 10px;
+    padding-block: 14px max(10px, env(safe-area-inset-bottom, 0px));
   }
   .brand {
     padding-bottom: 12px;
@@ -456,7 +456,7 @@ nav {
     display: none;
   }
   .top {
-    padding-left: 16px;
+    padding-left: var(--page-x);
   }
   .content {
     padding-bottom: calc(88px + env(safe-area-inset-bottom));
@@ -469,7 +469,7 @@ nav {
     left: 0;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 var(--edge) env(safe-area-inset-bottom);
     background: var(--panel);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }
@@ -532,7 +532,7 @@ nav {
     width: auto;
     height: auto;
     max-height: 80vh;
-    padding: 20px 16px calc(74px + env(safe-area-inset-bottom));
+    padding: 20px var(--page-x) calc(74px + env(safe-area-inset-bottom));
     border-radius: 20px 20px 0 0;
     background: var(--panel);
     color: var(--ink);

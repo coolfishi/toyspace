@@ -588,7 +588,7 @@ pre {
     left: 0;
     width: auto;
     max-height: var(--xray-max);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 var(--edge) env(safe-area-inset-bottom);
     --from: translateY(100%);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 30px -12px rgba(0, 0, 0, 0.5);

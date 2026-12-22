@@ -63,7 +63,7 @@ function again(hash: string) {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     height: var(--tabbar-h);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 var(--edge) env(safe-area-inset-bottom);
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }

@@ -271,7 +271,7 @@ function onKeydown(e: KeyboardEvent) {
 
 .close {
   top: calc(8px + env(safe-area-inset-top));
-  right: 12px;
+  right: max(12px, var(--edge));
 }
 
 .prev,
@@ -280,11 +280,11 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 .prev {
-  left: max(12px, calc(50% - 400px));
+  left: max(12px, var(--edge), calc(50% - 400px));
 }
 
 .next {
-  right: max(12px, calc(50% - 400px));
+  right: max(12px, var(--edge), calc(50% - 400px));
 }
 
 /* 触屏直接滑，不放箭头挡照片 */
@@ -305,7 +305,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   .cap {
     left: auto;
-    right: 20px;
+    right: max(20px, var(--edge));
   }
 }
 </style>

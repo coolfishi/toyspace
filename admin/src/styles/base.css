@@ -1,4 +1,7 @@
 :root {
+  /* 手机横屏时刘海和圆角一侧要多让一点 */
+  --edge: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --page-x: max(16px, calc(var(--edge) + 8px));
   /* 与商城同一套颜色：墙灰 / 白 / 墨蓝 / 咒术靛蓝 / 贴纸黄 */
   --paper: #e9ecf1;
   --panel: #ffffff;

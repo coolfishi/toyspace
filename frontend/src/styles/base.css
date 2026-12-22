@@ -42,7 +42,9 @@
   --r-plinth: 14px;
   --r-dialog: 18px;
   --r-field: 10px;
-  --gutter: clamp(16px, 4vw, 40px);
+  /* 手机横屏时刘海和圆角一侧要多让一点；左右取一样宽，内容仍然居中 */
+  --edge: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --gutter: max(clamp(16px, 4vw, 40px), calc(var(--edge) + 8px));
   --maxw: 1240px;
   --header-h: 64px;
   /* 手机底部标签栏高度；电脑上没有标签栏，为 0 */

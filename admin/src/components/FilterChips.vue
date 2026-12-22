@@ -87,10 +87,10 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
 @media (max-width: 720px) {
   /* 左右顶到屏幕边，滑动时不被切断 */
   .chips {
-    flex: 1 0 calc(100% + 32px);
+    flex: 1 0 calc(100% + 2 * var(--page-x));
     max-width: none;
-    margin-inline: -16px;
-    padding: 0 16px;
+    margin-inline: calc(var(--page-x) * -1);
+    padding: 0 var(--page-x);
     gap: 8px;
     border-radius: 0;
     background: none;
