@@ -194,7 +194,7 @@ function describe(o: Order, cancelled = false): Result {
     return {
       tone: 'success',
       title: o.purchaseType === 'single' ? '支付完成' : '拼团成功',
-      detail: o.purchaseType === 'single' ? '订单已完成。' : '人已凑齐，拼团成功，等待发货。',
+      detail: o.purchaseType === 'single' ? '订单已完成。' : '人已凑齐，等待发货。',
       seats: o.teamProgress && { total: o.teamProgress.target, filled: o.teamProgress.target },
     }
   }
@@ -250,6 +250,12 @@ watch(result, () => {
   const open = r?.tone === 'success' && !!r.seats && r.seats.filled < r.seats.total
   inviteTeamId.value = open ? (paidOrder.value?.team?.teamId ?? props.request?.teamId ?? null) : null
 })
+
+/** 成团时撒的彩纸：[横向 %, 纵向 %, 角度]，避开中间的座位 */
+const CONFETTI = [
+  [4, 16, 20], [11, 62, -35], [17, 28, 60], [23, 80, 15], [8, 86, 75], [28, 8, -20], [38, 88, 40], [47, 6, 70],
+  [58, 90, -15], [66, 7, 30], [74, 80, -50], [79, 24, 10], [87, 60, 55], [92, 14, -30], [95, 84, 25],
+]
 
 const locked = computed(() => busy.value || phase.value === 'cashier')
 </script>
@@ -312,7 +318,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <p>{{ result.detail }}</p>
       </div>
       <!-- 付款成功：贴纸黄底上亮出队伍座位 -->
-      <div v-if="result.seats" class="cheer">
+      <div v-if="result.seats" class="cheer" :class="{ full: result.seats.filled >= result.seats.total }">
+        <span v-if="result.seats.filled >= result.seats.total" class="confetti" aria-hidden="true">
+          <i v-for="(c, i) in CONFETTI" :key="i" :style="{ left: `${c[0]}%`, top: `${c[1]}%`, rotate: `${c[2]}deg`, '--i': i }" />
+        </span>
         <SeatRow v-bind="result.seats" />
         <span class="num">{{ result.seats.filled }}/{{ result.seats.total }}</span>
       </div>
@@ -469,6 +478,51 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 .result p {
   color: var(--ink);
+}
+
+.cheer.full {
+  position: relative;
+  overflow: hidden;
+  padding-block: 34px;
+}
+
+.cheer.full :deep(.seat) {
+  width: 48px;
+  height: 54px;
+}
+
+.cheer.full :deep(.crowd .seat) {
+  width: 100%;
+  height: auto;
+}
+
+.cheer.full > :not(.confetti) {
+  position: relative;
+}
+
+.confetti i {
+  position: absolute;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--violet);
+  animation: fall 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation-delay: calc(0.25s + var(--i) * 30ms);
+}
+
+.confetti i:nth-child(3n) {
+  background: #fff;
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: var(--danger);
+}
+
+@keyframes fall {
+  from {
+    opacity: 0;
+    transform: translateY(-120px) rotate(-200deg);
+  }
 }
 
 .cheer {

@@ -230,9 +230,9 @@ onBeforeUnmount(() => {
   transition: opacity 0.15s;
 }
 
+/* 不能关的时候收起来，不留一个点不动的叉；位置留着，标题不挪 */
 .close:disabled {
-  opacity: 0.3;
-  cursor: default;
+  visibility: hidden;
 }
 
 @media (hover: hover) {
