@@ -27,6 +27,11 @@ export function formatCountdown(remainingMs: number): string {
   return days > 0 ? `${days} 天 ${hms}` : hms
 }
 
+/** 不到半小时就截止，倒计时要醒目 */
+export function endsSoon(remainingMs: number): boolean {
+  return remainingMs > 0 && remainingMs <= 30 * 60_000
+}
+
 export interface StatusView {
   label: string
   tone: 'wait' | 'paid' | 'done' | 'refund' | 'closed'

@@ -34,7 +34,8 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
       </div>
       <p class="sticker">
         <template v-if="isDemo">
-          <span>拼团价</span>
+          <span class="wide">拼团价</span>
+          <span class="narrow">{{ product.demoTarget }} 人团</span>
           <b class="num">¥{{ product.demoPrice.group }}</b>
         </template>
         <!-- 正式模式登录后才能查价，货架上不写数字 -->
@@ -203,6 +204,10 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   font-weight: 900;
 }
 
+.sticker .narrow {
+  display: none;
+}
+
 .sticker b {
   font-size: 1.75rem;
   font-weight: 400;
@@ -246,8 +251,13 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   .side {
     display: none;
   }
-  .target {
+  /* 色条放不下人数，写到贴纸上 */
+  .target,
+  .sticker .wide {
     display: none;
+  }
+  .sticker .narrow {
+    display: inline;
   }
   .box-top {
     padding: 5px 10px;

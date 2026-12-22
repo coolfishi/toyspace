@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useNow } from '@/composables/useNow'
 import type { Team } from '@/types'
-import { formatCountdown } from '@/utils/format'
+import { endsSoon, formatCountdown } from '@/utils/format'
 
 const props = defineProps<{
   team: Team
@@ -49,7 +49,7 @@ const blockedLabel = computed(() => {
         <template v-else-if="full">名额已满，等待付款</template>
         <template v-else>
           还差 <strong>{{ left }}</strong> 人，剩余
-          <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
+          <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
           }}</time>
         </template>
@@ -153,6 +153,10 @@ const blockedLabel = computed(() => {
   font-size: 0.95rem;
   letter-spacing: 0.03em;
   color: var(--ink);
+}
+
+.countdown.soon {
+  color: var(--danger);
 }
 
 /* 小屏手机，以及平板竖屏、手机横屏的窄右栏：座位和文字上下排 */

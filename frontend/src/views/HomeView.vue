@@ -9,7 +9,7 @@ import { useNow } from '@/composables/useNow'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import type { ActiveTeam, CategoryId } from '@/types'
-import { characterName, formatCountdown } from '@/utils/format'
+import { characterName, endsSoon, formatCountdown } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -67,7 +67,7 @@ onMounted(loadTeams)
         <h1 id="hero-title"><span>拉上朋友</span><span>拼团开盒</span></h1>
         <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
         <div class="hero-actions">
-          <a href="#shelf" class="btn btn-primary">看全部新品</a>
+          <a href="#shelf" class="btn btn-primary">看全部手办</a>
           <a href="#teams" class="btn btn-secondary">加入正在进行的拼团</a>
         </div>
       </div>
@@ -89,7 +89,7 @@ onMounted(loadTeams)
             <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
             <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
-          <input v-model="query" type="search" placeholder="搜索角色、作品、系列" aria-label="搜索展品" />
+          <input v-model="query" type="search" placeholder="搜索角色、作品、系列" aria-label="搜索手办" />
         </div>
         <div class="chips" role="group" aria-label="按分类筛选">
           <button type="button" class="chip" :aria-pressed="category === 'all'" @click="category = 'all'">
@@ -109,7 +109,8 @@ onMounted(loadTeams)
         </div>
       </div>
     </div>
-    <p class="count" aria-live="polite">共 {{ results.length }} 件</p>
+    <!-- 没搜索时件数已经写在“全部”上 -->
+    <p class="count" :class="{ plain: !query.trim() }" aria-live="polite">共 {{ results.length }} 件</p>
 
     <TransitionGroup v-if="results.length" name="sort" tag="div" class="grid">
       <div v-for="p in results" :key="p.id" class="slot">
@@ -147,7 +148,7 @@ onMounted(loadTeams)
         v-else-if="liveTeams.length === 0"
         kind="empty"
         title="现在没有可以加入的拼团"
-        detail="挑一件喜欢的展品，自己发起一个吧。"
+        detail="挑一件喜欢的手办，自己发起一个吧。"
       >
         <a href="#shelf" class="btn btn-primary btn-small">去货架挑一件</a>
       </StateBlock>
@@ -167,7 +168,7 @@ onMounted(loadTeams)
                 </span>
                 还差 {{ t.targetCount - t.lockCount }} 人
               </span>
-              <span class="team-time">剩余 <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
+              <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
             <span class="team-go">
               去参团
@@ -183,7 +184,7 @@ onMounted(loadTeams)
     <h2 id="how-title">怎么拼团</h2>
     <ol class="steps">
       <li>
-        <h3>选一件展品</h3>
+        <h3>选一件手办</h3>
         <p>在商品页发起新拼团，或者加入别人还没满员的拼团。</p>
       </li>
       <li>
@@ -417,6 +418,12 @@ h2 {
   color: var(--graphite);
 }
 
+.count.plain {
+  height: 0;
+  margin: 24px 0 0;
+  overflow: hidden;
+}
+
 /* 商品格 */
 .grid {
   --shelf-gap: 36px;
@@ -573,6 +580,11 @@ h2 {
 .team-time .num {
   color: var(--ink);
   font-size: 1.0625rem;
+}
+
+.team-time.soon,
+.team-time.soon .num {
+  color: var(--danger);
 }
 
 /* 副券用贴纸黄，一眼看出能点 */

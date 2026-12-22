@@ -327,7 +327,7 @@ onMounted(async () => {
       action-label="重新加载"
       @action="loadFirst"
     />
-    <EmptyPanel v-else-if="orders.length === 0" title="还没有订单" detail="挑一件喜欢的展品，发起拼团或者单独购买。">
+    <EmptyPanel v-else-if="orders.length === 0" title="还没有订单" detail="挑一件喜欢的手办，发起拼团或者单独购买。">
       <RouterLink to="/" class="btn btn-primary">去逛逛</RouterLink>
     </EmptyPanel>
 
