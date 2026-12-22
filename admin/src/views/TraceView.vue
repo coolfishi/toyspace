@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, fmtMoney, fmtTime, type Page } from '@/api'
+import { api, fmtMoney, fmtShortTime, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
+import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
+import { orderStatuses } from '@/orderStatus'
+import { gapText } from '@/trace/gap'
 import {
   buildTimeline,
   type Timeline,
@@ -21,6 +24,9 @@ const router = useRouter()
 const input = ref(typeof route.query.orderId === 'string' ? route.query.orderId : '')
 const loading = ref(false)
 const error = ref('')
+/** 网络或服务问题可以重试；订单号不对重试也没用 */
+const canRetry = ref(false)
+const recent = ref<TraceOrder[]>([])
 const order = ref<TraceOrder | null>(null)
 const team = ref<TraceTeam | null>(null)
 const timeline = ref<Timeline | null>(null)
@@ -40,6 +46,7 @@ async function notifiesFor(teamId: string | null, orderId: string): Promise<Trac
 
 async function lookup(orderId: string) {
   error.value = ''
+  canRetry.value = false
   order.value = null
   team.value = null
   timeline.value = null
@@ -71,6 +78,7 @@ async function lookup(orderId: string) {
     timeline.value = buildTimeline(o, t, members, tasks)
   } catch (e) {
     error.value = e instanceof Error ? e.message : '查询失败'
+    canRetry.value = true
   } finally {
     loading.value = false
   }
@@ -78,6 +86,8 @@ async function lookup(orderId: string) {
 
 function submit() {
   const id = input.value.trim()
+  // 订单号没变时地址不会变，直接重新查
+  if (id && id === route.query.orderId) return lookup(id)
   router.replace({ query: id ? { orderId: id } : {} })
 }
 
@@ -87,12 +97,37 @@ watch(
     if (typeof id === 'string' && id) {
       input.value = id
       lookup(id)
+    } else {
+      // 从导航再点一次“链路追踪”，回到起始页
+      input.value = ''
+      error.value = ''
+      order.value = null
+      timeline.value = null
+      loadRecent()
     }
   },
 )
+
+/** 起始页列出最近几笔订单，点一下就能查；取不到就不显示，不影响手动查询 */
+async function loadRecent() {
+  try {
+    recent.value = (await api<Page<TraceOrder>>('/orders?page=1&pageSize=5')).list.slice(0, 5)
+  } catch {
+    recent.value = []
+  }
+}
+
 onMounted(() => {
   if (input.value) lookup(input.value)
+  else loadRecent()
 })
+
+/** 距离上一个有时间的步骤过了多久 */
+function gapOf(i: number) {
+  const steps = timeline.value?.steps ?? []
+  const prev = steps.slice(0, i).reverse().find((s) => s.at)
+  return gapText(prev?.at ?? null, steps[i].at)
+}
 
 const toneBadge: Record<Tone, 'ok' | 'violet' | 'warn' | 'danger'> = { ok: 'ok', wait: 'violet', warn: 'warn', fail: 'danger' }
 const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn: '注意', fail: '失败' }
@@ -114,9 +149,31 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
       <span class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
     </form>
 
-    <StateNote v-if="error" kind="error" title="没有查出来" :detail="error" />
-    <p v-else-if="loading" class="muted">正在查询…</p>
-    <StateNote v-else-if="!order" title="查一笔订单的全过程" detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。" />
+    <StateNote v-if="error" kind="error" title="没有查出来" :detail="error">
+      <button v-if="canRetry" type="button" class="btn btn-primary" @click="submit">重新查询</button>
+    </StateNote>
+    <Loading v-else-if="loading" />
+    <template v-else-if="!order">
+      <StateNote
+        title="查一笔订单的全过程"
+        :detail="recent.length ? '输入订单号，或直接点下面最近的订单。' : '输入订单号，或在“商城订单”列表里点某一行的“链路”。'"
+      />
+      <section v-if="recent.length" class="recent" aria-labelledby="recent-title">
+        <h2 id="recent-title">最近的订单</h2>
+        <ul>
+          <li v-for="o in recent" :key="o.order_id">
+            <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }">
+              <GoodsThumb v-if="o.product_id" :id="o.product_id" />
+              <span class="what">
+                <strong>{{ o.product_name }}</strong>
+                <span class="muted"><span class="num">{{ o.order_id }}</span> <time>{{ fmtShortTime(o.order_time) }}</time></span>
+              </span>
+              <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+    </template>
 
     <template v-else-if="order && timeline">
       <section class="summary" aria-label="订单摘要">
@@ -138,14 +195,17 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 
       <!-- 编号表示事件的先后顺序 -->
       <ol class="timeline">
-        <li v-for="s in timeline.steps" :key="s.key" :class="s.tone">
+        <li v-for="(s, i) in timeline.steps" :key="s.key" :class="s.tone">
           <div class="head">
             <h3>{{ s.title }}</h3>
             <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
             <span class="source">{{ s.source }}</span>
           </div>
           <p class="detail">{{ s.detail }}</p>
-          <p class="at num">{{ s.at ? fmtTime(s.at) : '—' }}</p>
+          <p v-if="s.at" class="at num">
+            {{ fmtTime(s.at) }}
+            <span v-if="gapOf(i)" class="gap">{{ gapOf(i) }}</span>
+          </p>
         </li>
       </ol>
     </template>
@@ -179,8 +239,55 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 .summary h2 {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
   margin: 2px 0 6px;
   font-size: 1.75rem;
+}
+
+.recent {
+  margin-top: 14px;
+  padding: 16px 20px 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+}
+.recent h2 {
+  font-size: 1.25rem;
+}
+.recent ul {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.recent li + li {
+  border-top: 1px solid var(--line);
+}
+.recent a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-inline: -10px;
+  padding: 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.recent .what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.recent .what .muted {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  font-size: 0.8125rem;
+}
+@media (hover: hover) {
+  .recent a:hover {
+    background: var(--row-hover);
+  }
 }
 
 .facts {
@@ -305,7 +412,13 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   padding-top: 2px;
   color: var(--graphite);
   font-size: 0.8125rem;
+  text-align: right;
   white-space: nowrap;
+}
+
+.gap {
+  display: block;
+  color: var(--ink);
 }
 
 @media (max-width: 600px) {
@@ -315,6 +428,11 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   .at {
     grid-column: 1;
     grid-row: auto;
+    text-align: left;
+  }
+  .gap {
+    display: inline;
+    margin-left: 8px;
   }
 }
 </style>
