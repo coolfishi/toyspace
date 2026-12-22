@@ -19,7 +19,8 @@ test('浏览筛选 → 登录 → 参团 → 模拟支付 → 订单 → 退单�
   await expect(page.getByText('没有找到“不存在的款式”')).toBeVisible()
   await page.getByRole('button', { name: '清除筛选' }).click()
   await page.getByRole('button', { name: '咒术回战' }).click()
-  await expect(page.getByText('共 3 件')).toBeVisible()
+  await expect(page.locator('#shelf .grid .slot')).toHaveCount(3)
+  await expect(page.locator('#shelf .grid .box.jjk')).toHaveCount(3)
   await page.getByRole('link', { name: /五条悟/ }).first().click()
 
   // 未登录点击参团 → 登录 → 回到商品页并恢复购买意图
