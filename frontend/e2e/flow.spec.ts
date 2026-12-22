@@ -111,7 +111,7 @@ test('订单页需要登录', async ({ page }) => {
 })
 
 test('商品大图：翻页后关闭，停在刚看的那张', async ({ page }) => {
-  await page.goto('/products/NR-01')
+  await page.goto('products/NR-01')
   await page.getByRole('button', { name: '看全图' }).click()
   const viewer = page.getByRole('dialog', { name: '商品大图' })
   await expect(viewer).toBeVisible()

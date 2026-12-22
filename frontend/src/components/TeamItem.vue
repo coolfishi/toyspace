@@ -71,7 +71,8 @@ const blockedLabel = computed(() => {
 <style scoped>
 /* 拼团票：右侧副券撕线，上下各咬一个半圆缺口；名额用方格表示 */
 .team {
-  --stub: 132px;
+  /* 跟着字号走，用户调大字体时按钮也放得下 */
+  --stub: 8.25rem;
   position: relative;
   display: grid;
   grid-template-columns: auto 1fr calc(var(--stub) - 16px);
@@ -156,7 +157,7 @@ const blockedLabel = computed(() => {
 
 @media (max-width: 420px) {
   .team {
-    --stub: 116px;
+    --stub: 7.25rem;
     grid-template-columns: 1fr calc(var(--stub) - 12px);
     gap: 6px 12px;
     padding-left: 14px;
