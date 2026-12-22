@@ -6,6 +6,7 @@ import PriceTag from '@/components/PriceTag.vue'
 import ProductGallery from '@/components/ProductGallery.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
 import SeatRow from '@/components/SeatRow.vue'
+import { xrayEnabled } from '@/xray/trace'
 import StateBlock from '@/components/StateBlock.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
@@ -229,7 +230,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
-            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3 }" :total="targetCount" :filled="1" />
+            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="1" />
           </div>
           <p class="stats">
             已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人
@@ -509,6 +510,12 @@ h1 {
   position: absolute;
   right: 22px;
   top: 26px;
+}
+
+/* 透视模式下价格旁边有说明标签，让出位置 */
+.price-seats.below {
+  position: static;
+  margin-top: 12px;
 }
 
 /* 价格旁放不下时，座位排到规则下面；超过 5 人不画 */

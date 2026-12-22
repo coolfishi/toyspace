@@ -1,4 +1,5 @@
 import '@fontsource/anton/latin-400.css'
+import './assets/fonts/title-subset.css'
 import '@fontsource/zcool-qingke-huangyou/400.css'
 import '@fontsource-variable/bricolage-grotesque/wdth.css'
 import { createApp } from 'vue'

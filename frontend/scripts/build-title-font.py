@@ -5,7 +5,9 @@
 改了标题、按钮文案或商品名之后重新运行：
 
     pip install fonttools brotli
-    python3 scripts/build-title-font.py
+    python3 frontend/scripts/build-title-font.py
+
+商城和管理台各生成一份。
 """
 import glob
 import io
@@ -16,30 +18,31 @@ from fontTools import subset
 from fontTools.merge import Merger
 from fontTools.ttLib import TTFont
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SLICES = f'{ROOT}/node_modules/@fontsource/zcool-qingke-huangyou/files/*-400-normal.woff2'
-OUT = f'{ROOT}/src/assets/fonts/title-subset.woff2'
-CSS = f'{ROOT}/src/assets/fonts/title-subset.css'
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SLICES = f'{REPO}/frontend/node_modules/@fontsource/zcool-qingke-huangyou/files/*-400-normal.woff2'
+PRODUCTS = f'{REPO}/frontend/src/data/products.ts'
 
 # 不在标题标签里、但也用标题字体的文字
 EXTRA = '¥玩集拼团价去参团火影忍者咒术回战，。：、！？（）“”《》…·—'
 
 
-def used_chars():
-    text = EXTRA
-    for path in glob.glob(f'{ROOT}/src/**/*.*', recursive=True):
+def used_chars(app):
+    products = open(PRODUCTS, encoding='utf-8').read()
+    text = EXTRA + ''.join(re.findall(r'(?:name|line): \'([^\']*)\'', products))
+    for path in glob.glob(f'{app}/src/**/*.*', recursive=True):
         if not path.endswith(('.vue', '.ts')):
             continue
         src = open(path, encoding='utf-8').read()
         text += ''.join(re.findall(r'<h[1-3][^>]*>(.*?)</h[1-3]>', src, flags=re.S))
-        text += ''.join(re.findall(r'title(?:=|: )["\'`]+([^"\'`]*)', src))
-        if path.endswith('data/products.ts'):
-            text += ''.join(re.findall(r'(?:name|line): \'([^\']*)\'', src))
+        text += ''.join(re.findall(r'title="([^"]*)"', src))
+        text += ''.join(re.findall(r'title: ["\'`]([^"\'`]*)', src))
     return {ord(c) for c in text if c == '¥' or c > '\u2010'} | set(range(0x20, 0x7F))
 
 
-def main():
-    want = used_chars()
+def build(app):
+    out = f'{app}/src/assets/fonts/title-subset.woff2'
+    css = f'{app}/src/assets/fonts/title-subset.css'
+    want = used_chars(app)
     parts = []
     for path in sorted(glob.glob(SLICES)):
         font = TTFont(path)
@@ -58,7 +61,8 @@ def main():
         parts.append(buf)
     merged = Merger().merge(parts)
     merged.flavor = 'woff2'
-    merged.save(OUT)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    merged.save(out)
 
     codes = sorted(merged.getBestCmap())
     ranges, start = [], 0
@@ -67,14 +71,15 @@ def main():
             a = codes[start]
             ranges.append(f'U+{a:X}' if a == c else f'U+{a:X}-{c:X}')
             start = i + 1
-    with open(CSS, 'w', encoding='utf-8') as f:
+    with open(css, 'w', encoding='utf-8') as f:
         f.write(
-            '/* 由 scripts/build-title-font.py 生成，不要手改 */\n'
+            '/* 由 frontend/scripts/build-title-font.py 生成，不要手改 */\n'
             "@font-face {\n  font-family: 'Toyspace Title';\n  font-weight: 400;\n  font-display: swap;\n"
             "  src: url('./title-subset.woff2') format('woff2');\n"
             f"  unicode-range: {', '.join(ranges)};\n}}\n"
         )
-    print(f'{len(codes)} 字，{os.path.getsize(OUT) // 1024} KB；字体里没有：{"".join(map(chr, sorted(want)))}')
+    print(f'{os.path.basename(app)}：{len(codes)} 字，{os.path.getsize(out) // 1024} KB；字体里没有：{"".join(map(chr, sorted(want)))}')
 
 
-main()
+for name in ('frontend', 'admin'):
+    build(f'{REPO}/{name}')

@@ -74,7 +74,7 @@ watch(
   width: min(520px, 100%);
   max-height: calc(100dvh - 32px);
   overflow: auto;
-  padding: 22px;
+  padding: 22px 22px 0;
   border-radius: 18px;
   background: var(--panel);
   box-shadow: 0 24px 60px rgba(5, 7, 28, 0.35);
@@ -104,11 +104,21 @@ header {
     background: var(--plinth);
   }
 }
+.body {
+  padding-bottom: 20px;
+}
+/* 表单再长，保存按钮也一直看得到 */
 footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 20px;
+  margin: 0 -22px;
+  padding: 14px 22px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
 }
 header h2 {
   font-size: 1.625rem;
@@ -131,8 +141,12 @@ header h2 {
   .panel.wide {
     width: 100%;
     max-height: calc(100dvh - 40px);
-    padding: 20px 18px max(18px, env(safe-area-inset-bottom));
+    padding: 20px 18px 0;
     border-radius: 18px 18px 0 0;
+  }
+  footer {
+    margin: 0 -18px;
+    padding: 12px 18px max(14px, env(safe-area-inset-bottom));
   }
   footer :deep(.btn) {
     flex: 1;
