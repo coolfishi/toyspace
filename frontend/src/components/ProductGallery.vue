@@ -246,8 +246,8 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-/* 手机横屏和平板保持左右两栏，不走这里 */
-@media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
+/* 手机竖屏和横屏；平板保持缩略图竖排 */
+@media (max-width: 720px) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
   .gallery {
     grid-template-columns: 1fr;
   }
@@ -308,6 +308,13 @@ function onKeydown(e: KeyboardEvent) {
   .thumb:focus-visible {
     outline: 2px solid var(--sticker);
     outline-offset: -4px;
+  }
+}
+
+/* 横屏：主图占满顶栏以下的高度 */
+@media (max-height: 500px) and (min-width: 561px) {
+  .main {
+    height: clamp(220px, calc(100vh - 150px), 340px);
   }
 }
 

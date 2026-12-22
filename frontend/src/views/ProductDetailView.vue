@@ -736,7 +736,8 @@ h1 {
   }
 }
 
-@media (max-width: 360px) {
+/* 小屏横屏的右栏同样很窄 */
+@media (max-width: 360px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
   .price-seats {
     position: static;
     margin-top: 12px;
@@ -1084,10 +1085,13 @@ h1 {
   .about {
     grid-template-columns: 1fr;
   }
-  /* 作品名在上面的导航里、系列名在盒子色条上，紧挨着，不再写第二遍 */
   .top {
     gap: 18px;
   }
+}
+
+@media (max-width: 720px) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
+  /* 作品名在上面的导航里、系列名在盒子色条上，紧挨着，不再写第二遍 */
   .kicker {
     display: none;
   }
@@ -1100,6 +1104,19 @@ h1 {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+/* 横屏高度紧，价格尽量进第一屏 */
+@media (max-height: 500px) {
+  .detail {
+    padding-top: 10px;
+  }
+  .crumbs {
+    margin-bottom: 10px;
+  }
+  .box-gallery {
+    padding: 10px;
   }
 }
 

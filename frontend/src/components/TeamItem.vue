@@ -184,7 +184,7 @@ const blockedLabel = computed(() => {
 }
 
 /* 小屏手机，以及平板竖屏、手机横屏的窄右栏：座位和文字上下排 */
-@media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
+@media (max-width: 420px), (min-width: 721px) and (max-width: 860px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
   .team {
     --stub: 7.25rem;
     grid-template-columns: minmax(0, 1fr) calc(var(--stub) - 12px);
