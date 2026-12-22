@@ -16,6 +16,14 @@ const state = computed(() => (props.team.state === 'open' && remaining.value <= 
 const left = computed(() => Math.max(0, props.team.targetCount - props.team.completeCount))
 // 自己还没付款时，“去付款”才是主按钮
 const mePaid = computed(() => props.team.members.some((m) => m.isMe && m.paid))
+// 十人以上的大团只列前几位（自己和团长在前），空位也只留一个
+const crowd = computed(() => props.team.targetCount > 10)
+const shown = computed(() => {
+  if (!crowd.value) return props.team.members
+  const rank = (m: OrderTeam['members'][number]) => (m.isMe ? 0 : m.isLeader ? 1 : 2)
+  return [...props.team.members].sort((a, b) => rank(a) - rank(b)).slice(0, 6)
+})
+const more = computed(() => props.team.members.length - shown.value.length)
 const empty = computed(() => Math.max(0, props.team.targetCount - props.team.members.length))
 </script>
 
@@ -53,7 +61,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
     <ul class="members" :class="{ many: team.targetCount > 3 }" :aria-label="`队伍成员 ${team.members.length}/${team.targetCount}`">
       <li
-        v-for="(m, i) in team.members"
+        v-for="(m, i) in shown"
         :key="i"
         class="member"
         :class="{ me: m.isMe, unpaid: !m.paid }"
@@ -62,7 +70,8 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         <span class="who">{{ m.isMe ? '我' : m.label }}</span>
         <span class="paid">{{ m.paid ? '已付款' : '待付款' }} <em v-if="m.isLeader" class="tag">团长</em></span>
       </li>
-      <li v-for="i in state === 'open' ? empty : 0" :key="`e${i}`" class="seat">
+      <li v-if="more" class="member more">还有 {{ more }} 人</li>
+      <li v-for="i in state === 'open' ? (crowd ? Math.min(empty, 1) : empty) : 0" :key="`e${i}`" class="seat">
         <!-- 空位就是邀请入口 -->
         <button v-if="productId" type="button" class="member vacant" @click="invite(productId, team.teamId)">
           <span class="dot" aria-hidden="true">+</span>
@@ -172,6 +181,12 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .keep {
   white-space: nowrap;
+}
+
+.more {
+  grid-template-columns: 1fr;
+  color: var(--graphite);
+  text-align: center;
 }
 
 .seat {
@@ -302,6 +317,11 @@ button.vacant .who {
     border-radius: 10px;
     background: none;
     text-align: center;
+  }
+  .member.more {
+    align-self: center;
+    grid-template-columns: auto;
+    padding-inline: 6px;
   }
   .dot {
     grid-row: auto;

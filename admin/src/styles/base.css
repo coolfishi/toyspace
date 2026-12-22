@@ -341,7 +341,7 @@ td.goods .goods-thumb {
     white-space: normal;
     /* 角色名不从中间断开 */
     word-break: keep-all;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
   /* 活动名、说明可能很长：换行显示，不把后面的列挤出去 */
   td.long {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { api, fmtMoney } from '@/api'
+import { api, fmtCount, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -54,11 +54,25 @@ const breakdown = computed(() => {
     .map((k) => ({ key: k, label: orderStatuses[k]?.label ?? k, ...t[k], share: t[k].count / max }))
 })
 
+// 笔数、金额两列按最长的一行留宽，各行的条才对得齐
+const columnWidths = computed(() => {
+  const longest = (texts: string[]) => Math.max(0, ...texts.map((t) => t.length))
+  return {
+    '--qty': `${longest(breakdown.value.map((b) => fmtCount(b.count))) + 3}ch`,
+    '--sum': `${longest(breakdown.value.map((b) => fmtMoney(b.amount)))}ch`,
+  }
+})
+
 /** 配置中心存的是原始值，这里换成能直接看懂的说法 */
 function dccView(d: Overview['dcc'][number]): { text: string; tone?: Tone } {
   if (d.value === null) return { text: '未设置' }
   if (d.kind === 'range') return { text: `${d.value}%` }
-  if (d.kind !== 'switch') return { text: d.value || '无' }
+  if (d.kind !== 'switch') {
+    // 名单长了只露前两个，全部的在“运行开关”里看
+    const items = (d.value ?? '').split(',').filter(Boolean)
+    if (items.length > 4) return { text: `${items.slice(0, 2).join('、')} 等 ${items.length} 个` }
+    return { text: items.join('、') || '无' }
+  }
   const on = d.value === d.on
   // 降级开着是异常状态，其余开关开着是正常
   const tone = d.key === 'downgradeSwitch' ? (on ? 'danger' : 'muted') : on ? 'ok' : 'muted'
@@ -89,17 +103,17 @@ onMounted(load)
       <div class="figure main">
         <p class="label">今日已付款</p>
         <p class="value num">{{ fmtMoney(paid.amount) }}</p>
-        <p class="sub"><span class="num">{{ paid.count }}</span> 笔付款，共下单 <span class="num">{{ created }}</span> 笔</p>
+        <p class="sub"><span class="num">{{ fmtCount(paid.count) }}</span> 笔付款，共下单 <span class="num">{{ fmtCount(created) }}</span> 笔</p>
       </div>
       <RouterLink :to="{ path: '/teams', query: { status: '0' } }" class="figure go">
         <p class="label">进行中的拼团</p>
-        <p class="value num">{{ data.teams.ongoing }}</p>
-        <p class="sub">累计成团 <span class="num">{{ data.teams.complete }}</span>，失败或超时 <span class="num">{{ data.teams.failed }}</span></p>
+        <p class="value num">{{ fmtCount(data.teams.ongoing) }}</p>
+        <p class="sub">累计成团 <span class="num">{{ fmtCount(data.teams.complete) }}</span>，失败或超时 <span class="num">{{ fmtCount(data.teams.failed) }}</span></p>
       </RouterLink>
       <RouterLink to="/activities" class="figure go">
         <p class="label">生效中的活动</p>
-        <p class="value num">{{ data.activeActivityCount }}</p>
-        <p class="sub">商品 <span class="num">{{ data.skuCount }}</span> 件</p>
+        <p class="value num">{{ fmtCount(data.activeActivityCount) }}</p>
+        <p class="sub">商品 <span class="num">{{ fmtCount(data.skuCount) }}</span> 件</p>
       </RouterLink>
     </section>
 
@@ -107,11 +121,11 @@ onMounted(load)
       <div class="stack">
         <section class="attention today" aria-labelledby="today-title">
           <h2 id="today-title">今日订单</h2>
-          <ul v-if="breakdown.length">
+          <ul v-if="breakdown.length" :style="columnWidths">
             <li v-for="b in breakdown" :key="b.key">
               <span>{{ b.label }}</span>
               <span class="track" aria-hidden="true"><span class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
-              <span class="qty"><span class="num">{{ b.count }}</span> 笔</span>
+              <span class="qty"><span class="num">{{ fmtCount(b.count) }}</span> 笔</span>
               <span class="num sum">{{ fmtMoney(b.amount) }}</span>
             </li>
           </ul>
@@ -124,13 +138,13 @@ onMounted(load)
             <li>
               <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="row">
                 <span>退款处理中的订单</span>
-                <span class="num count" :class="{ zero: !data.pendingRefunds }">{{ data.pendingRefunds }}</span>
+                <span class="num count" :class="{ zero: !data.pendingRefunds }">{{ fmtCount(data.pendingRefunds) }}</span>
               </RouterLink>
             </li>
             <li>
               <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="row">
                 <span>发送失败的通知</span>
-                <span class="num count" :class="{ zero: !data.failedNotifies }">{{ data.failedNotifies }}</span>
+                <span class="num count" :class="{ zero: !data.failedNotifies }">{{ fmtCount(data.failedNotifies) }}</span>
               </RouterLink>
             </li>
           </ul>
@@ -225,7 +239,7 @@ onMounted(load)
 .value {
   margin-top: 4px;
   font-family: var(--font-figure);
-  font-size: 2.75rem;
+  font-size: min(2.75rem, 12.5vw);
   line-height: 1.15;
   letter-spacing: 0.01em;
 }
@@ -239,8 +253,13 @@ onMounted(load)
 }
 .columns {
   display: grid;
-  grid-template-columns: 1.4fr 1fr;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   gap: 14px;
+}
+/* 内容再长也不把栏撑宽 */
+.columns > *,
+.columns > .stack > * {
+  min-width: 0;
 }
 /* 左右两栏底边对齐，多出来的高度给左边最后一块 */
 .columns > .stack {
@@ -312,13 +331,22 @@ onMounted(load)
 .attention li {
   display: flex;
   justify-content: space-between;
+  gap: 16px;
   align-items: center;
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
+.attention li > :first-child {
+  flex: none;
+}
+.attention li > .num:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
 .attention.today li {
   display: grid;
-  grid-template-columns: 5.5em minmax(0, 1fr) 4em 6.5em;
+  grid-template-columns: 5em minmax(16px, 1fr) max(4em, var(--qty)) max(6.5em, var(--sum));
   gap: 12px;
 }
 .track {
@@ -363,7 +391,7 @@ code {
       'orders orders setup'
       'orders orders teams';
     grid-template-rows: auto 1fr auto;
-    grid-template-columns: 1.4fr 1fr 1fr;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
   .columns > .stack {
     display: contents;

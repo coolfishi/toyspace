@@ -230,7 +230,8 @@ watch(
             <span class="team-body">
               <span class="team-name">{{ characterName(findProduct(t.productId)!) }}</span>
               <span class="team-meta">
-                <span class="seats" aria-hidden="true">
+                <!-- 十人以上的大团只写还差几人 -->
+                <span v-if="t.targetCount <= 10" class="seats" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
                 <span class="left">还差 {{ t.targetCount - t.lockCount }} 人</span>

@@ -7,7 +7,7 @@ import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
-import { characterName } from '@/utils/format'
+import { characterName, formatPrice } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
@@ -370,7 +370,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <span v-if="result.seats.filled >= result.seats.total" class="confetti" aria-hidden="true">
           <i v-for="(c, i) in CONFETTI" :key="i" :style="{ left: `${c[0]}%`, top: `${c[1]}%`, rotate: `${c[2]}deg`, '--i': i }" />
         </span>
-        <SeatRow v-bind="result.seats" />
+        <SeatRow v-if="result.seats.total <= 10" v-bind="result.seats" />
         <span class="num">{{ result.seats.filled }}/{{ result.seats.total }}</span>
       </div>
     </template>
@@ -380,17 +380,17 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     <template #actions>
       <template v-if="phase === 'confirm'">
         <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">再想想</button>
-        <button v-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ amount }}</button>
+        <button v-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" data-autofocus @click="confirm">
           <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在提交' : `${copy.action} ¥${amount}` }}
+          {{ busy ? '正在提交' : `${copy.action} ¥${formatPrice(amount)}` }}
         </button>
       </template>
       <template v-else-if="phase === 'cashier'">
         <button type="button" class="btn btn-secondary" :disabled="busy" @click="settle('cancel')">取消支付</button>
         <button type="button" class="btn btn-primary" :disabled="busy" data-autofocus @click="settle('confirm')">
           <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在支付' : `确认支付 ¥${amount}` }}
+          {{ busy ? '正在支付' : `确认支付 ¥${formatPrice(amount)}` }}
         </button>
       </template>
       <template v-else-if="phase === 'waiting'">

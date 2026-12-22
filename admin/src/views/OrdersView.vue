@@ -167,7 +167,7 @@ useQueryChange(() => {
             </td>
             <td>
               <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
-              <small v-if="stateNote(o)">{{ stateNote(o) }}</small>
+              <small v-if="stateNote(o)" class="note">{{ stateNote(o) }}</small>
             </td>
             <td>
               {{ fmtShortTime(o.order_time) }}
@@ -215,7 +215,7 @@ useQueryChange(() => {
             </td>
             <td>
               <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
-              <span v-if="stateNote(o)" class="muted sub off-card">{{ stateNote(o) }}</span>
+              <span v-if="stateNote(o)" class="muted sub off-card note">{{ stateNote(o) }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
             <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>
@@ -231,6 +231,11 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
+/* 关闭原因可能是一整句话：折行，不把别的列挤出去 */
+.note {
+  max-width: 13em;
+  white-space: normal;
+}
 .search {
   width: 260px;
 }

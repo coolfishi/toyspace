@@ -111,6 +111,11 @@ export function fmtShortTime(v: unknown): string {
 }
 
 /** 上千的金额每三位加逗号，一眼看出量级 */
+/** 笔数、人数：过千加分隔 */
+export function fmtCount(n: number): string {
+  return String(n).replace(/\B(?=(\d{3})+$)/g, ',')
+}
+
 export function fmtMoney(v: unknown): string {
   const n = Number(v)
   return Number.isFinite(n) ? `¥${n.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}` : '—'

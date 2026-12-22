@@ -21,7 +21,7 @@ import { maskUserId } from '@/services/demo/demoApi'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { Order } from '@/types'
-import { canRefund, characterName, formatDateTime, orderStatusView } from '@/utils/format'
+import { canRefund, characterName, formatDateTime, formatPrice, orderStatusView } from '@/utils/format'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
 const PAGE_SIZE = 5
@@ -457,7 +457,7 @@ onMounted(async () => {
         <button type="button" class="btn btn-secondary" :disabled="cashierBusy" @click="settleCashier('cancel')">取消支付</button>
         <button type="button" class="btn btn-primary" :disabled="cashierBusy" data-autofocus @click="settleCashier('confirm')">
           <span v-if="cashierBusy" class="spinner" aria-hidden="true" />
-          {{ cashierBusy ? '正在支付' : `确认支付 ¥${cashier?.payAmount ?? ''}` }}
+          {{ cashierBusy ? '正在支付' : `确认支付 ¥${cashier ? formatPrice(cashier.payAmount) : ''}` }}
         </button>
       </template>
     </BaseModal>

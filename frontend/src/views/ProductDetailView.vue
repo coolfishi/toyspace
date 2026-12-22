@@ -385,10 +385,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </p>
           <div class="actions">
             <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
-              单独购买 ¥{{ market.originalPrice }}
+              单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
             <button type="button" class="btn btn-primary" @click="startPurchase('open')">
-              发起拼团 ¥{{ market.payPrice }}
+              发起拼团 ¥{{ formatPrice(market.payPrice) }}
             </button>
           </div>
           <p class="xray-line">
@@ -490,10 +490,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </div>
       <template v-if="state === 'ready' && market">
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
-          单买 ¥{{ market.originalPrice }}
+          单买 ¥{{ formatPrice(market.originalPrice) }}
         </button>
         <button type="button" class="btn btn-primary" @click="startPurchase('open')">
-          发起拼团 ¥{{ market.payPrice }}
+          发起拼团 ¥{{ formatPrice(market.payPrice) }}
         </button>
       </template>
       <RouterLink
@@ -877,10 +877,17 @@ h1 {
 }
 
 .actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   margin-top: 20px;
+}
+
+/* 平分一行；价格位数多、放不下时各占一行 */
+.actions .btn,
+.actions .g-btn {
+  flex: 1 1 calc(50% - 6px);
+  padding-inline: 10px;
 }
 
 .notice {
@@ -1142,14 +1149,6 @@ h1 {
   }
   .box-gallery {
     padding: 10px;
-  }
-}
-
-/* 平板竖屏右栏窄，两个按钮收紧内边距才放得下 */
-@media (min-width: 721px) and (max-width: 820px) {
-  .buy .actions .btn {
-    min-width: 0;
-    padding-inline: 8px;
   }
 }
 
