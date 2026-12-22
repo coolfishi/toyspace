@@ -26,6 +26,8 @@
   /* 标题：站酷庆科黄油体；数字与英文字标：Anton */
   --font-display: 'Toyspace Title', 'ZCOOL QingKe HuangYou', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-num: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
+  /* 系列名：英文用 Anton，中文（粘土人）用标题字体 */
+  --font-line: 'Anton', 'Toyspace Title', 'ZCOOL QingKe HuangYou', 'PingFang SC', sans-serif;
   --font-body: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
 
   /* 字号阶梯 */

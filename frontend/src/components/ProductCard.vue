@@ -98,7 +98,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-num);
+  font-family: var(--font-line);
   font-weight: 400;
   font-size: 0.95rem;
   letter-spacing: 0.04em;

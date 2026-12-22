@@ -616,6 +616,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 .box-top .num {
+  font-family: var(--font-line);
   font-size: 1.05rem;
   letter-spacing: 0.04em;
 }
@@ -654,6 +655,7 @@ h1 {
 
 .line-name {
   display: block;
+  font-family: var(--font-line);
   margin-bottom: 6px;
   font-size: 1.25rem;
   letter-spacing: 0.05em;

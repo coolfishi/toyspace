@@ -52,6 +52,7 @@ img {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-family: var(--font-line);
   font-size: var(--t-xs);
   letter-spacing: 0.04em;
   color: var(--graphite);

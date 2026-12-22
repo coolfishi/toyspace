@@ -580,7 +580,7 @@ h1 {
 
 .name .line {
   display: block;
-  font-family: var(--font-num);
+  font-family: var(--font-line);
   font-size: 0.875rem;
   color: var(--graphite);
 }
