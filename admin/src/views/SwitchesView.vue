@@ -73,7 +73,7 @@ onMounted(load)
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
         <p class="muted">{{ item.hint }}</p>
       </div>
-      <div class="control">
+      <div class="control" :class="{ wide: item.kind !== 'switch' }">
         <template v-if="item.kind === 'switch'">
           <button
             type="button"
@@ -250,7 +250,7 @@ code {
   .text {
     flex: 1 1 200px;
   }
-  .control:has(.inline) {
+  .control.wide {
     flex: 1 1 100%;
     min-width: 0;
   }

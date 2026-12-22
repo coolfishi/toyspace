@@ -376,7 +376,7 @@ onMounted(load)
       </div>
       <!-- 边填边看：这些设置合起来是什么活动 -->
       <div class="preview" aria-live="polite">
-        <span class="seats" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
+        <span class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
         <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
@@ -442,7 +442,7 @@ onMounted(load)
   gap: 4px;
 }
 
-.seats:not(:has(i:nth-child(5))) {
+.seats.few {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: 12px;
