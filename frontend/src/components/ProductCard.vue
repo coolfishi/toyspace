@@ -8,6 +8,8 @@ import { characterName } from '@/utils/format'
 const props = defineProps<{ product: Product }>()
 const isDemo = appConfig.mode === 'demo'
 const cover = computed(() => props.product.images[0])
+// 卡片上只留尺寸，括号里的说明在商品页看
+const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 </script>
 
 <template>
@@ -28,12 +30,18 @@ const cover = computed(() => props.product.images[0])
           单买 <s class="num">¥{{ product.demoPrice.original }}</s>
           <span class="save">省 ¥{{ product.demoPrice.original - product.demoPrice.group }}</span>
         </p>
-        <p v-else class="was">拼团价以商品页为准</p>
+        <p v-else class="was">{{ size }}</p>
       </div>
       <p class="sticker">
-        <span>拼团价</span>
-        <b v-if="isDemo" class="num">¥{{ product.demoPrice.group }}</b>
-        <b v-else class="more">看详情</b>
+        <template v-if="isDemo">
+          <span>拼团价</span>
+          <b class="num">¥{{ product.demoPrice.group }}</b>
+        </template>
+        <!-- 正式模式登录后才能查价，货架上不写数字 -->
+        <template v-else>
+          <b class="more">拼团</b>
+          <span class="see">看价格</span>
+        </template>
       </p>
     </RouterLink>
   </article>
@@ -201,8 +209,13 @@ const cover = computed(() => props.product.images[0])
 }
 
 .sticker .more {
-  font-size: 0.875rem;
-  font-weight: 900;
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.sticker .see {
+  margin-top: 2px;
 }
 
 @media (hover: hover) {
@@ -266,7 +279,7 @@ const cover = computed(() => props.product.images[0])
     font-size: clamp(1rem, 12cqi, 1.375rem);
   }
   .sticker .more {
-    font-size: 0.6875rem;
+    font-size: clamp(1.0625rem, 14cqi, 1.5rem);
   }
 }
 
