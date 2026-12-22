@@ -114,4 +114,14 @@ function again(hash: string) {
 .tab:focus-visible {
   outline-offset: -4px;
 }
+
+/* 横屏：图标和文字并排 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .tab {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--t-sm);
+  }
+}
 </style>

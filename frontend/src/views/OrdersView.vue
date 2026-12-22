@@ -780,4 +780,14 @@ h1 {
     margin-right: auto;
   }
 }
+
+/* 手机横屏：第一屏多留给订单 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .orders {
+    padding-top: 16px;
+  }
+  .head {
+    margin-bottom: 12px;
+  }
+}
 </style>

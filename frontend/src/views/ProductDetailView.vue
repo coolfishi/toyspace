@@ -1185,4 +1185,10 @@ h1 {
     font-size: var(--t-sm);
   }
 }
+
+@media (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
+  .buy-bar {
+    padding-block: 7px max(9px, env(safe-area-inset-bottom));
+  }
+}
 </style>

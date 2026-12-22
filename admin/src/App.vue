@@ -113,7 +113,7 @@ function logout() {
         <RouterView />
       </main>
     </div>
-    <nav class="tabbar" aria-label="常用页面">
+    <nav class="tabbar" :class="{ 'more-open': navOpen }" aria-label="常用页面">
       <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" exact-active-class="on">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg></span>
         {{ shortName[t.to] ?? t.name }}
@@ -511,6 +511,14 @@ nav {
   .tab.on .tab-icon {
     background: var(--sticker);
   }
+  /* 打开“更多”时只亮它一个 */
+  .more-open a.tab.on {
+    color: var(--graphite);
+    font-weight: inherit;
+  }
+  .more-open a.tab.on .tab-icon {
+    background: none;
+  }
   .tab:active .tab-icon {
     transform: scale(0.92);
   }
@@ -569,6 +577,39 @@ nav {
   }
   .side :focus-visible {
     outline-color: var(--violet);
+  }
+}
+
+/* 手机横屏：上下固定的栏压低，标签的图标和文字并排 */
+@media (max-width: 860px) and (max-height: 500px) and (orientation: landscape) {
+  .top {
+    height: 48px;
+  }
+}
+@media (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
+  .content {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  .tab {
+    grid-auto-flow: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    font-size: 0.8125rem;
+  }
+  .tab-icon {
+    width: 36px;
+  }
+  .side {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  .side nav {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .side nav .link {
+    min-height: 48px;
+    padding-inline: 12px;
   }
 }
 </style>
