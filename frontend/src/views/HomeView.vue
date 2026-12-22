@@ -29,8 +29,22 @@ watch([query, category], ([q, c]) => {
   router.replace({
     query: { ...(q.trim() ? { q: q.trim() } : {}), ...(c !== 'all' ? { c } : {}) },
     hash: route.hash,
+    // 告诉路由这是筛选，不要滚回顶部
+    state: { filtering: true },
   })
 })
+
+// 从导航点“首页”等途径换了地址：筛选跟着地址走
+watch(
+  () => route.query,
+  (q) => {
+    if (route.name !== 'home' || window.history.state?.filtering) return
+    query.value = typeof q.q === 'string' ? q.q : ''
+    category.value = categories.some((c) => c.id === q.c) ? (q.c as CategoryId) : 'all'
+  },
+)
+
+const filtered = computed(() => results.value.length < products.length)
 
 function clearFilters() {
   query.value = ''
@@ -135,6 +149,18 @@ onMounted(loadTeams)
       <div v-for="p in results" :key="p.id" class="slot">
         <ProductCard :product="p" />
       </div>
+      <!-- 筛选后最后一行没排满：空位放一个虚线盒子，点了看全部 -->
+      <button
+        v-if="filtered"
+        key="rest"
+        type="button"
+        class="rest"
+        :class="{ 'full-3': results.length % 3 === 0, 'full-2': results.length % 2 === 0, wide: results.length % 3 === 1 }"
+        @click="clearFilters"
+      >
+        <span>还有 <b class="num">{{ products.length - results.length }}</b> 件</span>
+        <span class="rest-go">看全部</span>
+      </button>
     </TransitionGroup>
     <EmptyPanel
       v-else
@@ -452,6 +478,45 @@ h2 {
   padding: 0 0 16px;
   isolation: isolate;
   position: relative;
+}
+
+.rest {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+  border: 2px dashed var(--plinth-deep);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--graphite);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rest b {
+  color: var(--ink);
+  font-size: 1.5em;
+}
+
+.rest-go {
+  color: var(--violet);
+  font-weight: 700;
+}
+
+.rest.full-3 {
+  display: none;
+}
+
+.rest.wide {
+  grid-column: span 2;
+}
+
+@media (hover: hover) {
+  .rest:hover {
+    border-color: var(--violet);
+    background: var(--card);
+  }
 }
 
 /* 筛选时留下的盒子滑到新位置，新出现的淡入 */
@@ -821,6 +886,15 @@ h2 {
 }
 
 @media (max-width: 700px) {
+  .rest.full-3 {
+    display: grid;
+  }
+  .rest.full-2 {
+    display: none;
+  }
+  .rest.wide {
+    grid-column: auto;
+  }
   .grid {
     --shelf-gap: 24px;
     grid-template-columns: repeat(2, minmax(0, 1fr));

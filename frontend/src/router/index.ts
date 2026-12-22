@@ -35,6 +35,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         }
       }
       if (saved) return saved
+      // 首页筛选只是把条件写进地址，不是换页，留在原位
+      if (to.path === from.path && window.history.state?.filtering) return false
       if (to.hash) {
         // 同页锚点平滑滚动；跨页直接到位
         const smooth = to.path === from.path && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches

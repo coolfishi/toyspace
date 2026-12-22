@@ -60,10 +60,10 @@ const ticks = [0, 50, 100, 150, 200]
         <text x="263" y="223">银行卡</text>
       </g>
     </svg>
-    <figcaption>
+    <div class="caption">
       <p v-for="f in facts" :key="f.text" class="fact">{{ f.text }} <span v-if="f.mm" class="gap"><b class="num">{{ f.mm }}</b> mm</span></p>
       <p class="note">按同一比例画，剪影只表示高度。</p>
-    </figcaption>
+    </div>
     </div>
   </figure>
 </template>
@@ -143,7 +143,7 @@ svg {
   max-width: 420px;
 }
 
-figcaption {
+.caption {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 20px;
@@ -177,7 +177,7 @@ figcaption {
     align-items: end;
     gap: 24px;
   }
-  figcaption {
+  .caption {
     display: grid;
     gap: 10px;
     margin: 0 0 6px;
