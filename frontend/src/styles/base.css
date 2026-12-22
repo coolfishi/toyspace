@@ -451,3 +451,42 @@ small {
     color: var(--ink);
   }
 }
+
+/* 按下的反馈：能点的都先变淡一下，系统自带的灰块已关掉。自己写了按下效果的除外 */
+:where(a[href], button, [role='button'], summary):active {
+  opacity: 0.6;
+}
+
+:where(.btn, .box, .tabbar .tab, .team-card, .chip, :disabled):active {
+  opacity: 1;
+}
+
+/* 换页进度条（router/routeProgress.ts） */
+.route-bar {
+  position: fixed;
+  z-index: 400;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--sticker);
+  /* 浅色底上也看得清 */
+  box-shadow: 0 1px 0 rgba(22, 26, 58, 0.5);
+  transform-origin: left;
+  animation: route-bar 8s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+  pointer-events: none;
+}
+
+.route-bar.done {
+  opacity: 0;
+  transition: opacity 0.2s 0.1s;
+}
+
+@keyframes route-bar {
+  from {
+    transform: scaleX(0.05);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
