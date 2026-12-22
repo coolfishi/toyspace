@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
@@ -69,9 +70,9 @@ onMounted(load)
 
 <template>
   <Loading v-if="loading" />
-  <div v-else-if="error" class="error-line" role="alert">
-    {{ error }} <button type="button" class="btn btn-link" @click="load">重试</button>
-  </div>
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
   <div v-else-if="data" class="stack">
     <div v-if="downgraded" class="alert" role="alert">
       降级开关已开启，用户现在无法参与拼团。

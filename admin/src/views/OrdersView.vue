@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import { orderStatuses } from '@/orderStatus'
@@ -56,6 +57,14 @@ function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
 }
 
+/** 清掉筛选条件，回到全部 */
+function reset() {
+  status.value = ''
+  keyword.value = ''
+  page.value = 1
+  load()
+}
+
 onMounted(load)
 </script>
 
@@ -72,8 +81,12 @@ onMounted(load)
   </form>
 
   <Loading v-if="loading && !data" />
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
-  <div v-else-if="data && !data.list.length" class="empty">没有符合条件的订单。</div>
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
+  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的订单' : '还没有订单'">
+    <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  </StateNote>
   <template v-else-if="data">
     <div class="table-wrap">
       <table v-cards>

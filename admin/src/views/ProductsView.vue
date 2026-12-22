@@ -2,6 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtShortTime } from '@/api'
 import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { toast } from '@/toast'
 
@@ -104,8 +105,10 @@ onMounted(load)
   </div>
 
   <Loading v-if="loading" />
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
-  <div v-else-if="!rows.length" class="empty">还没有商品，先新增一件。</div>
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
+  <StateNote v-else-if="!rows.length" title="还没有商品" detail="点右上角“新增商品”，放上第一件。" />
   <div v-else class="table-wrap">
     <table v-cards>
       <thead>

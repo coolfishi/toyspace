@@ -280,14 +280,6 @@ td a:not(.btn) {
   flex: 1;
 }
 
-.empty {
-  padding: 56px 20px;
-  border: 2px dashed #c3c8d4;
-  border-radius: 14px;
-  text-align: center;
-  color: var(--graphite);
-}
-
 .error-line {
   padding: 10px 14px;
   border-radius: 10px;
@@ -474,5 +466,36 @@ td a:not(.btn) {
     border-radius: 10px;
     background: var(--paper);
     box-shadow: none;
+  }
+}
+
+/* 启动画面（index.html 里的静态外壳），页面挂载时整体换掉 */
+.boot {
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  min-height: 100vh;
+  line-height: 1;
+}
+
+.boot p {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 40px;
+}
+
+.boot-run {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 0 / 35% 100%, var(--plinth);
+  animation: boot-run 1s ease-in-out infinite alternate;
+}
+
+@keyframes boot-run {
+  to {
+    background-position: 100% 0, 0 0;
   }
 }

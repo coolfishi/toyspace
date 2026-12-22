@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { api, fmtShortTime, toLocalInput } from '@/api'
 import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { toast } from '@/toast'
@@ -203,7 +204,9 @@ onMounted(load)
 
 <template>
   <Loading v-if="loading" />
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
   <div v-else class="stack sections">
     <section>
       <div class="toolbar">
@@ -211,7 +214,7 @@ onMounted(load)
         <span class="spacer" />
         <button type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
       </div>
-      <div v-if="!activities.length" class="empty">还没有活动。先建一条优惠，再新增活动。</div>
+      <StateNote v-if="!activities.length" title="还没有活动" detail="先建一条优惠规则，再新增活动。" />
       <div v-else class="table-wrap">
         <table v-cards>
           <thead>
@@ -261,7 +264,7 @@ onMounted(load)
         <span class="spacer" />
         <button type="button" class="btn btn-secondary" @click="newDiscount">新增优惠</button>
       </div>
-      <div v-if="!discounts.length" class="empty">还没有优惠规则。</div>
+      <StateNote v-if="!discounts.length" title="还没有优惠规则" detail="活动要绑定一条优惠规则才能生效。" />
       <div v-else class="table-wrap">
         <table v-cards>
           <thead>

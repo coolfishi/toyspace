@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
+import StateNote from '@/components/StateNote.vue'
 import {
   buildTimeline,
   type Timeline,
@@ -111,9 +112,9 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
     <span class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
   </form>
 
-  <div v-if="error" class="error-line" role="alert">{{ error }}</div>
+  <StateNote v-if="error" kind="error" title="没有查出来" :detail="error" />
   <p v-else-if="loading" class="muted">正在查询…</p>
-  <p v-else-if="!order" class="empty">输入订单号，或在“商城订单”列表里点某一行的“链路”。</p>
+  <StateNote v-else-if="!order" title="查一笔订单的全过程" detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。" />
 
   <template v-else-if="order && timeline">
     <section class="summary" aria-label="订单摘要">

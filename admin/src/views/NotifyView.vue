@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtShortTime, type Page } from '@/api'
 import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import { toast } from '@/toast'
@@ -72,6 +73,13 @@ async function retry(t: Task) {
   }
 }
 
+/** 清掉筛选条件，回到全部 */
+function reset() {
+  status.value = ''
+  page.value = 1
+  load()
+}
+
 onMounted(load)
 </script>
 
@@ -86,8 +94,12 @@ onMounted(load)
   </div>
 
   <Loading v-if="loading && !data" />
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
-  <div v-else-if="data && !data.list.length" class="empty">没有符合条件的通知任务。</div>
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
+  <StateNote v-else-if="data && !data.list.length" :title="status ? '没有符合条件的通知任务' : '还没有通知任务'">
+    <button v-if="status" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  </StateNote>
   <template v-else-if="data">
     <div class="table-wrap">
       <table v-cards>

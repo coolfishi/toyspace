@@ -42,4 +42,7 @@ handleUnauthorized(() => {
   if (current.name !== 'login') router.push({ name: 'login', query: { redirect: current.fullPath } })
 })
 
-createApp(App).directive('cards', vCards).use(router).mount('#app')
+const app = createApp(App).directive('cards', vCards).use(router)
+// 等首个页面的脚本到了再换掉启动画面；加载失败也照常挂载
+const mount = () => app.mount('#app')
+router.isReady().then(mount, mount)
