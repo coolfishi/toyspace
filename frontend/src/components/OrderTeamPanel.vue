@@ -36,8 +36,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </template>
       <template v-else>
         <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，还差
-        <strong class="num">{{ left }}</strong> 人 ·
-        <span class="keep"
+        <strong class="num">{{ left }}</strong> 人，<span class="keep"
           >剩余
           <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
@@ -236,5 +235,28 @@ button.vacant .who {
   gap: 4px 16px;
   font-size: var(--t-xs);
   color: var(--graphite);
+}
+
+/* 最窄的手机也排两列，十人团不会拉得太长 */
+@media (max-width: 350px) {
+  .panel {
+    padding-inline: 10px;
+  }
+  .members {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .member {
+    column-gap: 6px;
+    padding-inline: 6px;
+  }
+  .dot {
+    width: 24px;
+    height: 24px;
+  }
+  .tag {
+    margin-left: 0;
+    padding: 0 3px;
+  }
 }
 </style>
