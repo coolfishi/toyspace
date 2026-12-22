@@ -1021,4 +1021,12 @@ h2 {
     }
   }
 }
+
+/* 大显示器：六件排成一行，不用翻两屏才看完 */
+@media (min-width: 1700px) {
+  .grid {
+    --shelf-gap: 20px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
 </style>
