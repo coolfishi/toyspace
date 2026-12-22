@@ -337,6 +337,9 @@ onMounted(async () => {
             >
               {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
             </button>
+            <RouterLink v-if="o.status === 'CLOSE' && o.productId" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+              重新下单
+            </RouterLink>
           </div>
           <OrderTeamPanel
             v-if="o.team && isTeamShown(o)"

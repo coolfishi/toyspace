@@ -169,7 +169,10 @@ onMounted(loadTeams)
               </span>
               <span class="team-time">剩余 <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
-            <span class="team-go">去参团</span>
+            <span class="team-go">
+              去参团
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            </span>
           </RouterLink>
         </li>
       </ul>
@@ -572,14 +575,28 @@ h2 {
   font-size: 1.0625rem;
 }
 
+/* 副券用贴纸黄，一眼看出能点 */
 .team-go {
-  display: grid;
-  place-items: center;
-  border-left: 2px dashed var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-left: 2px dashed rgba(22, 26, 58, 0.35);
+  background: var(--sticker);
   font-family: var(--font-display);
   font-size: 1.25rem;
   white-space: nowrap;
-  transition: background-color 0.15s;
+}
+
+.team-go svg {
+  width: 0.9em;
+  height: 0.9em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 @media (hover: hover) {
@@ -589,8 +606,8 @@ h2 {
   .team-card:hover .team-art img {
     transform: scale(1.07);
   }
-  .team-card:hover .team-go {
-    background: var(--sticker);
+  .team-card:hover .team-go svg {
+    transform: translateX(4px);
   }
 }
 
