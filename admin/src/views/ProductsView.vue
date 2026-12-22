@@ -5,6 +5,7 @@ import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { usePhone } from '@/media'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
@@ -48,6 +49,19 @@ const preview = computed(() => {
 })
 
 const confirmDelete = ref<Sku | null>(null)
+const phone = usePhone()
+
+/** 列表里直接写出拼团价，不用点进去算；活动没生效就不写 */
+function teamPrice(s: Sku) {
+  const a = activities.value.find((x) => x.activity_id === s.activity_id)
+  return a?.status === 1 ? groupPrice(Number(s.original_price), a.market_plan ?? null, a.market_expr ?? null) : null
+}
+
+/** 手机上从编辑弹窗里删除：先关掉编辑，再确认 */
+function askDelete() {
+  confirmDelete.value = rows.value.find((s) => s.goods_id === editing.value) ?? null
+  open.value = false
+}
 
 async function load() {
   loading.value = true
@@ -122,6 +136,21 @@ onMounted(load)
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
   <StateNote v-else-if="!rows.length" title="还没有商品" detail="点右上角“新增商品”，放上第一件。" />
+  <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
+  <div v-else-if="phone" class="feed">
+    <ul>
+      <li v-for="s in rows" :key="s.goods_id">
+        <button type="button" class="feed-row with-thumb" aria-haspopup="dialog" @click="edit(s)">
+          <GoodsThumb :id="s.goods_id" />
+          <strong class="feed-title">{{ s.goods_name }}</strong>
+          <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
+          <span class="feed-sub" :class="{ muted: !s.activity_id }">{{ s.activity_id ? s.activity_name : '未参加拼团' }}</span>
+          <span v-if="teamPrice(s) !== null" class="feed-state team-price">拼团 {{ fmtMoney(teamPrice(s)) }}</span>
+          <span class="feed-meta num">{{ s.goods_id }}<span>更新 {{ fmtShortTime(s.update_time) }}</span></span>
+        </button>
+      </li>
+    </ul>
+  </div>
   <div v-else class="table-wrap">
     <table v-cards>
       <thead>
@@ -192,7 +221,8 @@ onMounted(load)
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="open = false">取消</button>
+      <button v-if="phone && editing" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="open = false">取消</button>
       <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
@@ -207,6 +237,11 @@ onMounted(load)
 </template>
 
 <style scoped>
+.team-price {
+  color: var(--violet);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
 /* 文字自己换行，按钮留在右边；字号调大放不下时按钮才换行 */
 .intro {
   flex: 1 1 12em;

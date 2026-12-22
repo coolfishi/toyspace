@@ -77,6 +77,13 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
     color: var(--ink);
   }
 }
+/* 平板也是用手点的 */
+@media (pointer: coarse) {
+  .chip {
+    min-height: 40px;
+    padding-inline: 14px;
+  }
+}
 @media (max-width: 720px) {
   /* 左右顶到屏幕边，滑动时不被切断 */
   .chips {

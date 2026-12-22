@@ -5,6 +5,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
+import { usePhone } from '@/media'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
@@ -79,7 +80,21 @@ async function load() {
 
 // ---- 活动编辑 ----
 const actOpen = ref(false)
+const phone = usePhone()
 const actEditing = ref<number | null>(null)
+/** 正在编辑的活动、优惠能不能删：被用过的不能 */
+const actRemovable = computed(() => activities.value.find((a) => a.activity_id === actEditing.value && !a.team_count))
+const disRemovable = computed(() => discounts.value.find((d) => d.discount_id === disEditing.value && !d.activity_count))
+
+/** 手机上从编辑弹窗里删除：先关掉编辑，再确认 */
+function askDelete() {
+  const a = actOpen.value && actRemovable.value
+  const d = disOpen.value && disRemovable.value
+  if (a) confirm.value = { kind: 'activity', id: a.activity_id, name: a.activity_name }
+  else if (d) confirm.value = { kind: 'discount', id: d.discount_id, name: d.discount_name }
+  actOpen.value = false
+  disOpen.value = false
+}
 const actError = ref('')
 const act = reactive({
   activityName: '',
@@ -237,6 +252,21 @@ onMounted(load)
         <button type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
       </div>
       <StateNote v-if="!activities.length" title="还没有活动" :detail="discounts.length ? '点右上角“新增活动”，建第一个。' : '先建一条优惠规则，再新增活动。'" />
+      <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
+      <div v-else-if="phone" class="feed">
+        <ul>
+          <li v-for="a in activities" :key="a.activity_id" class="act">
+            <button type="button" class="feed-row" aria-haspopup="dialog" @click="editActivity(a)">
+              <strong class="feed-title">{{ a.activity_name }}</strong>
+              <Badge class="feed-end" :tone="statusView[a.status]?.tone ?? 'muted'" :label="statusView[a.status]?.label ?? String(a.status)" />
+              <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ a.valid_time }} 分钟，每人 {{ a.take_limit_count }} 次</span></span>
+              <span class="feed-meta num">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</span>
+              <span class="feed-meta">{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></span>
+            </button>
+            <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" class="act-teams">{{ a.team_count }} 支队伍</RouterLink>
+          </li>
+        </ul>
+      </div>
       <div v-else class="table-wrap">
         <table v-cards>
           <thead>
@@ -291,6 +321,17 @@ onMounted(load)
         <button type="button" class="btn btn-secondary" @click="newDiscount">新增优惠</button>
       </div>
       <StateNote v-if="!discounts.length" title="还没有优惠规则" detail="活动要绑定一条优惠规则才能生效。" />
+      <div v-else-if="phone" class="feed">
+        <ul>
+          <li v-for="d in discounts" :key="d.discount_id">
+            <button type="button" class="feed-row" aria-haspopup="dialog" @click="editDiscount(d)">
+              <strong class="feed-title">{{ d.discount_name }}</strong>
+              <b class="feed-end">{{ describe(d.market_plan, d.market_expr) }}</b>
+              <span class="feed-meta">{{ d.activity_count ? `${d.activity_count} 个活动在用` : '没有活动在用' }}<span v-if="d.discount_desc">{{ d.discount_desc }}</span></span>
+            </button>
+          </li>
+        </ul>
+      </div>
       <div v-else class="table-wrap">
         <table v-cards>
           <thead>
@@ -382,7 +423,8 @@ onMounted(load)
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
     <template #actions>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="actOpen = false">取消</button>
+      <button v-if="phone && actRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="actOpen = false">取消</button>
       <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
@@ -415,7 +457,8 @@ onMounted(load)
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="disOpen = false">取消</button>
+      <button v-if="phone && disRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="disOpen = false">取消</button>
       <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
@@ -433,6 +476,24 @@ onMounted(load)
 <style scoped>
 .sections {
   gap: 36px;
+}
+
+.act {
+  position: relative;
+}
+
+/* 盖在整行按钮的右下角，单独可点 */
+.act-teams {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  height: 44px;
+  padding: 0 10px;
+  color: var(--violet);
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 
 .seats {
