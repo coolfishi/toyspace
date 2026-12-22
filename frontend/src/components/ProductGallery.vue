@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import type { ProductImage } from '@/types'
+import ImageViewer from './ImageViewer.vue'
 
 const props = defineProps<{ images: ProductImage[] }>()
 const current = ref(0)
 const track = ref<HTMLElement | null>(null)
+const viewer = ref<InstanceType<typeof ImageViewer> | null>(null)
 
 // 图片横向排成一条，手机直接左右滑，缩略图和方向键滚动到对应位置
 function go(i: number) {
@@ -47,7 +49,7 @@ function onKeydown(e: KeyboardEvent) {
 <template>
   <div class="gallery">
     <div class="main">
-      <div ref="track" class="track" @scroll.passive="onScroll">
+      <div ref="track" class="track" @scroll.passive="onScroll" @click="viewer?.open(current)">
         <img
           v-for="(img, i) in images"
           :key="img.src"
@@ -59,6 +61,10 @@ function onKeydown(e: KeyboardEvent) {
           :fetchpriority="i === 0 ? 'high' : 'low'"
         />
       </div>
+      <button type="button" class="full" @click="viewer?.open(current)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" /></svg>
+        看全图
+      </button>
       <p class="counter num" aria-hidden="true">{{ current + 1 }}/{{ images.length }}</p>
     </div>
     <div class="thumbs" role="group" aria-label="切换商品图片" @keydown="onKeydown">
@@ -75,6 +81,7 @@ function onKeydown(e: KeyboardEvent) {
         <span>{{ img.label }}</span>
       </button>
     </div>
+    <ImageViewer ref="viewer" :images="images" @close="go" />
   </div>
 </template>
 
@@ -105,6 +112,10 @@ function onKeydown(e: KeyboardEvent) {
   scrollbar-width: none;
 }
 
+.track {
+  cursor: zoom-in;
+}
+
 .track::-webkit-scrollbar {
   display: none;
 }
@@ -126,6 +137,37 @@ function onKeydown(e: KeyboardEvent) {
   inset: 0;
   background: linear-gradient(115deg, rgba(255, 255, 255, 0.16) 0 10%, transparent 10% 13%, rgba(255, 255, 255, 0.08) 13% 16%, transparent 16%);
   pointer-events: none;
+}
+
+.full {
+  position: absolute;
+  z-index: 1;
+  left: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(5, 7, 28, 0.7);
+  color: #fff;
+  font-size: var(--t-sm);
+  cursor: pointer;
+}
+
+.full svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.full:focus-visible {
+  outline: 3px solid var(--sticker);
+  outline-offset: 2px;
 }
 
 .counter {
