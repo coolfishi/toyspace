@@ -532,3 +532,9 @@ td a:not(.btn) {
     background-position: 100% 0, 0 0;
   }
 }
+
+/* 段落末行不留孤零零一两个字；不支持的浏览器照常换行 */
+p,
+small {
+  text-wrap: pretty;
+}

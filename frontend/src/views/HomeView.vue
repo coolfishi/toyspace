@@ -243,7 +243,7 @@ onMounted(loadTeams)
   margin-top: 20px;
   max-width: 25em;
   font-size: var(--t-lg);
-  text-wrap: pretty;
+  text-wrap: balance;
 }
 
 .hero-actions {

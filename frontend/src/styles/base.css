@@ -374,3 +374,10 @@ input {
 .figure-morph header.bar {
   view-transition-name: site-header;
 }
+
+/* 段落末行不留孤零零一两个字；不支持的浏览器照常换行 */
+p,
+dd,
+small {
+  text-wrap: pretty;
+}
