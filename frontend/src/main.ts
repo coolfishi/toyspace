@@ -15,6 +15,8 @@ rememberScrollOnLeave()
 const router = createAppRouter()
 setupFigureTransition(router)
 app.use(router)
+// iOS Safari 要有触摸监听才会应用 :active，按下的反馈靠它
+document.addEventListener('touchstart', () => {}, { passive: true })
 // 等首个页面的脚本到了再换掉启动画面，中间不出现空白页；加载失败也照常挂载
 const mount = () => app.mount('#app')
 router.isReady().then(mount, mount)

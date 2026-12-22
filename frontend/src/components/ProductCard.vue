@@ -221,7 +221,7 @@ const cover = computed(() => props.product.images[0])
 }
 
 .box:active {
-  transform: translateY(-1px);
+  transform: scale(0.98);
 }
 
 /* 手机两列、主视觉三盒 */

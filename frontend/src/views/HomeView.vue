@@ -834,4 +834,33 @@ h2 {
     padding-top: 104px;
   }
 }
+
+/* 按下的反馈：全局去掉了系统点击高亮，这里自己给 */
+.team-card:active {
+  transform: scale(0.98);
+}
+
+.chip {
+  transition: transform 0.12s;
+}
+
+.chip:active {
+  transform: scale(0.95);
+}
+
+/* 橙色焦点框在黄底上看不清，换成墨色 */
+.hero :focus-visible {
+  outline-color: var(--ink);
+}
+
+/* 票根的缺口遮罩会裁掉外框，焦点框画在里面 */
+.team-card:focus-visible {
+  outline: 0;
+}
+
+.team-card:focus-visible .team-go {
+  outline: 3px solid var(--ink);
+  outline-offset: -9px;
+  border-radius: 14px;
+}
 </style>

@@ -91,7 +91,7 @@ function again(hash: string) {
   stroke-width: 2;
   stroke-linejoin: round;
   stroke-linecap: round;
-  transition: background-color 0.2s;
+  transition: background-color 0.2s, transform 0.12s;
 }
 
 .tab.on {
@@ -99,6 +99,15 @@ function again(hash: string) {
 }
 
 .tab.on svg {
+  background: var(--sticker);
+}
+
+.tab:active svg {
+  background: color-mix(in srgb, var(--sticker) 55%, transparent);
+  transform: scale(0.92);
+}
+
+.tab.on:active svg {
   background: var(--sticker);
 }
 

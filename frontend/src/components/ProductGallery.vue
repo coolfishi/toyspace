@@ -209,7 +209,11 @@ function onKeydown(e: KeyboardEvent) {
   border-radius: 10px;
   background: var(--plinth);
   opacity: 0.7;
-  transition: opacity 0.15s, box-shadow 0.15s;
+  transition: opacity 0.15s, box-shadow 0.15s, transform 0.12s;
+}
+
+.thumb:active img {
+  transform: scale(0.95);
 }
 
 .thumb:hover img,
