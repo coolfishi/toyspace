@@ -266,6 +266,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     />
 
     <template v-if="phase === 'confirm'">
+      <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
+      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
       <div class="plan" :class="{ seated: showSeats }">
         <SeatRow v-if="seats && showSeats" v-bind="seats" />
         <div>
@@ -273,8 +275,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <p v-if="request?.type !== 'single'" class="refund">到期没凑齐，付的钱原路退回。</p>
         </div>
       </div>
-      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
-      <p v-else-if="api.mode === 'live'" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
+      <p v-if="api.mode === 'live' && !inWechat" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">

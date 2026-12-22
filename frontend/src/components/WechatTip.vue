@@ -51,4 +51,18 @@ async function copy() {
 .row .btn {
   flex: none;
 }
+
+/* 横屏手机很矮：收成一行，把位置让给内容 */
+@media (max-height: 480px) {
+  .row {
+    padding-block: 4px;
+  }
+  .row strong {
+    display: inline;
+    margin-right: 8px;
+  }
+  .row .btn {
+    min-height: 34px;
+  }
+}
 </style>
