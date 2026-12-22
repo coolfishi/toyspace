@@ -230,8 +230,18 @@ function onKeydown(e: KeyboardEvent) {
   box-shadow: 0 0 0 2px var(--card), 0 0 0 5px var(--series, var(--ink));
 }
 
-/* 手机横屏保持左右两栏，不走这里 */
-@media (max-width: 860px) and (orientation: portrait), (max-width: 560px) {
+/* 平板竖屏：左右两栏里图比较窄，按竖幅定高，头顶不被裁掉 */
+@media (min-width: 721px) and (orientation: portrait) {
+  .main {
+    height: auto;
+    min-height: 0;
+    max-height: 760px;
+    aspect-ratio: 3 / 4.6;
+  }
+}
+
+/* 手机横屏和平板保持左右两栏，不走这里 */
+@media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
   .gallery {
     grid-template-columns: 1fr;
   }
@@ -251,6 +261,13 @@ function onKeydown(e: KeyboardEvent) {
   }
   .thumb span {
     display: none;
+  }
+}
+
+/* 小平板单栏：图框偏宽，取景上移，保住头顶 */
+@media (min-width: 521px) and (max-width: 720px) and (orientation: portrait) {
+  .track img {
+    object-position: center 12%;
   }
 }
 </style>

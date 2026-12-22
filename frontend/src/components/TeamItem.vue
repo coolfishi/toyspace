@@ -155,7 +155,8 @@ const blockedLabel = computed(() => {
   color: var(--ink);
 }
 
-@media (max-width: 420px) {
+/* 小屏手机，以及平板竖屏、手机横屏的窄右栏：座位和文字上下排 */
+@media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
   .team {
     --stub: 7.25rem;
     grid-template-columns: 1fr calc(var(--stub) - 12px);

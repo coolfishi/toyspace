@@ -733,12 +733,20 @@ h1 {
 }
 
 /* 手机横屏保持左右两栏，不走这里 */
-@media (max-width: 860px) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
   .top {
     grid-template-columns: 1fr;
   }
   .about {
     grid-template-columns: 1fr;
+  }
+}
+
+/* 平板竖屏右栏窄，两个按钮收紧内边距才放得下 */
+@media (min-width: 721px) and (max-width: 820px) {
+  .buy .actions .btn {
+    min-width: 0;
+    padding-inline: 8px;
   }
 }
 
