@@ -6,7 +6,9 @@ import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { User } from '@/types'
+import { findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
+import { characterName } from '@/utils/format'
 import { safeRedirect } from '@/utils/intent'
 
 const route = useRoute()
@@ -16,7 +18,11 @@ const toast = useToastStore()
 
 const isDemo = api.mode === 'demo'
 const redirect = computed(() => safeRedirect(route.query.redirect))
-const returningToProduct = computed(() => redirect.value.startsWith('/products/'))
+// 从哪件商品过来，就放哪件的特写
+const fromProduct = computed(() => findProduct(/^\/products\/([\w-]+)/.exec(redirect.value)?.[1] ?? ''))
+// 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
+const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
+const artId = computed(() => fromProduct.value?.id ?? 'JJ-01')
 
 const busy = ref(false)
 const error = ref('')
@@ -109,13 +115,13 @@ onMounted(() => {
   <section class="container login">
     <div class="card">
       <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
-        <img :src="asset('art/JJ-01-3.webp')" alt="" width="550" height="800" />
+        <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId] }" alt="" width="550" height="800" />
       </div>
 
       <div class="panel">
         <h1>登录玩集</h1>
         <p class="lead">
-          <template v-if="returningToProduct">登录后回到刚才的商品，确认后再下单。</template>
+          <template v-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
           <template v-else>登录后可以开团、参团和查看订单。</template>
         </p>
 
@@ -318,10 +324,10 @@ h1 {
     aspect-ratio: 16 / 6;
   }
   .art img {
-    object-position: center 8%;
+    object-position: center calc(var(--face, 12%) * 0.7);
   }
   .art.short img {
-    object-position: center 13%;
+    object-position: center var(--face, 13%);
   }
   .panel {
     padding: 24px 20px 28px;
