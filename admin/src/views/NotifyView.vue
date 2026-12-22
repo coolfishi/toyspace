@@ -6,6 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import { paramRows } from '@/notifyParams'
 import { toast } from '@/toast'
 
 interface Task {
@@ -141,7 +142,18 @@ onMounted(load)
               </td>
             </tr>
             <tr v-if="shown === t.id" class="detail">
-              <td colspan="9"><pre>{{ t.parameter_json }}</pre></td>
+              <td colspan="9">
+                <dl v-if="paramRows(t.parameter_json)" class="params">
+                  <div v-for="r in paramRows(t.parameter_json)" :key="r.label">
+                    <dt>{{ r.label }}</dt>
+                    <dd v-for="v in r.values" :key="v" class="num">
+                      <RouterLink v-if="r.order && /^\d{12}$/.test(v)" :to="{ path: '/trace', query: { orderId: v } }">{{ v }}</RouterLink>
+                      <template v-else>{{ v }}</template>
+                    </dd>
+                  </div>
+                </dl>
+                <pre v-else>{{ t.parameter_json }}</pre>
+              </td>
             </tr>
           </template>
         </tbody>
@@ -157,6 +169,25 @@ onMounted(load)
 }
 .detail > td {
   background: var(--row-hover);
+}
+.params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+  white-space: normal;
+}
+.params > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.params dt {
+  color: var(--graphite);
+}
+.params dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 pre {
   margin: 0;
