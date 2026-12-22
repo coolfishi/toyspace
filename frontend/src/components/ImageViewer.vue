@@ -149,6 +149,7 @@ function onKeydown(e: KeyboardEvent) {
 .viewer {
   width: 100vw;
   max-width: none;
+  height: 100vh;
   height: 100dvh;
   max-height: none;
   margin: 0;
@@ -216,6 +217,7 @@ function onKeydown(e: KeyboardEvent) {
 /* 照片原高 800，不放大到发糊 */
 .slide img {
   max-width: 100%;
+  max-height: min(calc(100vh - 120px - env(safe-area-inset-bottom)), 880px);
   max-height: min(calc(100dvh - 120px - env(safe-area-inset-bottom)), 880px);
   border-radius: 10px;
 }
@@ -298,6 +300,7 @@ function onKeydown(e: KeyboardEvent) {
     padding: 8px 0;
   }
   .slide img {
+    max-height: calc(100vh - 16px);
     max-height: calc(100dvh - 16px);
   }
   .cap {

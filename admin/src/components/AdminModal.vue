@@ -84,6 +84,7 @@ onUpdated(() => {
 }
 .panel {
   width: min(520px, 100%);
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 22px 22px 0;
@@ -152,6 +153,7 @@ header h2 {
   .panel,
   .panel.wide {
     width: 100%;
+    max-height: calc(100vh - 40px);
     max-height: calc(100dvh - 40px);
     padding: 20px 18px 0;
     border-radius: 18px 18px 0 0;

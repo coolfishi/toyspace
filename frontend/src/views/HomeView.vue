@@ -893,4 +893,27 @@ h2 {
   outline-offset: -9px;
   border-radius: 14px;
 }
+
+/* 旧系统没有容器查询，主视觉的小盒子单独收一收，贴纸才不压住名字 */
+@supports not (container-type: inline-size) {
+  @media (max-width: 560px) {
+    .hero-slot :deep(.was) {
+      display: none;
+    }
+    .hero-slot :deep(.line) {
+      font-size: 0.6875rem;
+    }
+    .hero-slot :deep(.name) {
+      font-size: 0.9375rem;
+    }
+    .hero-slot :deep(.sticker) {
+      bottom: 34px;
+      width: 54px;
+      height: 54px;
+    }
+    .hero-slot :deep(.sticker b) {
+      font-size: 1rem;
+    }
+  }
+}
 </style>

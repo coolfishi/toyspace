@@ -295,6 +295,53 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   }
 }
 
+/* 不支持容器查询的旧系统（iOS 16 以前）：手机上的窄卡片用固定字号兜底 */
+@supports not (container-type: inline-size) {
+  @media (max-width: 560px) {
+    .box {
+      grid-template-columns: minmax(0, 1fr) 8px;
+    }
+    .side,
+    .target,
+    .sticker .wide {
+      display: none;
+    }
+    .sticker .narrow {
+      display: inline;
+    }
+    .box-top {
+      padding: 5px 10px;
+    }
+    .line {
+      font-size: 0.8125rem;
+    }
+    .window {
+      margin: 8px 0 0 8px;
+      border-radius: 10px;
+    }
+    .nameplate {
+      margin-right: 0;
+      padding: 8px 4px 12px 10px;
+    }
+    .name {
+      font-size: 1.125rem;
+    }
+    .sticker {
+      right: 2px;
+      bottom: 54px;
+      width: 62px;
+      height: 62px;
+    }
+    .sticker span {
+      font-size: 0.625rem;
+    }
+    .sticker b,
+    .sticker .more {
+      font-size: 1.0625rem;
+    }
+  }
+}
+
 @container (max-width: 150px) {
   .was {
     display: none;

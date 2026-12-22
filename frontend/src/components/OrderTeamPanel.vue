@@ -191,13 +191,15 @@ button.vacant .who {
 
 .vacant {
   background: transparent;
-  border: 1.5px dashed color-mix(in srgb, var(--violet) 45%, transparent);
+  border: 1.5px dashed var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 45%, transparent);
   color: var(--graphite);
 }
 
 .vacant .dot {
   background: transparent;
-  border: 1.5px dashed color-mix(in srgb, var(--violet) 60%, transparent);
+  border: 1.5px dashed var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 60%, transparent);
   color: var(--violet);
 }
 

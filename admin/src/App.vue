@@ -313,6 +313,7 @@ nav {
     z-index: 60;
     left: 0;
     width: min(280px, 82vw);
+    height: 100vh;
     height: 100dvh;
     transform: translateX(-100%);
     /* 收起时不可聚焦 */
