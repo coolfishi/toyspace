@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
+import { queryText, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -38,8 +40,9 @@ const teamStatus: Record<string, { label: string; tone: 'violet' | 'ok' | 'dange
 }
 const memberStatus: Record<number, string> = { 0: '已锁单，待付款', 1: '已付款', 2: '已退单' }
 
-const status = ref('')
-const keyword = ref('')
+const route = useRoute()
+const status = ref(queryText(route.query.status))
+const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const data = ref<Page<Team> | null>(null)
 const loading = ref(true)
@@ -101,7 +104,21 @@ function reset() {
   load()
 }
 
-onMounted(load)
+/** 从订单或通知点队伍号过来：只有一个队伍时直接展开成员 */
+async function loadFromQuery() {
+  await load()
+  const only = data.value?.list.length === 1 ? data.value.list[0].team_id : null
+  if (only && only === queryText(route.query.keyword) && expanded.value !== only) toggle(only)
+}
+
+onMounted(loadFromQuery)
+useQueryChange(() => {
+  status.value = queryText(route.query.status)
+  keyword.value = queryText(route.query.keyword)
+  page.value = 1
+  expanded.value = null
+  loadFromQuery()
+})
 </script>
 
 <template>

@@ -261,7 +261,11 @@ onMounted(load)
               <td class="num">{{ a.valid_time }} 分钟</td>
               <td class="num">{{ a.take_limit_count }} 次</td>
               <td class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</td>
-              <td class="num">{{ a.sku_count }} / {{ a.team_count }}</td>
+              <td class="num">{{ a.sku_count }} /
+                <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{
+                  a.team_count
+                }}</RouterLink>
+                <template v-else>0</template></td>
               <td>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
                 <button

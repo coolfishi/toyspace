@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
+import { queryText, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -29,8 +30,8 @@ interface Order {
 const settle: Record<number, string> = { 0: '未结算', 1: '已结算', 2: '被拒' }
 
 const route = useRoute()
-const status = ref(typeof route.query.status === 'string' ? route.query.status : '')
-const keyword = ref('')
+const status = ref(queryText(route.query.status))
+const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const data = ref<Page<Order> | null>(null)
 const loading = ref(true)
@@ -73,6 +74,11 @@ function reset() {
 }
 
 onMounted(load)
+useQueryChange(() => {
+  status.value = queryText(route.query.status)
+  keyword.value = queryText(route.query.keyword)
+  search()
+})
 </script>
 
 <template>
@@ -116,7 +122,10 @@ onMounted(load)
             <td class="goods"><GoodsThumb :id="o.product_id" />{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>
-              <template v-if="o.market_type === 1">拼团 <span class="muted num sub">{{ o.team_id }}</span></template>
+              <template v-if="o.market_type === 1">拼团
+                <span class="muted num sub"
+                  ><RouterLink v-if="o.team_id" :to="{ path: '/teams', query: { keyword: o.team_id } }" title="查看这个队伍">{{ o.team_id }}</RouterLink></span
+                ></template>
               <template v-else>单独购买</template>
             </td>
             <td class="num">

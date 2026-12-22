@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtShortTime, type Page } from '@/api'
+import { queryText, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -38,7 +39,7 @@ const categories: Record<string, string> = {
 }
 
 const route = useRoute()
-const status = ref(typeof route.query.status === 'string' ? route.query.status : '')
+const status = ref(queryText(route.query.status))
 const page = ref(1)
 const data = ref<Page<Task> | null>(null)
 const loading = ref(true)
@@ -82,6 +83,11 @@ function reset() {
 }
 
 onMounted(load)
+useQueryChange(() => {
+  status.value = queryText(route.query.status)
+  page.value = 1
+  load()
+})
 </script>
 
 <template>
@@ -122,7 +128,9 @@ onMounted(load)
             <tr>
               <td class="num">{{ t.id }}</td>
               <td>{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '—' }}</td>
-              <td class="num">{{ t.team_id }}</td>
+              <td class="num">
+                <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍">{{ t.team_id }}</RouterLink>
+              </td>
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
               <td><Badge :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" /></td>
               <td class="num">{{ t.notify_count }}</td>

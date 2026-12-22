@@ -303,7 +303,15 @@ td.num[data-start] {
 }
 
 td a:not(.btn) {
+  position: relative;
   color: var(--violet);
+}
+
+/* 点击范围外扩，视觉大小不变 */
+td a:not(.btn)::after {
+  content: '';
+  position: absolute;
+  inset: -8px -10px;
 }
 
 /* 带缩略图的单元格 */

@@ -90,16 +90,16 @@ onMounted(load)
         <p class="value num">{{ fmtMoney(paid.amount) }}</p>
         <p class="sub"><span class="num">{{ paid.count }}</span> 笔付款，共下单 <span class="num">{{ created }}</span> 笔</p>
       </div>
-      <div class="figure">
+      <RouterLink :to="{ path: '/teams', query: { status: '0' } }" class="figure go">
         <p class="label">进行中的拼团</p>
         <p class="value num">{{ data.teams.ongoing }}</p>
         <p class="sub">累计成团 <span class="num">{{ data.teams.complete }}</span>，失败或超时 <span class="num">{{ data.teams.failed }}</span></p>
-      </div>
-      <div class="figure">
+      </RouterLink>
+      <RouterLink to="/activities" class="figure go">
         <p class="label">生效中的活动</p>
         <p class="value num">{{ data.activeActivityCount }}</p>
         <p class="sub">商品 <span class="num">{{ data.skuCount }}</span> 件</p>
-      </div>
+      </RouterLink>
     </section>
 
     <div class="columns">
@@ -182,6 +182,29 @@ onMounted(load)
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow-panel);
+}
+/* 能点进去的卡片：右上角一个箭头 */
+.figure.go {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+}
+.figure.go::after {
+  content: '';
+  position: absolute;
+  top: 24px;
+  right: 20px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--violet);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  transition: translate 0.15s;
+}
+@media (hover: hover) {
+  .figure.go:hover::after {
+    translate: 3px 0;
+  }
 }
 .figure.main {
   background: var(--ink);
