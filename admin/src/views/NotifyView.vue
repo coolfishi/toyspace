@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, fmtTime, type Page } from '@/api'
+import { api, fmtShortTime, type Page } from '@/api'
 import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
@@ -113,8 +113,8 @@ onMounted(load)
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
               <td><Badge :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" /></td>
               <td class="num">{{ t.notify_count }}</td>
-              <td class="muted">{{ fmtTime(t.create_time) }}</td>
-              <td class="muted">{{ fmtTime(t.update_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.create_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.update_time) }}</td>
               <td>
                 <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">参数</button>
                 <button

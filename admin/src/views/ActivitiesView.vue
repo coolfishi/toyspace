@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { api, fmtTime, toLocalInput } from '@/api'
+import { api, fmtShortTime, toLocalInput } from '@/api'
 import Loading from '@/components/Loading.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
@@ -235,7 +235,7 @@ onMounted(load)
               <td class="num">{{ a.target }}</td>
               <td class="num">{{ a.valid_time }} 分钟</td>
               <td class="num">{{ a.take_limit_count }} 次</td>
-              <td class="muted">{{ fmtTime(a.start_time) }} 至 {{ fmtTime(a.end_time) }}</td>
+              <td class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</td>
               <td class="num">{{ a.sku_count }} / {{ a.team_count }}</td>
               <td>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>

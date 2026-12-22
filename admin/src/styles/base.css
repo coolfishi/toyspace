@@ -315,6 +315,12 @@ tbody tr:hover {
 
 /* 表格放不下时操作列固定在右侧，不用滚到头才能点 */
 @media (min-width: 721px) {
+  /* 单元格里的次要信息放第二行，列就不会太宽 */
+  td .sub {
+    display: block;
+    font-size: 12px;
+    line-height: 1.5;
+  }
   .table-wrap > table > thead > tr > th:last-child:not(.num),
   .table-wrap > table > tbody > tr:not(.detail) > td:last-child:not(.num) {
     position: sticky;

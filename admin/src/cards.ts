@@ -6,7 +6,7 @@ function textWidth(s: string) {
 }
 
 /** 手机卡片里半行的宽度，放不下就独占一行；嵌在卡片里的明细表更窄 */
-const HALF = 150
+const HALF = 153
 const HALF_INNER = 115
 
 /** 把表头文字写到每个单元格的 data-label，手机上表格变卡片时当列名用（样式在 base.css 的 .cards） */

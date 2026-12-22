@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, fmtMoney, fmtTime, type Page } from '@/api'
+import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
@@ -83,33 +83,33 @@ onMounted(load)
             <th>商品</th>
             <th>用户</th>
             <th>方式</th>
-            <th class="num">原价</th>
             <th class="num">实付</th>
             <th>状态</th>
             <th>下单时间</th>
             <th>付款时间</th>
-            <th>备注</th>
             <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="o in data.list" :key="o.order_id">
             <td class="num">{{ o.order_id }}</td>
-            <td>{{ o.product_name }} <span class="muted">{{ o.product_id }}</span></td>
+            <td>{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>
-              <template v-if="o.market_type === 1">拼团 <span class="muted num">{{ o.team_id }}</span></template>
+              <template v-if="o.market_type === 1">拼团 <span class="muted num sub">{{ o.team_id }}</span></template>
               <template v-else>单独购买</template>
             </td>
-            <td class="num">{{ fmtMoney(o.total_amount) }}</td>
-            <td class="num">{{ fmtMoney(o.pay_amount) }}</td>
-            <td><Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" /></td>
-            <td class="muted">{{ fmtTime(o.order_time) }}</td>
-            <td class="muted">{{ fmtTime(o.pay_time) }}</td>
-            <td class="muted">
-              <template v-if="o.close_reason">{{ o.close_reason }}</template>
-              <template v-else-if="o.market_type === 1 && o.pay_time">结算：{{ settle[o.settle_status] }}</template>
+            <td class="num">
+              {{ fmtMoney(o.pay_amount) }}
+              <span v-if="Number(o.total_amount) !== Number(o.pay_amount)" class="muted sub">原价 {{ fmtMoney(o.total_amount) }}</span>
             </td>
+            <td>
+              <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+              <span v-if="o.close_reason" class="muted sub">{{ o.close_reason }}</span>
+              <span v-else-if="o.market_type === 1 && o.pay_time" class="muted sub">结算：{{ settle[o.settle_status] }}</span>
+            </td>
+            <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
+            <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>
             <td>
               <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
             </td>

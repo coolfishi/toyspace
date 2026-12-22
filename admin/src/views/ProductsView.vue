@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { api, fmtMoney, fmtTime } from '@/api'
+import { api, fmtMoney, fmtShortTime } from '@/api'
 import Loading from '@/components/Loading.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { toast } from '@/toast'
@@ -129,7 +129,7 @@ onMounted(load)
             <span v-else class="muted">未参加拼团</span>
           </td>
           <td class="muted">{{ s.source }} / {{ s.channel }}</td>
-          <td class="muted">{{ fmtTime(s.update_time) }}</td>
+          <td class="muted">{{ fmtShortTime(s.update_time) }}</td>
           <td>
             <button type="button" class="btn btn-link" @click="edit(s)">编辑</button>
             <button type="button" class="btn btn-link danger" @click="confirmDelete = s">删除</button>

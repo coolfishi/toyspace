@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { api, fmtMoney, fmtTime, type Page } from '@/api'
+import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
@@ -133,8 +133,8 @@ onMounted(load)
                 {{ t.complete_count }} / {{ t.lock_count }} / {{ t.target_count }}
               </td>
               <td class="num">{{ fmtMoney(t.pay_price) }}</td>
-              <td class="muted">{{ fmtTime(t.valid_start_time) }}</td>
-              <td class="muted">{{ fmtTime(t.valid_end_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.valid_start_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.valid_end_time) }}</td>
               <td>
                 <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
@@ -167,7 +167,7 @@ onMounted(load)
                       <td>{{ m.goods_id }}</td>
                       <td class="num">{{ fmtMoney(m.pay_price) }}</td>
                       <td>{{ memberStatus[m.status] ?? m.status }}</td>
-                      <td class="muted">{{ fmtTime(m.out_trade_time) }}</td>
+                      <td class="muted">{{ fmtShortTime(m.out_trade_time) }}</td>
                     </tr>
                   </tbody>
                 </table>
