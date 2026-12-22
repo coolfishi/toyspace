@@ -33,10 +33,25 @@ function label(table: HTMLTableElement) {
   }
 }
 
+/** 表格没超出容器就标上 fits：容器不必横向滚动，表头才能吸顶（样式在 base.css） */
+const observers = new WeakMap<HTMLTableElement, ResizeObserver>()
+function watchFit(table: HTMLTableElement) {
+  const wrap = table.parentElement
+  if (!wrap?.classList.contains('table-wrap') || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(() => wrap.classList.toggle('fits', table.offsetWidth <= wrap.clientWidth))
+  observer.observe(table)
+  observer.observe(wrap)
+  observers.set(table, observer)
+}
+
 export const vCards: ObjectDirective<HTMLTableElement> = {
   mounted(el) {
     el.classList.add('cards')
     label(el)
+    watchFit(el)
   },
   updated: label,
+  unmounted(el) {
+    observers.get(el)?.disconnect()
+  },
 }

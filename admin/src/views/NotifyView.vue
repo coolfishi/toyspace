@@ -101,7 +101,7 @@ onMounted(load)
     <button v-if="status" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap">
+    <div class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -147,7 +147,7 @@ onMounted(load)
         </tbody>
       </table>
     </div>
-    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" @change="(p) => ((page = p), load())" />
+    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" :busy="loading" @change="(p) => ((page = p), load())" />
   </template>
 </template>
 

@@ -257,6 +257,17 @@ select.input {
   box-shadow: var(--shadow-panel);
 }
 
+/* 翻页、筛选时旧内容先变淡，等新内容到 */
+.table-wrap[aria-busy='true'] {
+  opacity: 0.55;
+  transition: opacity 0.15s 0.15s;
+}
+
+/* 表格放得下时（v-cards 量出来的）不需要横向滚动，表头就能跟着页面吸顶 */
+.table-wrap.fits {
+  overflow: clip;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
@@ -308,6 +319,9 @@ td.goods .goods-thumb {
     min-width: 180px;
     padding-left: 60px;
     white-space: normal;
+    /* 角色名不从中间断开 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
   td.goods:has(.sub) .goods-thumb {
     position: absolute;
@@ -315,6 +329,20 @@ td.goods .goods-thumb {
     left: 14px;
     margin: 0;
     transform: translateY(-50%);
+  }
+}
+
+/* 小笔记本：列间距收紧，九列也放得下 */
+@media (min-width: 1261px) and (max-width: 1399px) {
+  .table-wrap > table > thead > tr > th,
+  .table-wrap > table > tbody > tr:not(.detail) > td {
+    padding-inline: 9px;
+  }
+  .table-wrap > table > tbody > tr > td.goods:has(.sub) {
+    padding-left: 54px;
+  }
+  .table-wrap > table > tbody > tr > td.goods:has(.sub) .goods-thumb {
+    left: 9px;
   }
 }
 
@@ -389,6 +417,18 @@ td.goods .goods-thumb {
   }
   .table-wrap > table > tbody > tr:not(.detail):hover > td:last-child:not(.num) {
     background: linear-gradient(90deg, transparent, var(--row-hover) 14px);
+  }
+}
+
+@media (min-width: 1261px) {
+  .table-wrap.fits > table > thead > tr > th,
+  .table-wrap.fits > table > thead > tr > th:last-child:not(.num) {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--panel);
+    border-bottom: 0;
+    box-shadow: inset 0 -1px var(--line);
   }
 }
 

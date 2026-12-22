@@ -46,6 +46,7 @@ const loading = ref(true)
 const error = ref('')
 const expanded = ref<string | null>(null)
 const members = ref<Record<string, Member[]>>({})
+const memberError = ref<Record<string, string>>({})
 
 async function load() {
   loading.value = true
@@ -71,12 +72,15 @@ async function toggle(teamId: string) {
     return
   }
   expanded.value = teamId
-  if (!members.value[teamId]) {
-    try {
-      members.value[teamId] = await api<Member[]>(`/teams/${teamId}/members`)
-    } catch {
-      members.value[teamId] = []
-    }
+  if (!members.value[teamId]) await loadMembers(teamId)
+}
+
+async function loadMembers(teamId: string) {
+  delete memberError.value[teamId]
+  try {
+    members.value[teamId] = await api<Member[]>(`/teams/${teamId}/members`)
+  } catch (e) {
+    memberError.value[teamId] = e instanceof Error ? e.message : '请稍后再试'
   }
 }
 
@@ -118,7 +122,7 @@ onMounted(load)
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap">
+    <div class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -156,7 +160,12 @@ onMounted(load)
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
-                <p v-if="!members[t.team_id]" class="muted">正在加载成员…</p>
+                <p v-if="memberError[t.team_id]" class="hint" role="alert">
+                  成员没有加载出来：{{ memberError[t.team_id] }}
+                  <button type="button" class="btn btn-link" @click="loadMembers(t.team_id)">重试</button>
+                </p>
+                <p v-else-if="!members[t.team_id]" class="hint muted">正在加载成员…</p>
+                <p v-else-if="!members[t.team_id].length" class="hint muted">这个队伍没有成员记录。</p>
                 <table v-else v-cards class="inner">
                   <thead>
                     <tr>
@@ -190,7 +199,7 @@ onMounted(load)
         </tbody>
       </table>
     </div>
-    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" @change="(p) => ((page = p), load())" />
+    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" :busy="loading" @change="(p) => ((page = p), load())" />
   </template>
 </template>
 
@@ -226,6 +235,9 @@ onMounted(load)
 .detail > td {
   background: var(--row-hover);
   padding: 8px 14px 14px 36px;
+}
+.hint {
+  padding: 6px 0;
 }
 .inner th,
 .inner td {
