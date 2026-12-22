@@ -533,6 +533,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
 .invite {
   display: flex;
+  /* 字号调大时按钮换到下一行，不把文字挤成一条 */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px 20px;
@@ -547,6 +549,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 .invite p {
+  flex: 1 1 8.5em;
   min-width: 0;
 }
 

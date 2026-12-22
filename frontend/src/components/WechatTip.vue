@@ -31,6 +31,8 @@ async function copy() {
 
 .row {
   display: flex;
+  /* 字号调大时按钮换到下一行，不把文字挤成一条 */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px 20px;
@@ -38,6 +40,7 @@ async function copy() {
 }
 
 .row p {
+  flex: 1 1 11em;
   min-width: 0;
   font-size: var(--t-sm);
   line-height: 1.5;
