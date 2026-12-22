@@ -26,7 +26,8 @@ const loading = ref(false)
 const error = ref('')
 /** 网络或服务问题可以重试；订单号不对重试也没用 */
 const canRetry = ref(false)
-const recent = ref<TraceOrder[]>([])
+/** null 表示还没取到 */
+const recent = ref<TraceOrder[] | null>(null)
 const order = ref<TraceOrder | null>(null)
 const team = ref<TraceTeam | null>(null)
 const timeline = ref<Timeline | null>(null)
@@ -52,6 +53,7 @@ async function lookup(orderId: string) {
   timeline.value = null
   if (!/^\d{12}$/.test(orderId)) {
     error.value = '订单号是 12 位数字。'
+    if (!recent.value) loadRecent()
     return
   }
   loading.value = true
@@ -60,6 +62,7 @@ async function lookup(orderId: string) {
     const o = orders.list.find((x) => x.order_id === orderId)
     if (!o) {
       error.value = `没有找到订单 ${orderId}。`
+      if (!recent.value) loadRecent()
       return
     }
     let t: TraceTeam | null = null
@@ -129,9 +132,9 @@ function gapOf(i: number) {
   return gapText(prev?.at ?? null, steps[i].at)
 }
 
-/** “01-01 00:00” 这样的时间不从中间断行 */
+/** “截止 01-01 00:00” 这样的时间不从中间断行 */
 function keepDates(text: string) {
-  return text.replace(/(\d{2})-(\d{2}) (\d{2}:\d{2})/g, '$1\u2060-\u2060$2\u00a0$3')
+  return text.replace(/截止 /g, '截\u2060止\u00a0').replace(/(\d{2})-(\d{2}) (\d{2}:\d{2})/g, '$1\u2060-\u2060$2\u00a0$3')
 }
 
 const toneBadge: Record<Tone, 'ok' | 'violet' | 'warn' | 'danger'> = { ok: 'ok', wait: 'violet', warn: 'warn', fail: 'danger' }
@@ -151,36 +154,20 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
       />
       <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
       <span class="spacer" />
-      <span class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
+      <span v-if="!order" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
     </form>
 
     <StateNote v-if="error" kind="error" title="没有查出来" :detail="error">
       <button v-if="canRetry" type="button" class="btn btn-primary" @click="submit">重新查询</button>
     </StateNote>
     <Loading v-else-if="loading" />
-    <template v-else-if="!order">
-      <StateNote
-        title="查一笔订单的全过程"
-        :detail="recent.length ? '输入订单号，或直接点下面最近的订单。' : '输入订单号，或在“商城订单”列表里点某一行的“链路”。'"
-      />
-      <section v-if="recent.length" class="recent" aria-labelledby="recent-title">
-        <h2 id="recent-title">最近的订单</h2>
-        <ul>
-          <li v-for="o in recent" :key="o.order_id">
-            <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }">
-              <GoodsThumb v-if="o.product_id" :id="o.product_id" />
-              <span class="what">
-                <strong>{{ o.product_name }}</strong>
-                <span class="muted"><span class="num">{{ o.order_id }}</span> <time>{{ fmtShortTime(o.order_time) }}</time></span>
-              </span>
-              <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
-            </RouterLink>
-          </li>
-        </ul>
-      </section>
-    </template>
-
-    <template v-else-if="order && timeline">
+    <Loading v-else-if="!order && !recent" :rows="5" />
+    <StateNote
+      v-else-if="!order && !recent?.length"
+      title="查一笔订单的全过程"
+      detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。"
+    />
+    <div v-else-if="order && timeline" class="result">
       <section class="summary" aria-label="订单摘要">
         <GoodsThumb v-if="order.product_id" :id="order.product_id" />
         <div class="about">
@@ -191,8 +178,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
             <span>实付 {{ fmtMoney(order.pay_amount) }}</span>
             <span v-if="team">
               队伍
-              <RouterLink :to="{ path: '/teams', query: { keyword: team.team_id } }" class="num team-link" title="查看这个队伍">{{ team.team_id }}</RouterLink>：{{ team.complete_count }}/{{ team.target_count }} 人付款，截止
-              {{ fmtTime(team.valid_end_time) }}
+              <RouterLink :to="{ path: '/teams', query: { keyword: team.team_id } }" class="num team-link" title="查看这个队伍">{{ team.team_id }}</RouterLink>：{{ team.complete_count }}/{{ team.target_count }} 人付款，<span class="until">截止 {{ fmtTime(team.valid_end_time) }}</span>
             </span>
           </p>
         </div>
@@ -214,7 +200,24 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
           </p>
         </li>
       </ol>
-    </template>
+    </div>
+
+    <!-- 起始页直接列出来；没查到时也给出能点的下一步 -->
+    <section v-if="!order && !loading && !canRetry && recent?.length" class="recent" :class="{ after: error }" aria-labelledby="recent-title">
+      <h2 id="recent-title">最近的订单</h2>
+      <ul>
+        <li v-for="o in recent" :key="o.order_id">
+          <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }">
+            <GoodsThumb v-if="o.product_id" :id="o.product_id" />
+            <span class="what">
+              <strong>{{ o.product_name }}</strong>
+              <span class="muted"><span class="num">{{ o.order_id }}</span> <time>{{ fmtShortTime(o.order_time) }}</time></span>
+            </span>
+            <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+          </RouterLink>
+        </li>
+      </ul>
+    </section>
   </div>
 </template>
 
@@ -251,8 +254,10 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   font-size: 1.75rem;
 }
 
-.recent {
+.recent.after {
   margin-top: 14px;
+}
+.recent {
   padding: 16px 20px 8px;
   border-radius: 14px;
   background: var(--panel);
@@ -316,6 +321,10 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   color: var(--graphite);
 }
 
+.until {
+  white-space: nowrap;
+}
+
 .now {
   padding: 8px 14px;
   border-radius: 10px;
@@ -355,16 +364,15 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 .timeline li {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: 16px;
-  padding: 10px 0 14px 44px;
+  /* 时间在左、节点居中、内容在右，不用横跨整屏去对 */
+  padding: 10px 0 14px 164px;
   counter-increment: step;
 }
 
 .timeline li::before {
   content: counter(step);
   position: absolute;
-  left: 0;
+  left: 120px;
   top: 8px;
   display: grid;
   place-items: center;
@@ -380,7 +388,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 .timeline li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 13px;
+  left: 133px;
   top: 38px;
   bottom: -6px;
   width: 2px;
@@ -417,17 +425,17 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 .detail {
-  grid-column: 1;
+  max-width: 60em;
   margin-top: 4px;
   color: var(--ink);
   font-size: 0.875rem;
 }
 
 .at {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  align-self: start;
-  padding-top: 2px;
+  position: absolute;
+  top: 12px;
+  left: 0;
+  width: 108px;
   color: var(--graphite);
   font-size: 0.8125rem;
   text-align: right;
@@ -439,13 +447,49 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   color: var(--ink);
 }
 
+/* 宽屏：订单摘要放左边跟着走，时间线在右边 */
+@media (min-width: 1261px) {
+  .readable {
+    max-width: 1240px;
+  }
+  .result {
+    display: grid;
+    grid-template-columns: 320px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  .summary {
+    position: sticky;
+    top: 20px;
+    align-items: start;
+  }
+  .summary .about {
+    flex-basis: 180px;
+  }
+  .summary h2 {
+    font-size: 1.375rem;
+  }
+  .now {
+    flex: 1 0 100%;
+  }
+  .timeline {
+    margin-top: 0;
+  }
+}
+
 @media (max-width: 600px) {
   .timeline li {
-    grid-template-columns: 1fr;
+    padding-left: 44px;
+  }
+  .timeline li::before {
+    left: 0;
+  }
+  .timeline li:not(:last-child)::after {
+    left: 13px;
   }
   .at {
-    grid-column: 1;
-    grid-row: auto;
+    position: static;
+    width: auto;
     text-align: left;
   }
   .gap {
