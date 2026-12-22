@@ -53,6 +53,12 @@ function search() {
   load()
 }
 
+/** 状态下面那行小字：关闭原因，或拼团单的结算情况 */
+function stateNote(o: Order) {
+  if (o.close_reason) return o.close_reason
+  return o.market_type === 1 && o.pay_time ? `结算：${settle[o.settle_status]}` : ''
+}
+
 function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
 }
@@ -97,7 +103,7 @@ onMounted(load)
             <th>用户</th>
             <th>方式</th>
             <th class="num">实付</th>
-            <th>状态</th>
+            <th class="state">状态</th>
             <th>下单时间</th>
             <th>付款时间</th>
             <th><span class="visually-hidden">操作</span></th>
@@ -115,11 +121,12 @@ onMounted(load)
             <td class="num">
               {{ fmtMoney(o.pay_amount) }}
               <span v-if="Number(o.total_amount) !== Number(o.pay_amount)" class="muted sub">原价 {{ fmtMoney(o.total_amount) }}</span>
+              <!-- 手机卡片里状态移到了标题行，补充说明跟在金额后面 -->
+              <span v-if="stateNote(o)" class="muted sub on-card">{{ stateNote(o) }}</span>
             </td>
             <td>
               <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
-              <span v-if="o.close_reason" class="muted sub">{{ o.close_reason }}</span>
-              <span v-else-if="o.market_type === 1 && o.pay_time" class="muted sub">结算：{{ settle[o.settle_status] }}</span>
+              <span v-if="stateNote(o)" class="muted sub off-card">{{ stateNote(o) }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
             <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>

@@ -16,6 +16,7 @@ function label(table: HTMLTableElement) {
     th.querySelector('.visually-hidden') ? '' : (th.textContent ?? '').trim(),
   )
   const numeric = Array.from(table.tHead?.rows[0]?.cells ?? []).map((th) => th.classList.contains('num'))
+  const state = Array.from(table.tHead?.rows[0]?.cells ?? []).findIndex((th) => th.classList.contains('state'))
   const half = table.classList.contains('inner') ? HALF_INNER : HALF
   for (const body of Array.from(table.tBodies)) {
     for (const row of Array.from(body.rows)) {
@@ -24,6 +25,8 @@ function label(table: HTMLTableElement) {
         cell.dataset.label = heads[i] ?? ''
         cell.toggleAttribute('data-start', !numeric[i])
         cell.toggleAttribute('data-wide', textWidth(`${heads[i] ?? ''} ${(cell.textContent ?? '').trim()}`) > half)
+        // 状态列在卡片里放到标题行右侧
+        cell.toggleAttribute('data-state', i === state)
         cell.toggleAttribute('data-empty', !cell.textContent?.trim())
       })
     }

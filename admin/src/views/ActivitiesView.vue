@@ -220,7 +220,7 @@ onMounted(load)
           <thead>
             <tr>
               <th>活动</th>
-              <th>状态</th>
+              <th class="state">状态</th>
               <th>优惠</th>
               <th class="num">成团人数</th>
               <th class="num">拼团时长</th>

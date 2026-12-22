@@ -124,7 +124,7 @@ onMounted(load)
           <tr>
             <th>队伍</th>
             <th>活动</th>
-            <th>状态</th>
+            <th class="state">状态</th>
             <th class="num">进度（付款 / 锁单 / 目标）</th>
             <th class="num">拼团价</th>
             <th>开始</th>

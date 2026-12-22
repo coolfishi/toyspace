@@ -109,7 +109,7 @@ onMounted(load)
             <th>类型</th>
             <th>队伍</th>
             <th>方式</th>
-            <th>状态</th>
+            <th class="state">状态</th>
             <th class="num">发送次数</th>
             <th>创建</th>
             <th>最近更新</th>

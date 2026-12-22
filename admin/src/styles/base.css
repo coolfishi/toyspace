@@ -337,6 +337,12 @@ td a:not(.btn) {
 }
 
 /* 手机：每行变成一张卡片，列名由 v-cards 指令写到 data-label */
+@media (min-width: 721px) {
+  .on-card {
+    display: none !important;
+  }
+}
+
 @media (max-width: 720px) {
   .input,
   select.input,
@@ -357,6 +363,14 @@ td a:not(.btn) {
   .toolbar .input {
     flex: 1 1 140px;
     width: auto;
+  }
+  /* 状态筛选占一行，搜索框和查询按钮同一行 */
+  .toolbar .input.narrow {
+    flex-basis: 100%;
+  }
+  .toolbar .input.search {
+    flex: 1 1 0;
+    min-width: 0;
   }
   .toolbar .spacer {
     display: none;
@@ -423,6 +437,25 @@ td a:not(.btn) {
     border-bottom: 1px solid var(--line);
     font-size: 15px;
     font-weight: 700;
+  }
+  /* 状态贴在标题行右侧，不占内容行 */
+  .cards > tbody > tr {
+    position: relative;
+  }
+  .cards > tbody > tr:has(> td[data-state]) > td:first-child {
+    padding-right: 84px;
+  }
+  .cards > tbody > tr > td[data-state] {
+    position: absolute;
+    top: 9px;
+    right: 16px;
+    grid-column: auto;
+  }
+  .cards > tbody > tr > td[data-state][data-label]::before {
+    content: none;
+  }
+  .off-card {
+    display: none !important;
   }
   .cards > tbody > tr > td[data-label='']:not([data-empty]) {
     order: 1;
