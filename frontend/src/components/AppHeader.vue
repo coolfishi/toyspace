@@ -145,6 +145,14 @@ function resetDemo() {
   gap: 8px;
   text-decoration: none;
   line-height: 1;
+  position: relative;
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.brand::after {
+  content: '';
+  position: absolute;
+  inset: -10px -8px;
 }
 
 .brand-cn {

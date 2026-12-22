@@ -136,7 +136,8 @@ const cover = computed(() => props.product.images[0])
   font-family: var(--font-display);
   font-size: 1.0625rem;
   letter-spacing: 0.3em;
-  color: var(--series);
+  /* 掺一点墨色，橙字在白底上才看得清 */
+  color: color-mix(in srgb, var(--series) 75%, var(--ink));
 }
 
 .nameplate {

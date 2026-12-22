@@ -203,7 +203,15 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 }
 
 .link {
+  position: relative;
   color: var(--violet);
   font-weight: 700;
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.link::after {
+  content: '';
+  position: absolute;
+  inset: -11px -8px;
 }
 </style>

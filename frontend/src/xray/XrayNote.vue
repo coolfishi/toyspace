@@ -76,6 +76,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 }
 
 .pin {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -91,6 +92,13 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   cursor: pointer;
   box-shadow: 0 0 0 0 rgba(255, 217, 46, 0.7);
   animation: ping 2.4s ease-out 2;
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.pin::after {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
 }
 
 .open .pin {
