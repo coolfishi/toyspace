@@ -117,16 +117,20 @@ onMounted(load)
           <p v-else class="none">今天还没有订单。</p>
         </section>
 
-        <section class="attention" aria-labelledby="att-title">
+        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies }" aria-labelledby="att-title">
           <h2 id="att-title">需要处理</h2>
           <ul>
             <li>
-              <span>退款处理中的订单</span>
-              <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="num count" :class="{ zero: !data.pendingRefunds }">{{ data.pendingRefunds }}</RouterLink>
+              <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="row">
+                <span>退款处理中的订单</span>
+                <span class="num count" :class="{ zero: !data.pendingRefunds }">{{ data.pendingRefunds }}</span>
+              </RouterLink>
             </li>
             <li>
-              <span>发送失败的通知</span>
-              <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="num count" :class="{ zero: !data.failedNotifies }">{{ data.failedNotifies }}</RouterLink>
+              <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="row">
+                <span>发送失败的通知</span>
+                <span class="num count" :class="{ zero: !data.failedNotifies }">{{ data.failedNotifies }}</span>
+              </RouterLink>
             </li>
           </ul>
         </section>
@@ -258,12 +262,43 @@ onMounted(load)
   border-radius: 8px;
   background: var(--danger-bg);
   color: var(--danger);
+  font-weight: 700;
   text-align: center;
+}
+/* 整行都能点，左右撑到卡片边 */
+.attention.todo li {
+  display: block;
+  padding: 0;
+}
+.attention .row {
+  display: grid;
+  grid-template-columns: 1fr auto 8px;
+  gap: 14px;
+  align-items: center;
+  min-height: 52px;
+  margin: 0 -20px;
+  padding: 6px 22px 6px 20px;
+  color: inherit;
+  font-weight: inherit;
   text-decoration: none;
 }
+.row::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: solid var(--graphite);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.row:active {
+  background: var(--row-hover);
+}
+.row:focus-visible {
+  outline-offset: -3px;
+}
 @media (hover: hover) {
-  .attention .count:hover {
-    text-decoration: underline;
+  .row:hover {
+    background: var(--row-hover);
   }
 }
 .attention .count.zero {
@@ -337,6 +372,10 @@ code {
   }
   .columns {
     grid-template-columns: 1fr;
+  }
+  /* 有待办就排到今日订单前面 */
+  .todo.urgent {
+    order: -1;
   }
 }
 @media (max-width: 480px) {
