@@ -5,6 +5,7 @@ import CheckoutDialog from '@/components/CheckoutDialog.vue'
 import PriceTag from '@/components/PriceTag.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import ProductGallery from '@/components/ProductGallery.vue'
+import SeatRow from '@/components/SeatRow.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
@@ -143,10 +144,8 @@ watch(
 )
 
 const saving = computed(() => (market.value ? market.value.originalPrice - market.value.payPrice : 0))
-const targetText = computed(() => {
-  const t = market.value?.teams[0]?.targetCount ?? (isLive ? null : product.value?.demoTarget)
-  return t ? `${t} 人成团` : '人齐成团'
-})
+const targetCount = computed(() => market.value?.teams[0]?.targetCount ?? (isLive ? null : product.value?.demoTarget) ?? null)
+const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人成团` : '人齐成团'))
 </script>
 
 <template>
@@ -225,6 +224,8 @@ const targetText = computed(() => {
               <span v-if="saving > 0" class="save">拼团省 ¥{{ saving }}</span>
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
+            <!-- 开团后自己占一个位置，其余等朋友来 -->
+            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3 }" :total="targetCount" :filled="1" />
           </div>
           <p class="stats">
             已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人
@@ -470,6 +471,31 @@ h1 {
   border-radius: var(--r-plinth);
   background: var(--card);
   box-shadow: var(--shadow-box);
+}
+
+.price-box {
+  position: relative;
+}
+
+.price-seats {
+  position: absolute;
+  right: 22px;
+  top: 26px;
+}
+
+/* 价格旁放不下时，座位排到规则下面；超过 5 人不画 */
+@media (max-width: 480px) {
+  .price-seats.many {
+    position: static;
+    margin-top: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .price-seats {
+    position: static;
+    margin-top: 12px;
+  }
 }
 
 .price-box > p:first-child:not(.price-sub) {

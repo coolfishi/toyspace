@@ -7,6 +7,7 @@ import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
 import { characterName } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import BaseModal from './BaseModal.vue'
+import SeatRow from './SeatRow.vue'
 import PriceTag from './PriceTag.vue'
 
 const props = defineProps<{
@@ -19,7 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; changed: []; unauthorized: [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
-type Result = { tone: 'success' | 'closed' | 'error'; title: string; detail: string }
+type Result = { tone: 'success' | 'closed' | 'error'; title: string; detail: string; seats?: { total: number; filled: number } }
 
 const phase = ref<Phase>('confirm')
 const busy = ref(false)
@@ -172,6 +173,7 @@ function describe(o: Order, cancelled = false): Result {
       tone: 'success',
       title: o.purchaseType === 'single' ? '支付完成' : '拼团成功',
       detail: o.purchaseType === 'single' ? '订单已完成。' : '人已凑齐，拼团成功，等待发货。',
+      seats: o.teamProgress && { total: o.teamProgress.target, filled: o.teamProgress.target },
     }
   }
   if (o.teamProgress) {
@@ -180,6 +182,7 @@ function describe(o: Order, cancelled = false): Result {
       tone: 'success',
       title: '支付完成',
       detail: `名额已锁定，还差 ${left} 人成团。到期没凑齐会原路退款。`,
+      seats: { total: o.teamProgress.target, filled: o.teamProgress.complete },
     }
   }
   return { tone: 'success', title: '支付完成', detail: '订单已支付，可以在“我的订单”里查看。' }
@@ -260,6 +263,11 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <path d="M16 24h16" stroke="#fff" stroke-width="4" stroke-linecap="round" />
         </svg>
         <p>{{ result.detail }}</p>
+      </div>
+      <!-- 付款成功：贴纸黄底上亮出队伍座位 -->
+      <div v-if="result.seats" class="cheer">
+        <SeatRow v-bind="result.seats" />
+        <span class="num">{{ result.seats.filled }}/{{ result.seats.total }}</span>
       </div>
     </template>
 
@@ -383,6 +391,32 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 .result p {
   color: var(--ink);
+}
+
+.cheer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 18px;
+  padding: 20px;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(240, 106, 26, 0.55) 26%, transparent 28%) 0 0 / 14px 14px, var(--sticker);
+}
+
+.cheer .num {
+  padding: 2px 12px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--sticker);
+  font-size: 1.5rem;
+  line-height: 1.4;
+}
+
+.cheer :deep(.seats) {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--card);
 }
 
 .error {
