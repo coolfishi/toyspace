@@ -56,6 +56,7 @@ function onKeydown(e: KeyboardEvent) {
           :aria-hidden="i !== current"
           width="550"
           height="800"
+          :fetchpriority="i === 0 ? 'high' : 'low'"
         />
       </div>
       <p class="counter num" aria-hidden="true">{{ current + 1 }}/{{ images.length }}</p>

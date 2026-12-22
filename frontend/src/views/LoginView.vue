@@ -109,7 +109,7 @@ onMounted(() => {
   <section class="container login">
     <div class="card">
       <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
-        <img :src="asset('art/JJ-01-3.jpg')" alt="" width="550" height="800" />
+        <img :src="asset('art/JJ-01-3.webp')" alt="" width="550" height="800" />
       </div>
 
       <div class="panel">
