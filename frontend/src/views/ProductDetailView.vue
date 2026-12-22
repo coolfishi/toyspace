@@ -20,7 +20,7 @@ import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
-import { characterName, formatCountdown } from '@/utils/format'
+import { characterName, formatCountdown, formatPrice } from '@/utils/format'
 import { type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import XrayNote from '@/xray/XrayNote.vue'
@@ -241,7 +241,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => buyWatcher?.disconnect())
 
-const saving = computed(() => (market.value ? market.value.originalPrice - market.value.payPrice : 0))
+const saving = computed(() => (market.value ? Number((market.value.originalPrice - market.value.payPrice).toFixed(2)) : 0))
 const targetCount = computed(() => market.value?.teams[0]?.targetCount ?? (isLive ? null : product.value?.demoTarget) ?? null)
 const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人成团` : '人齐成团'))
 </script>
@@ -350,7 +350,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             </div>
             <p class="price-sub">
               单买 <PriceTag :value="market.originalPrice" size="sm" tone="muted" strike />
-              <span v-if="saving > 0" class="save">拼团省 ¥{{ saving }}</span>
+              <span v-if="saving > 0" class="save">拼团省 ¥{{ formatPrice(saving) }}</span>
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
@@ -463,7 +463,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <img :src="product.images[0].src" :style="{ backgroundImage: product.images[0].preview }" alt="" width="40" height="48" />
         <p>
           <strong>{{ characterName(product) }}</strong>
-          <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ saving }}</template></span>
+          <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ formatPrice(saving) }}</template></span>
         </p>
       </div>
       <template v-if="state === 'ready' && market">
@@ -1129,6 +1129,18 @@ h1 {
   }
   .buy-bar .btn {
     padding: 0 12px;
+  }
+}
+
+/* 最窄的手机：价格上万带角分时也放得下 */
+@media (max-width: 350px) {
+  .buy-bar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .buy-bar .btn {
+    padding: 0 6px;
+    font-size: var(--t-sm);
   }
 }
 </style>

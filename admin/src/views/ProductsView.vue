@@ -140,7 +140,7 @@ onMounted(load)
             <GoodsThumb :id="s.goods_id" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}</span></span>
           </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
-          <td>
+          <td class="long">
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span></template>
             <span v-else class="muted">未参加拼团</span>
           </td>

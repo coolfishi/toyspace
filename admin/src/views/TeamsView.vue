@@ -157,7 +157,7 @@ useQueryChange(() => {
           <template v-for="t in data.list" :key="t.team_id">
             <tr>
               <td class="num">{{ t.team_id }}</td>
-              <td>{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
+              <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
               <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
               <td class="num">
                 <span class="progress" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">

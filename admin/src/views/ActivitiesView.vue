@@ -254,7 +254,7 @@ onMounted(load)
           </thead>
           <tbody>
             <tr v-for="a in activities" :key="a.activity_id">
-              <td>{{ a.activity_name }} <span class="muted num">#{{ a.activity_id }}</span></td>
+              <td class="long">{{ a.activity_name }} <span class="muted num">#{{ a.activity_id }}</span></td>
               <td><Badge :tone="statusView[a.status]?.tone ?? 'muted'" :label="statusView[a.status]?.label ?? String(a.status)" /></td>
               <td>{{ describe(a.market_plan, a.market_expr) }}</td>
               <td class="num">{{ a.target }}</td>
@@ -304,9 +304,9 @@ onMounted(load)
           </thead>
           <tbody>
             <tr v-for="d in discounts" :key="d.discount_id">
-              <td>{{ d.discount_name }} <span class="muted num">#{{ d.discount_id }}</span></td>
+              <td class="long">{{ d.discount_name }} <span class="muted num">#{{ d.discount_id }}</span></td>
               <td>{{ describe(d.market_plan, d.market_expr) }}</td>
-              <td class="muted">{{ d.discount_desc }}</td>
+              <td class="muted long">{{ d.discount_desc }}</td>
               <td class="num">{{ d.activity_count }}</td>
               <td>
                 <button type="button" class="btn btn-link" @click="editDiscount(d)">编辑</button>

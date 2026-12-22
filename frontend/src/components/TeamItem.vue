@@ -83,7 +83,7 @@ const blockedLabel = computed(() => {
   --stub: 8.25rem;
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr calc(var(--stub) - 16px);
+  grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 16px);
   align-items: center;
   gap: 16px;
   min-height: 80px;
@@ -105,7 +105,10 @@ const blockedLabel = computed(() => {
 
 .seats {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  /* 大团每行 5 格，不把后面的文字和按钮挤出去 */
+  max-width: 106px;
 }
 
 .seat {
@@ -184,7 +187,7 @@ const blockedLabel = computed(() => {
 @media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
   .team {
     --stub: 7.25rem;
-    grid-template-columns: 1fr calc(var(--stub) - 12px);
+    grid-template-columns: minmax(0, 1fr) calc(var(--stub) - 12px);
     gap: 6px 12px;
     padding-left: 14px;
   }

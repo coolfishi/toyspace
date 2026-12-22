@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { appConfig } from '@/config/env'
 import { categoryName } from '@/data/products'
 import type { Product } from '@/types'
-import { characterName } from '@/utils/format'
+import { characterName, formatPrice } from '@/utils/format'
 
 const props = defineProps<{ product: Product }>()
 const isDemo = appConfig.mode === 'demo'
@@ -28,7 +28,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
         <h3 class="name" :title="product.name">{{ characterName(product) }}</h3>
         <p v-if="isDemo" class="was">
           单买 <s class="num">¥{{ product.demoPrice.original }}</s>
-          <span class="save">省 ¥{{ product.demoPrice.original - product.demoPrice.group }}</span>
+          <span class="save">省 ¥{{ formatPrice(product.demoPrice.original - product.demoPrice.group) }}</span>
         </p>
         <p v-else class="was">{{ size }}</p>
       </div>

@@ -1,7 +1,9 @@
 import type { Order, Product } from '@/types'
 
+/** 整数不带小数，否则两位小数；先取到分，去掉相减留下的误差 */
 export function formatPrice(value: number): string {
-  return Number.isInteger(value) ? String(value) : value.toFixed(2)
+  const cents = Number(value.toFixed(2))
+  return Number.isInteger(cents) ? String(cents) : cents.toFixed(2)
 }
 
 /** 商品名去掉系列前缀后的角色名，例如“POP UP PARADE 五条悟” → “五条悟” */

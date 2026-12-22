@@ -119,7 +119,7 @@ useQueryChange(() => {
         <tbody>
           <tr v-for="o in data.list" :key="o.order_id">
             <td class="num">{{ o.order_id }}</td>
-            <td class="goods"><GoodsThumb :id="o.product_id" />{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></td>
+            <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name">{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>
               <template v-if="o.market_type === 1">拼团

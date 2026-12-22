@@ -183,7 +183,7 @@ onMounted(loadTeams)
                 <span class="seats" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
-                还差 {{ t.targetCount - t.lockCount }} 人
+                <span class="left">还差 {{ t.targetCount - t.lockCount }} 人</span>
               </span>
               <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
@@ -578,8 +578,13 @@ h2 {
   color: var(--graphite);
 }
 
+.left {
+  white-space: nowrap;
+}
+
 .seats {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 3px;
   margin-right: 6px;
   vertical-align: -1px;

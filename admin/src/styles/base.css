@@ -331,6 +331,12 @@ td.goods .goods-thumb {
     word-break: keep-all;
     overflow-wrap: break-word;
   }
+  /* 活动名、说明可能很长：换行显示，不把后面的列挤出去 */
+  td.long {
+    min-width: 11.5em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   td.goods:has(.sub) .goods-thumb {
     position: absolute;
     top: 50%;
@@ -575,6 +581,11 @@ td.goods .goods-thumb {
   }
   .cards td.goods .goods-thumb {
     margin: 0 4px 0 0;
+  }
+  /* 名称再长也和缩略图并排，在右边换行 */
+  .cards td.goods .goods-name {
+    flex: 1;
+    min-width: 0;
   }
   /* 缩略图放在列名前面，当卡片的头像 */
   .cards > tbody > tr > td.goods:first-child .goods-thumb {
