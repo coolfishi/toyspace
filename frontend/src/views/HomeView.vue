@@ -700,11 +700,10 @@ h2 {
   font-size: var(--t-sm);
 }
 
+/* 平板和手机横屏仍是一行三个，只收窄间距；700 以下才两个 */
 @media (max-width: 960px) {
   .grid {
-    --shelf-gap: 24px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 44px var(--shelf-gap);
+    column-gap: 16px;
   }
   .steps {
     grid-template-columns: 1fr;
@@ -818,6 +817,14 @@ h2 {
   }
   .steps {
     margin-top: 20px;
+  }
+}
+
+@media (max-width: 700px) {
+  .grid {
+    --shelf-gap: 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 44px var(--shelf-gap);
   }
 }
 
