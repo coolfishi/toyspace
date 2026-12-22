@@ -1084,6 +1084,23 @@ h1 {
   .about {
     grid-template-columns: 1fr;
   }
+  /* 作品名在上面的导航里、系列名在盒子色条上，紧挨着，不再写第二遍 */
+  .top {
+    gap: 18px;
+  }
+  .kicker {
+    display: none;
+  }
+  h1 {
+    margin-top: 0;
+  }
+  .line-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
 }
 
 /* 平板竖屏右栏窄，两个按钮收紧内边距才放得下 */
