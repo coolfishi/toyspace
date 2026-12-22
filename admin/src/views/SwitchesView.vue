@@ -170,6 +170,12 @@ code {
 .switch[aria-checked='true'] {
   background: var(--violet);
 }
+/* 点击区域外扩到 44px 高，开关大小不变 */
+.switch::after {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
+}
 .knob {
   position: absolute;
   top: 3px;
