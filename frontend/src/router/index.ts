@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import { nextTick } from 'vue'
+import { createRouter, createWebHistory, START_LOCATION, type RouterHistory } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
 
 export function createAppRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
@@ -21,7 +22,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
       },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
     ],
-    scrollBehavior(to, from, saved) {
+    async scrollBehavior(to, from, saved) {
+      // 首次打开时页面要等路由就绪才挂载，先等它出来再量位置
+      if (from === START_LOCATION) {
+        await router.isReady()
+        await nextTick()
+      }
       if (saved) return saved
       if (to.hash) {
         // 同页锚点平滑滚动；跨页直接到位

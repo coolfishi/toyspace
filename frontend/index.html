@@ -25,7 +25,16 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- 脚本到达前先显示顶栏，页面挂载时整体换掉 -->
+      <div class="boot" role="status" aria-label="正在打开页面">
+        <div class="boot-mode" data-mode="%VITE_APP_MODE%"></div>
+        <div class="boot-bar">
+          <div class="container boot-inner"><span class="boot-cn">玩集</span><span class="boot-en">TOYSPACE</span></div>
+        </div>
+        <div class="boot-run"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -24,7 +24,8 @@ const toast = useToastStore()
   position: fixed;
   z-index: 200;
   left: 50%;
-  top: calc(var(--header-h) + 44px);
+  /* 手机上盖住顶栏，不挡页面标题 */
+  top: calc(8px + env(safe-area-inset-top));
   transform: translateX(-50%);
   display: grid;
   gap: 8px;
@@ -34,6 +35,7 @@ const toast = useToastStore()
 
 @media (min-width: 761px) {
   .toasts {
+    top: calc(var(--header-h) + 44px);
     left: auto;
     right: max(var(--gutter), calc((100vw - var(--maxw)) / 2 + var(--gutter)));
     transform: none;

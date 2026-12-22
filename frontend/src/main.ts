@@ -9,5 +9,8 @@ import './styles/base.css'
 
 const app = createApp(App)
 app.use(createPinia())
-app.use(createAppRouter())
-app.mount('#app')
+const router = createAppRouter()
+app.use(router)
+// 等首个页面的脚本到了再换掉启动画面，中间不出现空白页；加载失败也照常挂载
+const mount = () => app.mount('#app')
+router.isReady().then(mount, mount)
