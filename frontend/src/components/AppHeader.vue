@@ -110,6 +110,17 @@ function resetDemo() {
   background: rgba(255, 255, 255, 0.16);
 }
 
+/* 点击区域外扩，视觉大小不变 */
+.mode-btn {
+  position: relative;
+}
+
+.mode-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px -6px;
+}
+
 .bar {
   position: sticky;
   top: 0;

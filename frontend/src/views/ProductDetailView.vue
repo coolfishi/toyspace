@@ -366,6 +366,17 @@ const targetText = computed(() => {
   color: var(--violet);
 }
 
+/* 点击区域外扩，视觉大小不变 */
+.crumbs a {
+  position: relative;
+}
+
+.crumbs a::after {
+  content: '';
+  position: absolute;
+  inset: -10px -6px;
+}
+
 .top {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -668,7 +679,8 @@ h1 {
   margin-left: 0;
 }
 
-@media (max-width: 860px) {
+/* 手机横屏保持左右两栏，不走这里 */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 560px) {
   .top {
     grid-template-columns: 1fr;
   }

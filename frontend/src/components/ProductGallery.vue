@@ -88,7 +88,9 @@ function onKeydown(e: KeyboardEvent) {
 .main {
   position: relative;
   order: 1;
-  height: clamp(440px, calc(100vh - 250px), 760px);
+  height: clamp(260px, calc(100vh - 250px), 760px);
+  /* 高度够时不低于 440，矮屏（手机横屏）才继续压缩 */
+  min-height: min(440px, 78vh);
   border-radius: 14px;
   background: var(--ink);
   overflow: hidden;
@@ -181,13 +183,15 @@ function onKeydown(e: KeyboardEvent) {
   box-shadow: 0 0 0 2px var(--card), 0 0 0 5px var(--series, var(--ink));
 }
 
-@media (max-width: 860px) {
+/* 手机横屏保持左右两栏，不走这里 */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 560px) {
   .gallery {
     grid-template-columns: 1fr;
   }
   .main {
     order: 0;
     height: clamp(280px, min(96vw, 47vh), 620px);
+    min-height: 0;
   }
   .thumbs {
     grid-auto-flow: column;

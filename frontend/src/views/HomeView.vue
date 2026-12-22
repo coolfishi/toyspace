@@ -620,7 +620,8 @@ h2 {
   }
 }
 
-@media (max-width: 860px) {
+/* 手机横屏保持左右两栏，不走这里 */
+@media (max-width: 860px) and (orientation: portrait), (max-width: 560px) {
   .hero-grid {
     grid-template-columns: 1fr;
     gap: 0;
@@ -650,6 +651,23 @@ h2 {
   }
   .shelf {
     padding-top: 96px;
+  }
+}
+
+/* 手机横屏：标题收小，按钮留在第一屏 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero-copy {
+    padding-block: 24px;
+  }
+  .hero-copy h1 {
+    font-size: min(9.6vw, 5rem);
+  }
+  .hero-copy p {
+    margin-top: 10px;
+    font-size: var(--t-sm);
+  }
+  .hero-actions {
+    margin-top: 14px;
   }
 }
 

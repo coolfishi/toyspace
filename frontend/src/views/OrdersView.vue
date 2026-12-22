@@ -533,6 +533,17 @@ h1 {
   text-decoration: underline;
 }
 
+/* 点击区域外扩，视觉大小不变 */
+.team-toggle {
+  position: relative;
+}
+
+.team-toggle::after {
+  content: '';
+  position: absolute;
+  inset: -11px -8px;
+}
+
 .team {
   grid-column: 1 / -1;
 }
