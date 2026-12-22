@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
-import EmptyBox from '@/components/EmptyBox.vue'
+import EmptyPanel from '@/components/EmptyPanel.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
 import PriceTag from '@/components/PriceTag.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
@@ -273,14 +273,9 @@ onMounted(async () => {
       action-label="重新加载"
       @action="loadFirst"
     />
-    <div v-else-if="orders.length === 0" class="none" role="status">
-      <EmptyBox label="0" class="none-box" />
-      <div class="none-copy">
-        <h2>还没有订单</h2>
-        <p>挑一件喜欢的展品，发起拼团或者单独购买。</p>
-        <RouterLink to="/" class="btn btn-primary">去逛逛</RouterLink>
-      </div>
-    </div>
+    <EmptyPanel v-else-if="orders.length === 0" title="还没有订单" detail="挑一件喜欢的展品，发起拼团或者单独购买。">
+      <RouterLink to="/" class="btn btn-primary">去逛逛</RouterLink>
+    </EmptyPanel>
 
     <template v-else>
       <ul class="list">
@@ -496,44 +491,6 @@ h1 {
   color: var(--graphite);
 }
 
-.none {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 32px clamp(24px, 6vw, 72px);
-  padding: 36px 24px;
-  border-radius: var(--r-plinth);
-  background: radial-gradient(circle, rgba(240, 106, 26, 0.4) 22%, transparent 24%) 0 0 / 16px 16px, var(--sticker);
-}
-
-.none-box {
-  flex: none;
-  width: clamp(104px, 28vw, 168px);
-}
-
-.none-box :deep(.box-top) {
-  background: var(--violet);
-  color: #fff;
-}
-
-.none-copy {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
-  padding: 20px 24px;
-  border-radius: 14px;
-  background: var(--card);
-}
-
-.none h2 {
-  font-size: 2rem;
-  line-height: 1.1;
-}
-
-.none-copy p {
-  color: var(--graphite);
-}
-
 .shelf {
   margin-top: 56px;
 }
@@ -660,16 +617,6 @@ h1 {
     gap: 12px 14px;
     align-items: start;
     padding: 14px;
-  }
-  .none {
-    gap: 16px;
-    padding: 22px 14px;
-  }
-  .none-copy {
-    padding: 16px;
-  }
-  .none h2 {
-    font-size: 1.625rem;
   }
   .shelf {
     margin-top: 40px;

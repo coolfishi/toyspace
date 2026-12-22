@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import EmptyPanel from '@/components/EmptyPanel.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
@@ -19,6 +20,9 @@ const category = ref<CategoryId | 'all'>(
   categories.some((c) => c.id === route.query.c) ? (route.query.c as CategoryId) : 'all',
 )
 const results = computed(() => filterProducts(products, query.value, category.value))
+
+// 每个分类在当前搜索词下有几件
+const countOf = (c: CategoryId | 'all') => filterProducts(products, query.value, c).length
 
 // 筛选条件写回地址栏，刷新和返回时保留
 watch([query, category], ([q, c]) => {
@@ -88,35 +92,37 @@ onMounted(loadTeams)
           <input v-model="query" type="search" placeholder="搜索角色、作品、系列" aria-label="搜索展品" />
         </div>
         <div class="chips" role="group" aria-label="按分类筛选">
-          <button type="button" class="chip" :aria-pressed="category === 'all'" @click="category = 'all'">全部</button>
+          <button type="button" class="chip" :aria-pressed="category === 'all'" @click="category = 'all'">
+            全部<span class="num" aria-hidden="true">{{ countOf('all') }}</span>
+          </button>
           <button
             v-for="c in categories"
             :key="c.id"
             type="button"
             class="chip"
+            :class="c.id"
             :aria-pressed="category === c.id"
             @click="category = c.id"
           >
-            {{ c.name }}
+            {{ c.name }}<span class="num" aria-hidden="true">{{ countOf(c.id) }}</span>
           </button>
         </div>
       </div>
     </div>
     <p class="count" aria-live="polite">共 {{ results.length }} 件</p>
 
-    <div v-if="results.length" class="grid">
+    <TransitionGroup v-if="results.length" name="sort" tag="div" class="grid">
       <div v-for="p in results" :key="p.id" class="slot">
         <ProductCard :product="p" />
       </div>
-    </div>
-    <StateBlock
+    </TransitionGroup>
+    <EmptyPanel
       v-else
-      kind="empty"
-      :title="`没有找到“${query.trim() || '所选分类'}”相关的展品`"
-      detail="换个关键词试试，或者清除筛选看看全部六款。"
-      action-label="清除筛选"
-      @action="clearFilters"
-    />
+      :title="`没有找到“${query.trim() || '所选分类'}”`"
+      detail="换个关键词，或者看看全部六款。"
+    >
+      <button type="button" class="btn btn-primary" @click="clearFilters">清除筛选</button>
+    </EmptyPanel>
   </section>
 
   <section id="teams" class="teams" aria-labelledby="teams-title">
@@ -369,6 +375,13 @@ h2 {
   cursor: pointer;
 }
 
+.chip .num {
+  margin-left: 6px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  opacity: 0.75;
+}
+
 .chip:hover {
   background: var(--sticker);
 }
@@ -376,6 +389,16 @@ h2 {
 .chip[aria-pressed='true'] {
   background: var(--ink);
   color: #fff;
+}
+
+/* 选中作品时用它的盒子颜色 */
+.chip.naruto[aria-pressed='true'] {
+  background: var(--naruto);
+  color: var(--ink);
+}
+
+.chip.jjk[aria-pressed='true'] {
+  background: var(--jjk);
 }
 
 .count {
@@ -392,8 +415,24 @@ h2 {
   gap: 48px var(--shelf-gap);
   padding: 0 12px 16px;
   isolation: isolate;
+  position: relative;
 }
 
+/* 筛选时留下的盒子滑到新位置，新出现的淡入 */
+.sort-move,
+.sort-enter-active {
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.25s;
+}
+
+.sort-enter-from {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.sort-leave-active {
+  position: absolute;
+  visibility: hidden;
+}
 
 /* 正在拼团：整条墨蓝色带 */
 .teams {

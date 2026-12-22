@@ -16,7 +16,7 @@ test('浏览筛选 → 登录 → 参团 → 模拟支付 → 订单 → 退单�
   // 搜索与筛选
   const search = page.getByRole('searchbox', { name: '搜索展品' })
   await search.fill('不存在的款式')
-  await expect(page.getByText('没有找到“不存在的款式”相关的展品')).toBeVisible()
+  await expect(page.getByText('没有找到“不存在的款式”')).toBeVisible()
   await page.getByRole('button', { name: '清除筛选' }).click()
   await page.getByRole('button', { name: '咒术回战' }).click()
   await expect(page.getByText('共 3 件')).toBeVisible()
