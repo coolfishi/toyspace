@@ -10,10 +10,24 @@
     <title>玩集管理台</title>
   </head>
   <body>
+    <script>
+      // 已登录时，启动画面先画出侧栏（手机是顶栏）的样子
+      try {
+        if (localStorage.getItem('toyspace.admin.token')) document.documentElement.classList.add('signed-in')
+      } catch (e) {}
+    </script>
     <div id="app">
       <div class="boot" role="status" aria-label="正在打开管理台">
+        <div class="boot-side" aria-hidden="true"><span>玩集</span><span>TOYSPACE</span></div>
         <p>玩集管理台</p>
         <div class="boot-run"></div>
+        <noscript>
+          <style>
+            .boot { justify-items: center; }
+            .boot-run { display: none; }
+          </style>
+          <p style="max-width: 32em; margin: 16px auto; font: 1rem/1.7 var(--font-body); padding: 0 24px; text-align: center">管理台需要 JavaScript 才能打开。请在浏览器设置里允许 JavaScript，再刷新页面。</p>
+        </noscript>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

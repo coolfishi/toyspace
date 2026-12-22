@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isWechat } from '@/utils/wechat'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePolling } from '@/composables/usePolling'
@@ -6,7 +7,7 @@ import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { User } from '@/types'
-import { findProduct } from '@/data/products'
+import { artPreview, findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
 import { safeRedirect } from '@/utils/intent'
@@ -46,7 +47,8 @@ async function demoLogin() {
   }
 }
 
-// 真实模式：微信扫码
+// 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
+const inWechat = isWechat() && !!window.matchMedia?.('(pointer: coarse)').matches
 const QR_TTL_MS = 5 * 60_000
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
@@ -106,6 +108,9 @@ function onQrImageError() {
   qrState.value = 'error'
 }
 
+// 横屏手机上二维码和文字左右排，用类名而不用 :has，旧系统也认识
+const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
+
 onMounted(() => {
   if (!isDemo) loadQr()
 })
@@ -115,10 +120,10 @@ onMounted(() => {
   <section class="container login">
     <div class="card">
       <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
-        <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId] }" alt="" width="550" height="800" />
+        <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId], backgroundImage: artPreview(`${artId}-3`) }" alt="" width="550" height="800" />
       </div>
 
-      <div class="panel">
+      <div class="panel" :class="{ 'with-qr': showsQr }">
         <h1>登录玩集</h1>
         <p class="lead">
           <template v-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
@@ -144,7 +149,7 @@ onMounted(() => {
           <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
         </div>
 
-        <div v-else-if="qrState === 'error'" class="method">
+        <div v-else-if="qrState === 'error'" class="method failed">
           <div class="qr-failed" role="alert">
             <p class="acc-name">二维码没有加载出来</p>
             <p class="acc-note">{{ error }}</p>
@@ -152,7 +157,7 @@ onMounted(() => {
           <button type="button" class="btn btn-primary btn-block" @click="loadQr">重新获取二维码</button>
         </div>
 
-        <div v-else class="method">
+        <div v-else class="method with-qr">
           <div class="qr">
             <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" @error="onQrImageError" />
             <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
@@ -162,9 +167,10 @@ onMounted(() => {
             </div>
           </div>
           <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
-            <p>用微信扫码并关注公众号，登录会自动完成。</p>
+            <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
+            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
             <!-- 手机上没法扫自己的屏幕 -->
-            <p class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
+            <p v-if="!inWechat" class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
           </div>
         </div>
 
@@ -203,7 +209,9 @@ onMounted(() => {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background-size: cover;
   object-position: center 15%;
+  background-position: center 15%;
 }
 
 .panel {
@@ -325,9 +333,11 @@ h1 {
   }
   .art img {
     object-position: center calc(var(--face, 12%) * 0.7);
+    background-position: center calc(var(--face, 12%) * 0.7);
   }
   .art.short img {
     object-position: center var(--face, 13%);
+    background-position: center var(--face, 13%);
   }
   .panel {
     padding: 24px 20px 28px;
@@ -367,8 +377,16 @@ h1 {
   .account {
     padding: 10px 14px;
   }
+  /* 加载失败时按钮放到提示右边，不被底部导航压住 */
+  .method.failed {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .qr-failed {
+    padding: 12px 16px;
+  }
   /* 二维码完整露出，说明放到右边 */
-  .method:has(.qr) {
+  .method.with-qr {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
   }
@@ -391,13 +409,13 @@ h1 {
     display: none;
   }
   /* 二维码在左，标题和说明在右 */
-  .panel:has(.qr) {
+  .panel.with-qr {
     position: relative;
     align-content: center;
     min-height: 212px;
     padding: 10px 24px 10px 224px;
   }
-  .panel:has(.qr) .method {
+  .panel.with-qr .method {
     display: block;
   }
   .panel .qr {
@@ -407,7 +425,7 @@ h1 {
   }
 }
 @media (max-height: 345px) and (max-width: 820px) and (orientation: landscape) {
-  .panel:has(.qr) {
+  .panel.with-qr {
     min-height: 190px;
   }
   .panel .qr {

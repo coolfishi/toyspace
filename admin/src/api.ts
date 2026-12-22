@@ -99,9 +99,10 @@ export function fmtShortTime(v: unknown): string {
   return s.startsWith(`${new Date().getFullYear()}-`) ? s.slice(5) : s
 }
 
+/** 上千的金额每三位加逗号，一眼看出量级 */
 export function fmtMoney(v: unknown): string {
   const n = Number(v)
-  return Number.isFinite(n) ? `¥${n.toFixed(2)}` : '—'
+  return Number.isFinite(n) ? `¥${n.toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}` : '—'
 }
 
 /** datetime-local 输入框的值 */

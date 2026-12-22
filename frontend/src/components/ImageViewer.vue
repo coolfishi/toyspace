@@ -118,6 +118,7 @@ function onKeydown(e: KeyboardEvent) {
       <div
         ref="track"
         class="track"
+        tabindex="-1"
         @scroll.passive="onScroll"
         @pointerdown="onDown"
         @pointermove="onMove"
@@ -131,7 +132,7 @@ function onKeydown(e: KeyboardEvent) {
       <p class="cap" aria-live="polite">
         {{ images[current]?.label }} <span class="num">{{ current + 1 }}/{{ images.length }}</span>
       </p>
-      <button type="button" class="ctl close" aria-label="关闭大图" @click="close">
+      <button type="button" class="ctl close" autofocus aria-label="关闭大图" @click="close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
       <button type="button" class="ctl prev" aria-label="上一张" :disabled="current === 0" @click="go(-1)">
@@ -148,6 +149,7 @@ function onKeydown(e: KeyboardEvent) {
 .viewer {
   width: 100vw;
   max-width: none;
+  height: 100vh;
   height: 100dvh;
   max-height: none;
   margin: 0;
@@ -215,6 +217,7 @@ function onKeydown(e: KeyboardEvent) {
 /* 照片原高 800，不放大到发糊 */
 .slide img {
   max-width: 100%;
+  max-height: min(calc(100vh - 120px - env(safe-area-inset-bottom)), 880px);
   max-height: min(calc(100dvh - 120px - env(safe-area-inset-bottom)), 880px);
   border-radius: 10px;
 }
@@ -297,6 +300,7 @@ function onKeydown(e: KeyboardEvent) {
     padding: 8px 0;
   }
   .slide img {
+    max-height: calc(100vh - 16px);
     max-height: calc(100dvh - 16px);
   }
   .cap {

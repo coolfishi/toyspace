@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useInvite } from '@/composables/useInvite'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
@@ -7,6 +8,7 @@ import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
 import { characterName } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
+import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
 import SeatRow from './SeatRow.vue'
 import GoodsStrip from './GoodsStrip.vue'
@@ -17,6 +19,8 @@ const props = defineProps<{
   market: MarketInfo
   request: PurchaseRequest | null
   user: User
+  /** 几人成团；还没查到时为空 */
+  targetCount?: number | null
 }>()
 const emit = defineEmits<{ close: []; changed: []; unauthorized: [] }>()
 
@@ -28,14 +32,31 @@ const busy = ref(false)
 const error = ref('')
 const order = ref<Order | null>(null)
 const result = ref<Result | null>(null)
+const paidOrder = ref<Order | null>(null)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
+const inWechat = isWechat()
+/** 点了“查询结果”但还没到账：不是出错，平静地告诉对方再等等 */
+const notYet = ref(false)
 
 const amount = computed(() =>
   props.request?.type === 'single' ? props.market.originalPrice : props.market.payPrice,
 )
 const team = computed(() => props.market.teams.find((t) => t.teamId === props.request?.teamId))
+
+// 确认时先看清自己坐哪个位置：开团坐第一个，参团接在已有的人后面
+const seats = computed(() => {
+  if (props.request?.type === 'single') return null
+  if (props.request?.type === 'join') {
+    const t = team.value
+    return t && t.lockCount < t.targetCount ? { total: t.targetCount, filled: t.lockCount, you: t.lockCount + 1 } : null
+  }
+  const total = props.targetCount
+  return total ? { total, filled: 0, you: 1 } : null
+})
+const leftAfterMe = computed(() => (team.value ? team.value.targetCount - team.value.lockCount - 1 : 0))
+const showSeats = computed(() => !!seats.value && seats.value.total <= 5)
 
 const copy = computed(() => {
   switch (props.request?.type) {
@@ -46,7 +67,7 @@ const copy = computed(() => {
         title: '确认参与拼团',
         action: '确认参团',
         note: team.value
-          ? `加入 ${team.value.ownerLabel} 的拼团，还差 ${team.value.targetCount - team.value.lockCount} 人。`
+          ? `加入 ${team.value.ownerLabel} 的拼团，${leftAfterMe.value > 0 ? `你加入后还差 ${leftAfterMe.value} 人` : '你正好补上最后一个名额'}。`
           : '加入这个拼团。',
       }
     default:
@@ -100,6 +121,7 @@ async function confirm() {
     } else {
       payStartedAt.value = res.startedAt
       payOrderId.value = res.orderId
+      notYet.value = false
       if (payWindow && !payWindow.closed) {
         submitPayForm(res.form, PAY_WINDOW)
         phase.value = 'waiting'
@@ -149,6 +171,7 @@ async function settle(action: 'confirm' | 'cancel') {
   try {
     const settled = await api.settleDemoPayment(props.user, order.value.orderId, action)
     order.value = settled
+    paidOrder.value = settled
     result.value = describe(settled, action === 'cancel')
     phase.value = 'result'
     emit('changed')
@@ -171,7 +194,7 @@ function describe(o: Order, cancelled = false): Result {
     return {
       tone: 'success',
       title: o.purchaseType === 'single' ? '支付完成' : '拼团成功',
-      detail: o.purchaseType === 'single' ? '订单已完成。' : '人已凑齐，拼团成功，等待发货。',
+      detail: o.purchaseType === 'single' ? '订单已完成。' : '人已凑齐，等待发货。',
       seats: o.teamProgress && { total: o.teamProgress.target, filled: o.teamProgress.target },
     }
   }
@@ -194,6 +217,7 @@ async function checkPayment(): Promise<boolean> {
     const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
     if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
       error.value = ''
+      paidOrder.value = found
       result.value = describe(found)
       phase.value = 'result'
       emit('changed')
@@ -214,9 +238,24 @@ async function checkPayment(): Promise<boolean> {
 const poller = usePolling(checkPayment, 5000, 15 * 60_000)
 
 async function checkNow() {
-  const done = await checkPayment()
-  if (!done) error.value = '还没有查到付款结果。付款完成后稍等几秒再查。'
+  error.value = ''
+  notYet.value = !(await checkPayment())
 }
+
+/** 付款成功但还缺人：主按钮换成邀请朋友 */
+const invite = useInvite()
+const inviteTeamId = ref<string | null>(null)
+watch(result, () => {
+  const r = result.value
+  const open = r?.tone === 'success' && !!r.seats && r.seats.filled < r.seats.total
+  inviteTeamId.value = open ? (paidOrder.value?.team?.teamId ?? props.request?.teamId ?? null) : null
+})
+
+/** 成团时撒的彩纸：[横向 %, 纵向 %, 角度]，避开中间的座位 */
+const CONFETTI = [
+  [4, 16, 20], [11, 62, -35], [17, 28, 60], [23, 80, 15], [8, 86, 75], [28, 8, -20], [38, 88, 40], [47, 6, 70],
+  [58, 90, -15], [66, 7, 30], [74, 80, -50], [79, 24, 10], [87, 60, 55], [92, 14, -30], [95, 84, 25],
+]
 
 const locked = computed(() => busy.value || phase.value === 'cashier')
 </script>
@@ -224,17 +263,25 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 <template>
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
     <GoodsStrip
-      :image="product.images[0].src"
+      :image="product.images[0]"
       :line="product.line"
       :name="characterName(product)"
-      :sub="product.size"
+      :sub="product.size.replace(/（.*?）/g, '')"
       :price="amount"
       :tone="request?.type === 'single' ? 'ink' : 'violet'"
     />
 
     <template v-if="phase === 'confirm'">
-      <p class="note">{{ copy.note }}</p>
-      <p v-if="api.mode === 'live'" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
+      <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
+      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
+      <div class="plan" :class="{ seated: showSeats }">
+        <SeatRow v-if="seats && showSeats" v-bind="seats" />
+        <div>
+          <p>{{ copy.note }}</p>
+          <p v-if="request?.type !== 'single'" class="refund">到期没凑齐，付的钱原路退回。</p>
+        </div>
+      </div>
+      <p v-if="api.mode === 'live' && !inWechat" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">
@@ -244,7 +291,11 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template v-else-if="phase === 'waiting'">
       <p class="checking" aria-live="polite">
-        <span class="spinner" aria-hidden="true" /> {{ checking ? '正在查询订单…' : '等待付款中' }}
+        <span class="spinner" aria-hidden="true" />
+        <span>
+          {{ checking ? '正在查询订单…' : '等待付款中' }}
+          <small v-if="notYet">还没收到付款结果。付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
+        </span>
       </p>
       <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
       <details class="help">
@@ -267,7 +318,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <p>{{ result.detail }}</p>
       </div>
       <!-- 付款成功：贴纸黄底上亮出队伍座位 -->
-      <div v-if="result.seats" class="cheer">
+      <div v-if="result.seats" class="cheer" :class="{ full: result.seats.filled >= result.seats.total }">
+        <span v-if="result.seats.filled >= result.seats.total" class="confetti" aria-hidden="true">
+          <i v-for="(c, i) in CONFETTI" :key="i" :style="{ left: `${c[0]}%`, top: `${c[1]}%`, rotate: `${c[2]}deg`, '--i': i }" />
+        </span>
         <SeatRow v-bind="result.seats" />
         <span class="num">{{ result.seats.filled }}/{{ result.seats.total }}</span>
       </div>
@@ -299,7 +353,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </template>
       <template v-else>
         <RouterLink to="/orders" class="btn btn-secondary" @click="emit('close')">查看订单</RouterLink>
-        <button type="button" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</button>
+        <button v-if="inviteTeamId" type="button" class="btn btn-primary" data-autofocus @click="invite(product.id, inviteTeamId)">
+          邀请朋友
+        </button>
+        <button v-else type="button" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</button>
       </template>
     </template>
   </BaseModal>
@@ -308,6 +365,37 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 <style scoped>
 .note {
   margin-top: 16px;
+}
+
+.plan {
+  margin-top: 16px;
+}
+
+.plan.seated {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.plan :deep(.seat) {
+  width: 40px;
+  height: 45px;
+}
+
+.plan .refund {
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--graphite);
+}
+
+/* 位置多时排在文字上面 */
+@media (max-width: 480px) {
+  .plan.seated {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    gap: 10px;
+  }
 }
 
 .hint,
@@ -327,6 +415,22 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   background: var(--violet-mist);
   color: var(--violet);
   font-weight: 700;
+}
+
+.checking .spinner {
+  flex: none;
+}
+
+.checking small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 400;
+}
+
+.hint.warn {
+  color: var(--warn);
 }
 
 .help {
@@ -374,6 +478,51 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 .result p {
   color: var(--ink);
+}
+
+.cheer.full {
+  position: relative;
+  overflow: hidden;
+  padding-block: 34px;
+}
+
+.cheer.full :deep(.seat) {
+  width: 48px;
+  height: 54px;
+}
+
+.cheer.full :deep(.crowd .seat) {
+  width: 100%;
+  height: auto;
+}
+
+.cheer.full > :not(.confetti) {
+  position: relative;
+}
+
+.confetti i {
+  position: absolute;
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--violet);
+  animation: fall 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+  animation-delay: calc(0.25s + var(--i) * 30ms);
+}
+
+.confetti i:nth-child(3n) {
+  background: #fff;
+}
+
+.confetti i:nth-child(3n + 1) {
+  background: var(--danger);
+}
+
+@keyframes fall {
+  from {
+    opacity: 0;
+    transform: translateY(-120px) rotate(-200deg);
+  }
 }
 
 .cheer {

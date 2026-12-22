@@ -5,6 +5,7 @@ import BaseModal from '@/components/BaseModal.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import GoodsStrip from '@/components/GoodsStrip.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
+import { useInvite } from '@/composables/useInvite'
 import PriceTag from '@/components/PriceTag.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
@@ -46,6 +47,7 @@ const pendingPay = ref(readPendingPayment())
 // 地址里的参数只决定显示什么，付没付款以服务器返回的订单状态为准
 const returned = String(route.query.out_trade_no ?? '')
 const justPaid = ref(/^[\w-]{6,64}$/.test(returned))
+const invite = useInvite()
 const paidOrder = ref<Order | null>(null)
 // 支付页是新开的窗口，付完可以直接关掉
 const inPayWindow = window.name === PAY_WINDOW
@@ -254,7 +256,7 @@ async function doRefund() {
 const refundIsCancel = computed(() => refundTarget.value?.status === 'PAY_WAIT' || refundTarget.value?.status === 'CREATE')
 
 function thumbOf(order: Order) {
-  return order.productId ? findProduct(order.productId)?.images[0].src : undefined
+  return order.productId ? findProduct(order.productId)?.images[0] : undefined
 }
 
 // 微信用户的显示名里已经带了脱敏 ID，不再重复
@@ -313,9 +315,19 @@ onMounted(async () => {
       </svg>
       <p>
         <strong>付款成功</strong><br />
-        {{ paidOrder.team?.state === 'open' ? '名额已锁定，把商品分享给朋友，人齐就成团。' : '订单已支付，等待发货。' }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
+        {{ paidOrder.team?.state === 'open' ? '名额已锁定，喊朋友来，人齐就成团。' : '订单已支付，等待发货。' }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
       </p>
-      <button type="button" class="btn btn-quiet" @click="paidOrder = null">知道了</button>
+      <div class="paid-acts">
+        <button
+          v-if="paidOrder.team?.state === 'open' && paidOrder.productId"
+          type="button"
+          class="btn btn-primary btn-small"
+          @click="invite(paidOrder.productId, paidOrder.team.teamId)"
+        >
+          邀请朋友
+        </button>
+        <button type="button" class="btn btn-quiet" @click="paidOrder = null">知道了</button>
+      </div>
     </div>
 
     <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
@@ -327,7 +339,7 @@ onMounted(async () => {
       action-label="重新加载"
       @action="loadFirst"
     />
-    <EmptyPanel v-else-if="orders.length === 0" title="还没有订单" detail="挑一件喜欢的展品，发起拼团或者单独购买。">
+    <EmptyPanel v-else-if="orders.length === 0" title="还没有订单" detail="挑一件喜欢的手办，发起拼团或者单独购买。">
       <RouterLink to="/" class="btn btn-primary">去逛逛</RouterLink>
     </EmptyPanel>
 
@@ -335,7 +347,7 @@ onMounted(async () => {
       <ul class="list">
         <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o).tone}`">
           <RouterLink v-if="o.productId" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
-            <img v-if="thumbOf(o)" :src="thumbOf(o)" alt="" width="96" height="96" loading="lazy" />
+            <img v-if="thumbOf(o)" :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
           <div v-else class="thumb" aria-hidden="true" />
           <div class="main">
@@ -366,27 +378,29 @@ onMounted(async () => {
           </div>
           <div class="side">
             <PriceTag :value="o.payAmount" />
-            <button
-              v-if="isUnpaid(o) && !isConfirming(o)"
-              type="button"
-              class="btn btn-primary btn-small"
-              :disabled="!!paying"
-              @click="payOrder(o)"
-            >
-              <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
-              {{ paying === o.orderId ? '正在打开' : '去付款' }}
-            </button>
-            <button
-              v-if="canRefund(o) && !isConfirming(o)"
-              type="button"
-              class="btn btn-secondary btn-small"
-              @click="askRefund(o)"
-            >
-              {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
-            </button>
-            <RouterLink v-if="o.status === 'CLOSE' && o.productId" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
-              重新下单
-            </RouterLink>
+            <div class="acts">
+              <button
+                v-if="isUnpaid(o) && !isConfirming(o)"
+                type="button"
+                class="btn btn-primary btn-small"
+                :disabled="!!paying"
+                @click="payOrder(o)"
+              >
+                <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
+                {{ paying === o.orderId ? '正在打开' : '去付款' }}
+              </button>
+              <button
+                v-if="canRefund(o) && !isConfirming(o)"
+                type="button"
+                class="btn btn-secondary btn-small"
+                @click="askRefund(o)"
+              >
+                {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
+              </button>
+              <RouterLink v-if="o.status === 'CLOSE' && o.productId" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+                重新下单
+              </RouterLink>
+            </div>
           </div>
           <OrderTeamPanel
             v-if="o.team && isTeamShown(o)"
@@ -492,7 +506,7 @@ h1 {
 }
 
 .pending p {
-  flex: 1 1 240px;
+  flex: 1 1 180px;
   color: var(--ink);
 }
 
@@ -501,8 +515,15 @@ h1 {
   color: var(--ok);
 }
 
-.pending .btn {
+.pending > .btn,
+.paid-acts {
   margin-left: auto;
+}
+
+.paid-acts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .list {
@@ -537,6 +558,8 @@ h1 {
   height: 100%;
   object-fit: cover;
   object-position: center 25%;
+  background-position: center 25%;
+  background-size: cover;
 }
 
 .name {
@@ -557,7 +580,7 @@ h1 {
 
 .name .line {
   display: block;
-  font-family: var(--font-num);
+  font-family: var(--font-line);
   font-size: 0.875rem;
   color: var(--graphite);
 }
@@ -662,6 +685,22 @@ h1 {
   gap: 12px;
 }
 
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 去付款是主按钮，放在最右 */
+.acts .btn-primary {
+  order: 1;
+}
+
+.acts:empty {
+  display: none;
+}
+
 .more {
   display: grid;
   justify-items: center;
@@ -693,7 +732,20 @@ h1 {
     grid-template-columns: 72px minmax(0, 1fr);
     gap: 12px 14px;
     align-items: start;
+    position: relative;
     padding: 14px;
+  }
+  /* 状态放到右上角，往下滑时一眼能扫到 */
+  .badge {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+  .name {
+    padding-right: 92px;
+  }
+  .status {
+    margin-top: 4px;
   }
   .shelf {
     margin-top: 40px;

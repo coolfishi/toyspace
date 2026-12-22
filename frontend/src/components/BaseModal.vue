@@ -122,6 +122,15 @@ onUpdated(() => {
   })
 })
 
+// 换到下一步时从头看起，标题不留在滚动区外面
+watch(
+  () => props.title,
+  async () => {
+    await nextTick()
+    if (panel.value) panel.value.scrollTop = 0
+  },
+)
+
 onBeforeUnmount(() => {
   document.body.style.overflow = ''
 })
@@ -142,7 +151,7 @@ onBeforeUnmount(() => {
           tabindex="-1"
           @keydown="onKeydown"
         >
-          <header
+          <div
             class="head"
             @pointerdown="onDragStart"
             @pointermove="onDragMove"
@@ -155,13 +164,13 @@ onBeforeUnmount(() => {
                 <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
               </svg>
             </button>
-          </header>
+          </div>
           <div class="body">
             <slot />
           </div>
-          <footer v-if="$slots.actions" class="actions">
+          <div v-if="$slots.actions" class="actions">
             <slot name="actions" />
-          </footer>
+          </div>
         </div>
       </div>
     </Transition>
@@ -179,13 +188,10 @@ onBeforeUnmount(() => {
   background: rgba(5, 7, 28, 0.62);
 }
 
-.panel:focus {
-  outline: none;
-}
-
 .panel {
   position: relative;
   width: min(460px, 100%);
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   background: var(--card);
@@ -224,9 +230,9 @@ onBeforeUnmount(() => {
   transition: opacity 0.15s;
 }
 
+/* 不能关的时候收起来，不留一个点不动的叉；位置留着，标题不挪 */
 .close:disabled {
-  opacity: 0.3;
-  cursor: default;
+  visibility: hidden;
 }
 
 @media (hover: hover) {

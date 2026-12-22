@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
+import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -29,14 +30,16 @@ interface Order {
 const settle: Record<number, string> = { 0: '未结算', 1: '已结算', 2: '被拒' }
 
 const route = useRoute()
-const status = ref(typeof route.query.status === 'string' ? route.query.status : '')
-const keyword = ref('')
+const status = ref(queryText(route.query.status))
+const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
+const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Order> | null>(null)
 const loading = ref(true)
 const error = ref('')
 
 async function load() {
+  memo.save()
   loading.value = true
   error.value = ''
   try {
@@ -46,6 +49,7 @@ async function load() {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
     loading.value = false
+    memo.restoreScroll()
   }
 }
 
@@ -73,6 +77,11 @@ function reset() {
 }
 
 onMounted(load)
+useQueryChange(() => {
+  status.value = queryText(route.query.status)
+  keyword.value = queryText(route.query.keyword)
+  search()
+})
 </script>
 
 <template>
@@ -91,11 +100,11 @@ onMounted(load)
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的订单' : '还没有订单'">
+  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的订单' : '还没有订单'" :detail="status || keyword ? undefined : '有人在商城下单后，会出现在这里。'">
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap">
+    <div class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -113,10 +122,13 @@ onMounted(load)
         <tbody>
           <tr v-for="o in data.list" :key="o.order_id">
             <td class="num">{{ o.order_id }}</td>
-            <td class="goods"><GoodsThumb :id="o.product_id" />{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></td>
+            <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name">{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>
-              <template v-if="o.market_type === 1">拼团 <span class="muted num sub">{{ o.team_id }}</span></template>
+              <template v-if="o.market_type === 1">拼团
+                <span class="muted num sub"
+                  ><RouterLink v-if="o.team_id" :to="{ path: '/teams', query: { keyword: o.team_id } }" title="查看这个队伍">{{ o.team_id }}</RouterLink></span
+                ></template>
               <template v-else>单独购买</template>
             </td>
             <td class="num">
@@ -138,7 +150,7 @@ onMounted(load)
         </tbody>
       </table>
     </div>
-    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" @change="(p) => ((page = p), load())" />
+    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" :busy="loading" @change="(p) => ((page = p), load())" />
   </template>
 </template>
 

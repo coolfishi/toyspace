@@ -69,11 +69,11 @@ onMounted(load)
 </script>
 
 <template>
-  <Loading v-if="loading" />
+  <Loading v-if="loading" kind="overview" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <div v-else-if="data" class="stack readable">
+  <div v-else-if="data" class="stack readable wide">
     <div v-if="downgraded" class="alert" role="alert">
       降级开关已开启，用户现在无法参与拼团。
       <RouterLink to="/switches">去运行开关关闭</RouterLink>
@@ -90,16 +90,16 @@ onMounted(load)
         <p class="value num">{{ fmtMoney(paid.amount) }}</p>
         <p class="sub"><span class="num">{{ paid.count }}</span> 笔付款，共下单 <span class="num">{{ created }}</span> 笔</p>
       </div>
-      <div class="figure">
+      <RouterLink :to="{ path: '/teams', query: { status: '0' } }" class="figure go">
         <p class="label">进行中的拼团</p>
         <p class="value num">{{ data.teams.ongoing }}</p>
         <p class="sub">累计成团 <span class="num">{{ data.teams.complete }}</span>，失败或超时 <span class="num">{{ data.teams.failed }}</span></p>
-      </div>
-      <div class="figure">
+      </RouterLink>
+      <RouterLink to="/activities" class="figure go">
         <p class="label">生效中的活动</p>
         <p class="value num">{{ data.activeActivityCount }}</p>
         <p class="sub">商品 <span class="num">{{ data.skuCount }}</span> 件</p>
-      </div>
+      </RouterLink>
     </section>
 
     <div class="columns">
@@ -183,6 +183,29 @@ onMounted(load)
   background: var(--panel);
   box-shadow: var(--shadow-panel);
 }
+/* 能点进去的卡片：右上角一个箭头 */
+.figure.go {
+  position: relative;
+  color: inherit;
+  text-decoration: none;
+}
+.figure.go::after {
+  content: '';
+  position: absolute;
+  top: 24px;
+  right: 20px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--violet);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+  transition: translate 0.15s;
+}
+@media (hover: hover) {
+  .figure.go:hover::after {
+    translate: 3px 0;
+  }
+}
 .figure.main {
   background: var(--ink);
   color: #fff;
@@ -209,8 +232,11 @@ onMounted(load)
 .columns {
   display: grid;
   grid-template-columns: 1.4fr 1fr;
-  align-items: start;
   gap: 14px;
+}
+/* 左右两栏底边对齐，多出来的高度给左边最后一块 */
+.columns > .stack {
+  grid-template-rows: auto 1fr;
 }
 .attention {
   padding: 20px 20px 8px;
@@ -268,6 +294,7 @@ onMounted(load)
 }
 .qty,
 .sum {
+  white-space: nowrap;
   text-align: right;
 }
 .sum {
@@ -283,6 +310,20 @@ onMounted(load)
 }
 code {
   font-size: 0.75rem;
+}
+/* 大屏：三块并排，和上面三个数字同一条分栏线 */
+@media (min-width: 1500px) {
+  .stack.readable.wide {
+    max-width: 1640px;
+  }
+}
+@media (min-width: 1261px) {
+  .columns {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+  .columns > .stack {
+    display: contents;
+  }
 }
 @media (max-width: 860px) {
   .figures {

@@ -2,15 +2,17 @@
 import { computed } from 'vue'
 import { useNow } from '@/composables/useNow'
 import type { Team } from '@/types'
-import { formatCountdown } from '@/utils/format'
+import { endsSoon, formatCountdown } from '@/utils/format'
 
 const props = defineProps<{
   team: Team
   /** 提交中：禁止重复点击 */
   busy?: boolean
   disabledReason?: string
+  /** 标出想看的那个团，例如“朋友的团” */
+  tag?: string
 }>()
-defineEmits<{ join: [team: Team] }>()
+defineEmits<{ join: [team: Team]; invite: [team: Team] }>()
 
 const now = useNow()
 const remaining = computed(() => props.team.validEndTime - now.value)
@@ -18,6 +20,9 @@ const expired = computed(() => remaining.value <= 0)
 const full = computed(() => props.team.lockCount >= props.team.targetCount)
 const done = computed(() => props.team.completeCount >= props.team.targetCount)
 const left = computed(() => Math.max(0, props.team.targetCount - props.team.lockCount))
+
+/** 自己的团还缺人：按钮换成喊朋友来 */
+const canInvite = computed(() => !!props.team.isMine && !expired.value && !full.value && !done.value)
 
 const blockedLabel = computed(() => {
   if (done.value) return '已成团'
@@ -30,7 +35,7 @@ const blockedLabel = computed(() => {
 
 <template>
   <li class="team" :class="{ inactive: expired || full }">
-    <div class="seats" :aria-label="`${team.lockCount} / ${team.targetCount} 人`">
+    <div class="seats" role="img" :aria-label="`${team.lockCount} / ${team.targetCount} 人`">
       <span
         v-for="i in team.targetCount"
         :key="i"
@@ -42,6 +47,7 @@ const blockedLabel = computed(() => {
     <div class="info">
       <p class="owner">
         {{ team.isMine ? '我的拼团' : `${team.ownerLabel} 的拼团` }}
+        <span v-if="tag" class="tag">{{ tag }}</span>
       </p>
       <p class="meta">
         <template v-if="done">人已凑齐，拼团成功</template>
@@ -49,13 +55,15 @@ const blockedLabel = computed(() => {
         <template v-else-if="full">名额已满，等待付款</template>
         <template v-else>
           还差 <strong>{{ left }}</strong> 人，剩余
-          <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
+          <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
           }}</time>
         </template>
       </p>
     </div>
+    <button v-if="canInvite" type="button" class="btn btn-small btn-secondary" @click="$emit('invite', team)">邀请朋友</button>
     <button
+      v-else
       type="button"
       class="btn btn-small"
       :class="blockedLabel ? 'btn-secondary' : 'btn-primary'"
@@ -75,7 +83,7 @@ const blockedLabel = computed(() => {
   --stub: 8.25rem;
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr calc(var(--stub) - 16px);
+  grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 16px);
   align-items: center;
   gap: 16px;
   min-height: 80px;
@@ -97,7 +105,10 @@ const blockedLabel = computed(() => {
 
 .seats {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+  /* 大团每行 5 格，不把后面的文字和按钮挤出去 */
+  max-width: 106px;
 }
 
 .seat {
@@ -139,6 +150,19 @@ const blockedLabel = computed(() => {
   font-size: var(--t-sm);
 }
 
+.tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--sticker);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
+}
+
 .meta {
   font-size: var(--t-xs);
   color: var(--graphite);
@@ -155,11 +179,15 @@ const blockedLabel = computed(() => {
   color: var(--ink);
 }
 
+.countdown.soon {
+  color: var(--danger);
+}
+
 /* 小屏手机，以及平板竖屏、手机横屏的窄右栏：座位和文字上下排 */
 @media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
   .team {
     --stub: 7.25rem;
-    grid-template-columns: 1fr calc(var(--stub) - 12px);
+    grid-template-columns: minmax(0, 1fr) calc(var(--stub) - 12px);
     gap: 6px 12px;
     padding-left: 14px;
   }

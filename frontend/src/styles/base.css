@@ -26,6 +26,8 @@
   /* 标题：站酷庆科黄油体；数字与英文字标：Anton */
   --font-display: 'Toyspace Title', 'ZCOOL QingKe HuangYou', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-num: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
+  /* 系列名：英文用 Anton，中文（粘土人）用标题字体 */
+  --font-line: 'Anton', 'Toyspace Title', 'ZCOOL QingKe HuangYou', 'PingFang SC', sans-serif;
   --font-body: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
 
   /* 字号阶梯 */
@@ -286,6 +288,10 @@ input {
   html.xray-open body {
     padding-right: var(--xray-w);
   }
+  /* 弹窗在剩下的区域里居中，不贴着面板 */
+  html.xray-open .overlay {
+    padding-right: calc(var(--xray-w) + 16px);
+  }
 }
 
 /* 窄屏时面板是底部抽屉：页面底部留出抽屉高度，商品页底部购买栏移到抽屉上方 */
@@ -319,8 +325,15 @@ input {
 .boot-inner {
   display: flex;
   align-items: center;
-  gap: 8px;
   height: var(--header-h);
+}
+
+/* 和顶栏的品牌名对齐，换成正式页面时不跳 */
+.boot-brand {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  height: 1.75rem;
   line-height: 1;
 }
 
@@ -380,4 +393,46 @@ p,
 dd,
 small {
   text-wrap: pretty;
+}
+
+/* Windows 高对比度模式：底色和阴影会被系统去掉，靠底色区分的地方改用边框和系统高亮色 */
+@media (forced-colors: active) {
+  .card,
+  .box,
+  .order,
+  .price-box,
+  .team,
+  .team-card,
+  .overlay .panel {
+    border: 1px solid CanvasText;
+  }
+  /* 有人的座位填满，空位只有边框 */
+  .seats .seat.taken,
+  .seats i.on {
+    forced-color-adjust: none;
+    border-color: CanvasText !important;
+    background: Highlight !important;
+  }
+  svg.seat {
+    stroke: CanvasText !important;
+  }
+  svg.seat.on {
+    fill: Highlight !important;
+  }
+  .thumb[aria-current='true'],
+  .thumb[aria-pressed='true'] {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+  .chip[aria-pressed='true'] {
+    forced-color-adjust: none;
+    border-color: Highlight !important;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  /* 价格贴纸保留黄底墨字，本来就够清楚 */
+  .sticker {
+    forced-color-adjust: none;
+    color: var(--ink);
+  }
 }

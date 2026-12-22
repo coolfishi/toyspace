@@ -1,22 +1,34 @@
 <script setup lang="ts">
-/** 首次加载占位：白色面板里几行灰条，和表格、列表的形状接近 */
-withDefaults(defineProps<{ rows?: number }>(), { rows: 6 })
+/** 首次加载占位，形状跟着页面走：列表（手机上是一张张卡片）、概览、运行开关 */
+withDefaults(defineProps<{ kind?: 'list' | 'overview' | 'settings'; rows?: number }>(), { kind: 'list', rows: 6 })
 </script>
 
 <template>
-  <div class="loading" role="status">
+  <div class="loading" :class="kind" role="status">
     <span class="visually-hidden">正在加载…</span>
-    <div v-for="i in rows" :key="i" class="line" aria-hidden="true"><i /><i /><i /><i /></div>
+    <template v-if="kind === 'overview'">
+      <div v-for="i in 3" :key="i" class="panel figure" aria-hidden="true"><i /><i class="big" /><i /></div>
+      <div v-for="i in 2" :key="`b${i}`" class="panel block" aria-hidden="true"><i class="title" /><i v-for="j in 4" :key="j" /></div>
+    </template>
+    <template v-else>
+      <div v-for="i in rows" :key="i" class="line" aria-hidden="true"><i /><i /><i /><i /></div>
+    </template>
   </div>
 </template>
 
 <style scoped>
 .loading {
   position: relative;
-  padding: 0 16px;
+}
+.list,
+.settings,
+.panel {
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow-panel);
+}
+.list {
+  padding: 0 16px;
 }
 .line {
   display: grid;
@@ -28,6 +40,7 @@ withDefaults(defineProps<{ rows?: number }>(), { rows: 6 })
   border-top: 1px solid var(--line);
 }
 i {
+  display: block;
   height: 12px;
   border-radius: 6px;
   background: var(--plinth);
@@ -38,10 +51,110 @@ i {
     opacity: 0.45;
   }
 }
+
+/* 运行开关：左边名称和说明，右边控件 */
+.settings {
+  max-width: 820px;
+  padding: 0 20px;
+}
+.settings .line {
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: 12px 24px;
+  padding: 22px 0;
+}
+.settings i:nth-child(1) {
+  width: 120px;
+}
+.settings i:nth-child(2) {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  height: 24px;
+  border-radius: 12px;
+}
+.settings i:nth-child(3) {
+  max-width: 260px;
+}
+.settings i:nth-child(4) {
+  display: none;
+}
+
+/* 概览：三个数字，下面两块明细 */
+.overview {
+  display: grid;
+  grid-template-columns: repeat(17, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 1640px;
+}
+.figure {
+  grid-column: span 5;
+  padding: 24px 20px;
+}
+.figure:nth-of-type(1) {
+  grid-column: span 7;
+  background: var(--ink);
+}
+.figure:nth-of-type(1) i {
+  background: rgba(255, 255, 255, 0.18);
+}
+.figure i {
+  width: 70%;
+  max-width: 180px;
+}
+.figure .big {
+  height: 38px;
+  margin: 14px 0;
+  max-width: 220px;
+}
+.block {
+  grid-column: span 7;
+  padding: 22px 20px;
+}
+.figure + .block {
+  grid-column: span 10;
+}
+.block i + i {
+  margin-top: 24px;
+}
+.block .title {
+  width: 110px;
+  height: 22px;
+}
+
+@media (max-width: 860px) {
+  .overview {
+    grid-template-columns: 1fr 1fr;
+  }
+  .figure,
+  .figure:nth-of-type(1),
+  .block,
+  .figure + .block {
+    grid-column: 1 / -1;
+  }
+  .figure:not(:nth-of-type(1)) {
+    grid-column: auto;
+  }
+}
+
+/* 手机上表格会变成卡片，占位也一张张分开 */
 @media (max-width: 720px) {
-  .line {
+  .list {
+    display: grid;
+    gap: 12px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .list .line {
     grid-template-columns: 1fr 1.4fr;
-    gap: 14px 28px;
+    gap: 18px 28px;
+    padding: 22px 16px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow-panel);
+  }
+  .list .line:nth-of-type(n + 5) {
+    display: none;
   }
 }
 </style>

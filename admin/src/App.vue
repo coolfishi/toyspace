@@ -2,11 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearToken, session } from './api'
+import StateNote from './components/StateNote.vue'
+import { firstPageFailed } from './router/loadFailure'
 import { toasts } from './toast'
 
 const route = useRoute()
 const router = useRouter()
 const navOpen = ref(false)
+const reload = () => window.location.reload()
 const inShell = computed(() => route.name !== 'login' && !!session.token)
 
 const groups = [
@@ -37,6 +40,14 @@ const groups = [
 
 watch(() => route.fullPath, () => (navOpen.value = false))
 
+// 窗口矮或字号大时侧栏要滚动，保证当前页的菜单项完整露出来
+const nav = ref<HTMLElement | null>(null)
+watch(
+  [() => route.path, nav, navOpen],
+  () => nav.value?.querySelector('.current')?.scrollIntoView({ block: 'nearest' }),
+  { flush: 'post' },
+)
+
 function logout() {
   clearToken()
   router.push('/login')
@@ -52,7 +63,7 @@ function logout() {
         <span class="en">TOYSPACE</span>
         <span class="tag">管理台</span>
       </div>
-      <nav aria-label="管理导航">
+      <nav ref="nav" aria-label="管理导航">
         <div v-for="g in groups" :key="g.label" class="group">
           <p class="group-label">{{ g.label }}</p>
           <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current">
@@ -74,11 +85,19 @@ function logout() {
         <h1>{{ route.meta.title }}</h1>
       </header>
       <main class="content">
+        <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
+          <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
+        </StateNote>
         <RouterView />
       </main>
     </div>
   </div>
-  <RouterView v-else />
+  <RouterView v-else-if="!firstPageFailed" />
+  <main v-else class="content">
+    <StateNote kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
+      <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
+    </StateNote>
+  </main>
 
   <TransitionGroup name="toast" tag="div" class="toasts" aria-live="polite">
     <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">
@@ -232,6 +251,8 @@ nav {
 }
 
 .content {
+  /* 超大屏上各页同宽（内容 1640），表格不会拉得太散 */
+  max-width: 1704px;
   padding: 20px 32px 48px;
 }
 
@@ -305,6 +326,7 @@ nav {
     z-index: 60;
     left: 0;
     width: min(280px, 82vw);
+    height: 100vh;
     height: 100dvh;
     transform: translateX(-100%);
     /* 收起时不可聚焦 */

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { api, fmtShortTime, toLocalInput } from '@/api'
+import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
+import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
 interface Activity {
@@ -168,6 +169,9 @@ const disOpen = ref(false)
 const disEditing = ref<string | null>(null)
 const disError = ref('')
 const dis = reactive({ discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
+/** 拿常见的原价举例 */
+const SAMPLE = 199
+const samplePrice = computed(() => groupPrice(SAMPLE, dis.marketPlan, dis.marketExpr))
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
@@ -228,11 +232,11 @@ onMounted(load)
   <div v-else class="stack sections">
     <section>
       <div class="toolbar">
-        <h2>拼团活动</h2>
+        <h2>活动</h2>
         <span class="spacer" />
         <button type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
       </div>
-      <StateNote v-if="!activities.length" title="还没有活动" detail="先建一条优惠规则，再新增活动。" />
+      <StateNote v-if="!activities.length" title="还没有活动" :detail="discounts.length ? '点右上角“新增活动”，建第一个。' : '先建一条优惠规则，再新增活动。'" />
       <div v-else class="table-wrap">
         <table v-cards>
           <thead>
@@ -245,19 +249,23 @@ onMounted(load)
               <th class="num">每人限参</th>
               <th>有效期</th>
               <th class="num">商品 / 队伍</th>
-              <th />
+              <th><span class="visually-hidden">操作</span></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="a in activities" :key="a.activity_id">
-              <td>{{ a.activity_name }} <span class="muted num">#{{ a.activity_id }}</span></td>
+              <td class="long">{{ a.activity_name }} <span class="muted num">#{{ a.activity_id }}</span></td>
               <td><Badge :tone="statusView[a.status]?.tone ?? 'muted'" :label="statusView[a.status]?.label ?? String(a.status)" /></td>
               <td>{{ describe(a.market_plan, a.market_expr) }}</td>
               <td class="num">{{ a.target }}</td>
               <td class="num">{{ a.valid_time }} 分钟</td>
               <td class="num">{{ a.take_limit_count }} 次</td>
               <td class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</td>
-              <td class="num">{{ a.sku_count }} / {{ a.team_count }}</td>
+              <td class="num">{{ a.sku_count }} /
+                <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{
+                  a.team_count
+                }}</RouterLink>
+                <template v-else>0</template></td>
               <td>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
                 <button
@@ -291,14 +299,14 @@ onMounted(load)
               <th>规则</th>
               <th>说明</th>
               <th class="num">使用中的活动</th>
-              <th />
+              <th><span class="visually-hidden">操作</span></th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="d in discounts" :key="d.discount_id">
-              <td>{{ d.discount_name }} <span class="muted num">#{{ d.discount_id }}</span></td>
+              <td class="long">{{ d.discount_name }} <span class="muted num">#{{ d.discount_id }}</span></td>
               <td>{{ describe(d.market_plan, d.market_expr) }}</td>
-              <td class="muted">{{ d.discount_desc }}</td>
+              <td class="muted long">{{ d.discount_desc }}</td>
               <td class="num">{{ d.activity_count }}</td>
               <td>
                 <button type="button" class="btn btn-link" @click="editDiscount(d)">编辑</button>
@@ -368,7 +376,7 @@ onMounted(load)
       </div>
       <!-- 边填边看：这些设置合起来是什么活动 -->
       <div class="preview" aria-live="polite">
-        <span class="seats" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
+        <span class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
         <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
@@ -400,6 +408,10 @@ onMounted(load)
         <span>说明（选填）</span>
         <input v-model="dis.discountDesc" class="input" maxlength="256" />
       </label>
+      <div class="preview" aria-live="polite">
+        <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>
+        <p v-else class="muted">填好规则后，这里会算出拼团价。</p>
+      </div>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions>
@@ -423,17 +435,6 @@ onMounted(load)
   gap: 36px;
 }
 
-.preview {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--violet-mist);
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-
 .seats {
   display: grid;
   flex: none;
@@ -441,7 +442,7 @@ onMounted(load)
   gap: 4px;
 }
 
-.seats:not(:has(i:nth-child(5))) {
+.seats.few {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: 12px;

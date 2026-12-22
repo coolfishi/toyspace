@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
 import PriceTag from '@/components/PriceTag.vue'
@@ -10,14 +10,19 @@ import { xrayEnabled } from '@/xray/trace'
 import StateBlock from '@/components/StateBlock.vue'
 import NotFoundView from './NotFoundView.vue'
 import SizeCompare from '@/components/SizeCompare.vue'
+import SkeletonCards from '@/components/SkeletonCards.vue'
 import TeamItem from '@/components/TeamItem.vue'
+import { useInvite } from '@/composables/useInvite'
+import { useNow } from '@/composables/useNow'
 import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
-import { characterName } from '@/utils/format'
-import { saveIntent, takeIntent } from '@/utils/intent'
+import { code39 } from '@/utils/code39'
+import { characterName, formatCountdown, formatPrice } from '@/utils/format'
+import { type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
+import { invitedTeamId } from '@/utils/invite'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ goodsId: string }>()
@@ -27,6 +32,7 @@ const session = useSessionStore()
 const toast = useToastStore()
 
 const product = computed(() => findProduct(props.goodsId))
+const barcode = computed(() => (product.value ? code39(product.value.id) : null))
 // 商品名拆成系列和角色两行显示
 const linePrefix = computed(() => {
   const p = product.value
@@ -66,9 +72,11 @@ async function loadMarket() {
   }
   state.value = 'loading'
   try {
-    market.value = await api.getMarket(props.goodsId, session.user)
+    const info = await api.getMarket(props.goodsId, session.user)
+    const intent = takeIntent(props.goodsId)
+    market.value = await withTeams(info, [wantedId.value, intent?.teamId])
     state.value = 'ready'
-    resumeIntent()
+    resumeIntent(intent)
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     loadError.value = errorMessage(e)
@@ -78,6 +86,48 @@ async function loadMarket() {
       setTimeout(() => (retryCooldown.value = false), 3000)
     }
   }
+}
+
+// 从朋友的邀请链接进来：地址里带着队伍号
+const invite = useInvite()
+const now = useNow()
+const invitedId = computed(() => invitedTeamId(route.query.team))
+/** 想看的那个团：朋友邀请的，或者在首页点的 */
+const wantedId = computed(() => invitedId.value ?? invitedTeamId(route.query.pick))
+const wantedLabel = computed(() => (invitedId.value ? '朋友的团' : '你选的'))
+const joinedId = ref<string | null>(null)
+const wantedTeam = computed(() => {
+  if (!wantedId.value) return undefined
+  return (market.value?.teams ?? publicTeams.value ?? []).find((t) => t.teamId === wantedId.value)
+})
+/** 确实查过、但找不到或已经不能加入，才说团没了 */
+const inviteState = computed(() => {
+  if (!wantedId.value || wantedTeam.value?.isMine || joinedId.value === wantedId.value) return null
+  if (state.value !== 'ready' && !(state.value === 'login' && publicTeams.value)) return null
+  const t = wantedTeam.value
+  return t && t.validEndTime > now.value && t.lockCount < t.targetCount ? (invitedId.value ? 'open' : null) : 'gone'
+})
+
+/** 想看的团排最前面 */
+function invitedFirst<T extends Team>(teams: T[]): T[] {
+  return [...teams].sort((a, b) => Number(b.teamId === wantedId.value) - Number(a.teamId === wantedId.value))
+}
+
+/** 接口每次只随机给几个别人的团，指定要看的团可能不在里面，从公开列表补上 */
+async function withTeams(info: MarketInfo, ids: (string | null | undefined)[]): Promise<MarketInfo> {
+  const missing = ids.filter((id) => id && !info.teams.some((t) => t.teamId === id))
+  let extra: Team[] = []
+  if (missing.length) {
+    try {
+      const all = (await api.listActiveTeams(PUBLIC_LIMIT)) ?? []
+      extra = all.filter(
+        (t) => missing.includes(t.teamId) && t.productId === info.productId && t.activityId === info.activityId,
+      )
+    } catch {
+      /* 补不上就只显示接口给的 */
+    }
+  }
+  return { ...info, teams: invitedFirst([...extra, ...info.teams]) }
 }
 
 /** 未登录也能看到正在进行的团：和首页用同一个公开接口，挑出这件商品的；null 表示不确定，只显示登录提示 */
@@ -92,7 +142,7 @@ async function loadPublicTeams() {
     if (id !== props.goodsId || !all) return
     const mine = all.filter((t) => t.productId === id)
     // 列表取满了却没有这件商品，不能断定没人开团
-    publicTeams.value = mine.length || all.length < PUBLIC_LIMIT ? mine : null
+    publicTeams.value = mine.length || all.length < PUBLIC_LIMIT ? invitedFirst(mine) : null
   } catch {
     /* 拿不到就显示登录提示 */
   }
@@ -101,7 +151,8 @@ async function loadPublicTeams() {
 /** 静默刷新拼团状态（下单后），失败不打断用户 */
 async function refreshMarket() {
   try {
-    market.value = await api.getMarket(props.goodsId, session.user)
+    const info = await api.getMarket(props.goodsId, session.user)
+    market.value = await withTeams(info, [wantedId.value])
   } catch {
     /* 保留旧数据 */
   }
@@ -121,7 +172,7 @@ function startPurchase(type: PurchaseType, team?: Team) {
   if (!product.value || !purchasability.value.ok) return
   if (!session.user) {
     saveIntent({ productId: product.value.id, type, teamId: team?.teamId })
-    router.push({ name: 'login', query: { redirect: route.path } })
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
   }
   if (!market.value) return
@@ -139,8 +190,7 @@ function startPurchase(type: PurchaseType, team?: Team) {
 }
 
 // 登录回来后恢复购买意图，但仍需用户在弹窗里确认
-function resumeIntent() {
-  const intent = takeIntent(props.goodsId)
+function resumeIntent(intent: PurchaseIntent | null) {
   if (!intent || !market.value) return
   if (intent.type === 'join') {
     const team = market.value.teams.find((t) => t.teamId === intent.teamId)
@@ -155,10 +205,12 @@ function resumeIntent() {
 }
 
 function onCheckoutChanged() {
+  // 已经加入朋友的团，邀请条用不上了；团满后也不会误报“没找到”
+  if (pending.value?.teamId && pending.value.teamId === wantedId.value) joinedId.value = pending.value.teamId
   refreshMarket()
 }
 
-watch(() => props.goodsId, loadMarket, { immediate: true })
+watch([() => props.goodsId, wantedId], loadMarket, { immediate: true })
 watch(
   () => product.value?.name,
   (name) => {
@@ -167,7 +219,29 @@ watch(
   { immediate: true },
 )
 
-const saving = computed(() => (market.value ? market.value.originalPrice - market.value.payPrice : 0))
+// 电脑上：价格和下单按钮滚出屏幕后，在顶栏下面补一条购买栏
+const buySection = ref<HTMLElement | null>(null)
+const buyPassed = ref(false)
+let buyWatcher: IntersectionObserver | undefined
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return
+  buyWatcher = new IntersectionObserver(
+    ([e]) => (buyPassed.value = !e.isIntersecting && e.boundingClientRect.bottom < window.innerHeight / 2),
+    { rootMargin: '-64px 0px 0px' },
+  )
+  watch(
+    buySection,
+    (el) => {
+      buyWatcher?.disconnect()
+      buyPassed.value = false
+      if (el) buyWatcher?.observe(el)
+    },
+    { immediate: true },
+  )
+})
+onBeforeUnmount(() => buyWatcher?.disconnect())
+
+const saving = computed(() => (market.value ? Number((market.value.originalPrice - market.value.payPrice).toFixed(2)) : 0))
 const targetCount = computed(() => market.value?.teams[0]?.targetCount ?? (isLive ? null : product.value?.demoTarget) ?? null)
 const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人成团` : '人齐成团'))
 </script>
@@ -186,6 +260,29 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <span aria-current="page">{{ product.name }}</span>
     </nav>
 
+    <div v-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
+      <p v-if="inviteState === 'open' && wantedTeam">
+        <strong>朋友喊你来拼团</strong>
+        <span>
+          还差 {{ wantedTeam.targetCount - wantedTeam.lockCount }} 人，剩余
+          <time class="num">{{ formatCountdown(wantedTeam.validEndTime - now) }}</time>
+        </span>
+      </p>
+      <p v-else>
+        <strong>没找到朋友的拼团</strong>
+        <span>可能已经满员或结束了。可以加入别的团，也可以自己发起一个。</span>
+      </p>
+      <button
+        v-if="inviteState === 'open'"
+        type="button"
+        class="btn btn-primary btn-small"
+        :disabled="checkoutOpen"
+        @click="startPurchase('join', wantedTeam)"
+      >
+        加入这个团
+      </button>
+    </div>
+
     <div class="top">
       <!-- 左侧做成一个大手办盒：作品色条 + 开窗图集 -->
       <div class="box" :class="product.category">
@@ -197,13 +294,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </div>
 
       <div class="info">
-      <section class="buy" aria-labelledby="product-name">
-        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span>{{ product.maker }}</p>
+      <section ref="buySection" class="buy" aria-labelledby="product-name">
+        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span></p>
         <h1 id="product-name">
           <span v-if="linePrefix" class="line-name num">{{ linePrefix }}</span>
           {{ characterName(product) }}
         </h1>
-        <p class="tagline">{{ product.tagline }}</p>
+        <p class="tagline"><span v-for="part in product.tagline.match(/[^，]+，?/g)" :key="part">{{ part }}</span></p>
 
         <div v-if="!purchasability.ok" class="notice warn" role="status">
           {{ purchasability.reason }}
@@ -215,13 +312,17 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <span class="price-hidden num" aria-hidden="true">¥<i /><i /><i /></span>
           </div>
           <p class="rule">登录后查看拼团价，还能发起或加入拼团。</p>
-          <RouterLink :to="{ name: 'login', query: { redirect: route.path } }" class="btn btn-primary btn-block">
+          <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-block">
             登录看价格
           </RouterLink>
         </div>
 
-        <div v-else-if="state === 'loading' || state === 'idle'" class="price-box skeleton" aria-busy="true">
+        <!-- 占位和加载后的内容一样高，数据到了下面不会被往下推 -->
+        <div v-else-if="state === 'loading' || state === 'idle'" class="ghost" role="status">
           <span class="visually-hidden">正在加载价格</span>
+          <div class="price-box" aria-hidden="true"><i class="g-price" /><i class="g-sub" /><i class="g-rule" /></div>
+          <p class="stats" aria-hidden="true"><i class="g-stats" /></p>
+          <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
         </div>
 
         <StateBlock v-else-if="state === 'closed'" kind="empty" title="现在还不能拼团" :detail="loadError">
@@ -249,14 +350,15 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             </div>
             <p class="price-sub">
               单买 <PriceTag :value="market.originalPrice" size="sm" tone="muted" strike />
-              <span v-if="saving > 0" class="save">拼团省 ¥{{ saving }}</span>
+              <span v-if="saving > 0" class="save">拼团省 ¥{{ formatPrice(saving) }}</span>
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
             <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="1" />
           </div>
           <p class="stats">
-            已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人
+            <template v-if="market.stats.teamCount">已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人</template>
+            <template v-else>来当这件手办的第一个团长。</template>
             <span v-if="!isLive" class="demo-tag">演示数据</span>
           </p>
           <div class="actions">
@@ -284,6 +386,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
               text="参团时拼团服务用 Redis 原子自增抢占队伍名额，超过目标人数直接失败，避免高并发下超卖；退单后通过恢复键把名额补回来。"
             />
           </h2>
+          <!-- 从首页点进来会直接滚到这里，提示就放在这里 -->
+          <p v-if="inviteState === 'gone' && !invitedId" class="pick-gone" role="status">你选的团可能已经满员或结束了，看看别的团，或者自己发起一个。</p>
           <template v-if="state === 'ready' && market">
             <ul v-if="market.teams.length" class="teams">
               <TeamItem
@@ -291,19 +395,28 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :key="t.teamId"
                 :team="t"
                 :busy="checkoutOpen"
+                :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
+                @invite="invite(product.id, $event.teamId)"
               />
             </ul>
-            <p v-else class="empty-teams">还没有人开团。发起拼团后，把商品页分享给朋友一起拼。</p>
+            <p v-else class="empty-teams">还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。</p>
           </template>
           <ul v-else-if="state === 'login' && publicTeams?.length" class="teams">
-            <TeamItem v-for="t in publicTeams" :key="t.teamId" :team="t" @join="startPurchase('join', $event)" />
+            <TeamItem
+              v-for="t in publicTeams"
+              :key="t.teamId"
+              :team="t"
+              :tag="t.teamId === wantedId ? wantedLabel : undefined"
+              @join="startPurchase('join', $event)"
+            />
           </ul>
           <p v-else-if="state === 'login'" class="empty-teams">
-            {{ publicTeams ? '还没有人开团。登录后可以发起，再分享给朋友。' : '登录后可以看到这件商品正在进行的拼团。' }}
+            {{ publicTeams ? '还没有人开团。登录后可以发起，再邀请朋友。' : '登录后可以看到这件商品正在进行的拼团。' }}
           </p>
           <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
           <p v-else-if="state === 'closed'" class="empty-teams">有活动时，正在进行的拼团会显示在这里。</p>
+          <SkeletonCards v-else-if="state === 'loading' || state === 'idle'" kind="team" :count="2" label="正在加载拼团" />
           <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
         </section>
       </div>
@@ -329,7 +442,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <div><dt>系列</dt><dd>{{ product.line }}</dd></div>
           <div><dt>官方定价</dt><dd>{{ product.officialPriceJpy.toLocaleString('zh-CN') }} 日元（本站价格为演示价）</dd></div>
         </dl>
-        <div class="barcode" aria-hidden="true" />
+        <!-- 真的条形码，扫出来是商品编号 -->
+        <div v-if="barcode" class="barcode" aria-hidden="true">
+          <svg :viewBox="`0 0 ${barcode.width} 20`" :width="barcode.width * 2" height="40" preserveAspectRatio="none" shape-rendering="crispEdges">
+            <rect v-for="b in barcode.bars" :key="b.x" :x="b.x" y="0" :width="b.w" height="20" />
+          </svg>
+          <span class="num">{{ product.id }}</span>
+        </div>
       </div>
     </section>
 
@@ -338,8 +457,15 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <ProductShelf :products="others" />
     </section>
 
-    <!-- 手机底部购买栏 -->
-    <div v-if="purchasability.ok" class="buy-bar" role="region" aria-label="购买">
+    <!-- 购买栏：手机固定在底部；电脑上滚过价格后出现在顶栏下面 -->
+    <div v-if="purchasability.ok" class="buy-bar" :class="{ passed: buyPassed }" role="region" aria-label="购买">
+      <div class="bar-goods">
+        <img :src="product.images[0].src" :style="{ backgroundImage: product.images[0].preview }" alt="" width="40" height="48" />
+        <p>
+          <strong>{{ characterName(product) }}</strong>
+          <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ formatPrice(saving) }}</template></span>
+        </p>
+      </div>
       <template v-if="state === 'ready' && market">
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ market.originalPrice }}
@@ -350,7 +476,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </template>
       <RouterLink
         v-else-if="state === 'login'"
-        :to="{ name: 'login', query: { redirect: route.path } }"
+        :to="{ name: 'login', query: { redirect: route.fullPath } }"
         class="btn btn-primary"
         >登录看价格</RouterLink
       >
@@ -362,6 +488,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
     </div>
 
     <CheckoutDialog
+      :target-count="targetCount"
       v-if="market && session.user"
       :open="checkoutOpen"
       :product="product"
@@ -413,6 +540,47 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   inset: -10px -6px;
 }
 
+.pick-gone {
+  margin-bottom: 12px;
+  font-size: var(--t-sm);
+  color: var(--warn);
+}
+
+.invite {
+  display: flex;
+  /* 字号调大时按钮换到下一行，不把文字挤成一条 */
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+  padding: 12px 14px 12px 18px;
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.invite.open {
+  background: var(--sticker);
+}
+
+.invite p {
+  flex: 1 1 8.5em;
+  min-width: 0;
+}
+
+.invite strong {
+  display: block;
+  font-weight: 900;
+}
+
+.invite span {
+  font-size: var(--t-sm);
+}
+
+.invite .btn {
+  flex: none;
+}
+
 .top {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
@@ -457,6 +625,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 .box-top .num {
+  font-family: var(--font-line);
   font-size: 1.05rem;
   letter-spacing: 0.04em;
 }
@@ -495,6 +664,7 @@ h1 {
 
 .line-name {
   display: block;
+  font-family: var(--font-line);
   margin-bottom: 6px;
   font-size: 1.25rem;
   letter-spacing: 0.05em;
@@ -506,6 +676,11 @@ h1 {
   color: var(--graphite);
   font-size: var(--t-lg);
   max-width: 28em;
+}
+
+/* 放不下时只在逗号后换行，不把词拆开 */
+.tagline span {
+  display: inline-block;
 }
 
 .price-box {
@@ -572,26 +747,67 @@ h1 {
   margin-bottom: 12px;
 }
 
-.skeleton {
-  height: 152px;
-  background: linear-gradient(90deg, var(--plinth) 0%, var(--card) 50%, var(--plinth) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.2s linear infinite;
+.ghost i {
+  display: block;
+  border-radius: 6px;
+  background: var(--plinth);
+  animation: breathe 1.4s ease-in-out infinite alternate;
 }
 
-@keyframes shimmer {
+.ghost .g-price {
+  width: 150px;
+  height: 41px;
+  margin-block: 6px 8px;
+}
+
+@media (min-width: 721px) {
+  .ghost .g-price {
+    height: 55px;
+  }
+}
+
+.ghost .g-sub {
+  width: 170px;
+  height: 14px;
+  margin-top: 16px;
+}
+
+.ghost .g-rule {
+  width: 230px;
+  max-width: 100%;
+  height: 14px;
+  margin-block: 20px 6px;
+}
+
+.ghost .g-stats {
+  display: inline-block;
+  width: 130px;
+  height: 14px;
+  vertical-align: middle;
+  background: var(--plinth-deep);
+}
+
+.ghost .g-btn {
+  height: 48px;
+  border-radius: 12px;
+  background: var(--plinth-deep);
+}
+
+@keyframes breathe {
   to {
-    background-position: -200% 0;
+    opacity: 0.6;
   }
 }
 
 .price-main {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
 }
 
 .price-label {
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: 1.25rem;
   color: var(--ink);
@@ -660,8 +876,16 @@ h1 {
 
 .about {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 32px clamp(28px, 5vw, 64px);
+  /* 和上面的图片区、购买区同一条分栏线 */
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 32px clamp(28px, 4vw, 56px);
+}
+
+@media (min-width: 1700px) {
+  .about {
+    grid-template-columns: 760px minmax(0, 1fr);
+    column-gap: 72px;
+  }
 }
 
 /* 盒背：虚线框 + 条形码，像包装盒背面的说明 */
@@ -699,10 +923,21 @@ h1 {
 }
 
 .barcode {
-  width: 160px;
-  height: 36px;
+  display: inline-grid;
+  justify-items: center;
+  gap: 4px;
   margin-top: 16px;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 5px, transparent 5px 8px, var(--ink) 8px 11px, transparent 11px 12px);
+}
+
+.barcode svg {
+  display: block;
+  fill: var(--ink);
+}
+
+.barcode .num {
+  font-size: var(--t-xs);
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
 }
 
 .block {
@@ -756,6 +991,81 @@ h1 {
 
 .buy-bar {
   display: none;
+}
+
+@keyframes bar-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
+/* 横屏手机太矮，不再多占一条 */
+@media (min-width: 721px) and (min-height: 561px) {
+  .buy-bar {
+    position: fixed;
+    z-index: 40;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 68px;
+    padding-inline: max(var(--gutter), calc((100% - var(--maxw)) / 2 + var(--gutter)));
+    background: var(--card);
+    box-shadow: 0 10px 24px -16px rgba(22, 26, 58, 0.45);
+    visibility: hidden;
+  }
+  /* 只在滑出时有动画：用 transition 的话，转屏或缩放窗口跨过断点时会闪一下 */
+  .buy-bar.passed {
+    visibility: visible;
+    animation: bar-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .buy-bar .btn {
+    height: 44px;
+    min-height: 0;
+  }
+}
+
+/* 透视面板占掉右侧时让开 */
+@media (min-width: 1100px) {
+  :global(html.xray-open .buy-bar) {
+    right: var(--xray-w);
+    /* 固定定位的百分比按整个窗口算，要减去面板 */
+    padding-inline: max(var(--gutter), calc((100% - var(--xray-w) - var(--maxw)) / 2 + var(--gutter)));
+  }
+}
+
+.bar-goods {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.bar-goods img {
+  flex: none;
+  width: 40px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: center 25%;
+  background-position: center 25%;
+  background-size: cover;
+}
+
+.bar-goods strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.bar-goods span {
+  color: var(--graphite);
+  font-size: var(--t-xs);
 }
 
 .xray-line {
@@ -818,11 +1128,27 @@ h1 {
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }
-  .buy-bar > :only-child {
+  .buy-bar > .bar-goods {
+    display: none;
+  }
+  /* 只有一个按钮时占满 */
+  .buy-bar > .bar-goods + :last-child {
     grid-column: 1 / -1;
   }
   .buy-bar .btn {
     padding: 0 12px;
+  }
+}
+
+/* 最窄的手机：价格上万带角分时也放得下 */
+@media (max-width: 350px) {
+  .buy-bar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .buy-bar .btn {
+    padding: 0 6px;
+    font-size: var(--t-sm);
   }
 }
 </style>

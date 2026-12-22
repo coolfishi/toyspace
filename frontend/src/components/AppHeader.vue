@@ -27,7 +27,7 @@ function resetDemo() {
 </script>
 
 <template>
-  <div v-if="isDemo || issues.length">
+  <div v-if="isDemo || issues.length" role="region" aria-label="运行模式">
     <div v-if="isDemo" class="mode demo" role="note">
       <div class="container mode-inner">
         <p><strong>演示模式</strong>：<span class="wide">商品、拼团和订单都是</span>本机模拟数据，不会真实扣款</p>
@@ -142,7 +142,14 @@ function resetDemo() {
 .brand {
   display: inline-flex;
   align-items: baseline;
-  gap: 8px;
+  /* 字号调大、放不下时，英文名换到第二行并被裁掉，中文名和按钮保持完整 */
+  flex-wrap: wrap;
+  gap: 24px 8px;
+  min-width: 3.6rem;
+  height: 1.75rem;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 10px;
   text-decoration: none;
   line-height: 1;
   position: relative;
@@ -169,12 +176,14 @@ function resetDemo() {
 
 nav {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 4px;
 }
 
 .nav-link {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   min-height: 40px;
   padding: 0 12px;

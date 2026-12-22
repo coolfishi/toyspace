@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -21,6 +22,8 @@ interface Activity {
   activity_id: number
   activity_name: string
   status: number
+  market_plan?: string | null
+  market_expr?: string | null
 }
 
 const rows = ref<Sku[]>([])
@@ -33,6 +36,16 @@ const open = ref(false)
 const busy = ref(false)
 const formError = ref('')
 const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityId: '' as string | number })
+
+const preview = computed(() => {
+  const price = Number(form.originalPrice)
+  const activity = activities.value.find((a) => a.activity_id === form.activityId)
+  return {
+    single: price > 0 ? fmtMoney(price) : '—',
+    group: activity ? groupPrice(price, activity.market_plan ?? null, activity.market_expr ?? null) : null,
+    note: !activity ? '不参加拼团' : activity.status === 1 ? '' : '活动未生效，暂时不能拼团',
+  }
+})
 
 const confirmDelete = ref<Sku | null>(null)
 
@@ -100,8 +113,7 @@ onMounted(load)
 
 <template>
   <div class="toolbar">
-    <p class="muted">商品的价格和拼团活动在这里维护；商品图片和介绍在前端商品配置里。商品 ID 需与前端配置一致（例如 JJ-01）。</p>
-    <span class="spacer" />
+    <p class="muted intro">这里管价格和拼团活动。图片和介绍在前端商品配置里，两边的商品 ID 要一致。</p>
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
@@ -114,8 +126,7 @@ onMounted(load)
     <table v-cards>
       <thead>
         <tr>
-          <th>商品 ID</th>
-          <th>名称</th>
+          <th>商品</th>
           <th class="num">原价</th>
           <th>拼团活动</th>
           <th>渠道</th>
@@ -125,10 +136,11 @@ onMounted(load)
       </thead>
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id">
-          <td class="num goods"><GoodsThumb :id="s.goods_id" />{{ s.goods_id }}</td>
-          <td>{{ s.goods_name }}</td>
+          <td class="goods">
+            <GoodsThumb :id="s.goods_id" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}</span></span>
+          </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
-          <td>
+          <td class="long">
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span></template>
             <span v-else class="muted">未参加拼团</span>
           </td>
@@ -167,6 +179,16 @@ onMounted(load)
           </option>
         </select>
       </label>
+      <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
+      <div class="preview" aria-live="polite">
+        <GoodsThumb v-if="form.goodsId.trim()" :id="form.goodsId.trim()" />
+        <span v-else class="blank" aria-hidden="true" />
+        <p>
+          <strong>{{ form.goodsName || '商品名称' }}</strong><br />
+          单买 {{ preview.single }}<template v-if="preview.group !== null">，拼团价 <b>{{ fmtMoney(preview.group) }}</b></template>
+          <span v-if="preview.note" class="muted">（{{ preview.note }}）</span>
+        </p>
+      </div>
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions>
@@ -184,3 +206,17 @@ onMounted(load)
   </AdminModal>
 </template>
 
+<style scoped>
+/* 文字自己换行，按钮留在右边；字号调大放不下时按钮才换行 */
+.intro {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.blank {
+  flex: none;
+  width: 36px;
+  height: 44px;
+  border: 1.5px dashed var(--field-line);
+  border-radius: 6px;
+}
+</style>

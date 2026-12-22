@@ -2,10 +2,12 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtShortTime, type Page } from '@/api'
+import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import { paramRows } from '@/notifyParams'
 import { toast } from '@/toast'
 
 interface Task {
@@ -37,8 +39,9 @@ const categories: Record<string, string> = {
 }
 
 const route = useRoute()
-const status = ref(typeof route.query.status === 'string' ? route.query.status : '')
+const status = ref(queryText(route.query.status))
 const page = ref(1)
+const memo = rememberList({ status, page })
 const data = ref<Page<Task> | null>(null)
 const loading = ref(true)
 const error = ref('')
@@ -46,6 +49,7 @@ const retrying = ref<number | null>(null)
 const shown = ref<number | null>(null)
 
 async function load() {
+  memo.save()
   loading.value = true
   error.value = ''
   try {
@@ -55,6 +59,7 @@ async function load() {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
     loading.value = false
+    memo.restoreScroll()
   }
 }
 
@@ -81,6 +86,11 @@ function reset() {
 }
 
 onMounted(load)
+useQueryChange(() => {
+  status.value = queryText(route.query.status)
+  page.value = 1
+  load()
+})
 </script>
 
 <template>
@@ -97,11 +107,11 @@ onMounted(load)
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status ? '没有符合条件的通知任务' : '还没有通知任务'">
+  <StateNote v-else-if="data && !data.list.length" :title="status ? '没有符合条件的通知任务' : '还没有通知任务'" :detail="status ? undefined : '拼团成团或退单后，会在这里生成通知。'">
     <button v-if="status" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap">
+    <div class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -113,7 +123,7 @@ onMounted(load)
             <th class="num">发送次数</th>
             <th>创建</th>
             <th>最近更新</th>
-            <th />
+            <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
         <tbody>
@@ -121,7 +131,9 @@ onMounted(load)
             <tr>
               <td class="num">{{ t.id }}</td>
               <td>{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '—' }}</td>
-              <td class="num">{{ t.team_id }}</td>
+              <td class="num">
+                <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍">{{ t.team_id }}</RouterLink>
+              </td>
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
               <td><Badge :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" /></td>
               <td class="num">{{ t.notify_count }}</td>
@@ -141,13 +153,24 @@ onMounted(load)
               </td>
             </tr>
             <tr v-if="shown === t.id" class="detail">
-              <td colspan="9"><pre>{{ t.parameter_json }}</pre></td>
+              <td colspan="9">
+                <dl v-if="paramRows(t.parameter_json)" class="params">
+                  <div v-for="r in paramRows(t.parameter_json)" :key="r.label">
+                    <dt>{{ r.label }}</dt>
+                    <dd v-for="v in r.values" :key="v" class="num">
+                      <RouterLink v-if="r.order && /^\d{12}$/.test(v)" :to="{ path: '/trace', query: { orderId: v } }">{{ v }}</RouterLink>
+                      <template v-else>{{ v }}</template>
+                    </dd>
+                  </div>
+                </dl>
+                <pre v-else>{{ t.parameter_json }}</pre>
+              </td>
             </tr>
           </template>
         </tbody>
       </table>
     </div>
-    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" @change="(p) => ((page = p), load())" />
+    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" :busy="loading" @change="(p) => ((page = p), load())" />
   </template>
 </template>
 
@@ -157,6 +180,25 @@ onMounted(load)
 }
 .detail > td {
   background: var(--row-hover);
+}
+.params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+  white-space: normal;
+}
+.params > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.params dt {
+  color: var(--graphite);
+}
+.params dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 pre {
   margin: 0;

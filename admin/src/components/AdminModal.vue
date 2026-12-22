@@ -55,14 +55,14 @@ onUpdated(() => {
   <Teleport to="body">
     <div v-if="open" class="overlay" @mousedown.self="close">
       <div ref="panel" class="panel" :class="{ wide }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
-        <header>
+        <div class="head">
           <h2 :id="titleId">{{ title }}</h2>
           <button type="button" class="x" aria-label="关闭" :disabled="busy" @click="close">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
           </button>
-        </header>
+        </div>
         <div class="body"><slot /></div>
-        <footer v-if="$slots.actions"><slot name="actions" /></footer>
+        <div v-if="$slots.actions" class="foot"><slot name="actions" /></div>
       </div>
     </div>
   </Teleport>
@@ -84,6 +84,7 @@ onUpdated(() => {
 }
 .panel {
   width: min(520px, 100%);
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   padding: 22px 22px 0;
@@ -94,7 +95,7 @@ onUpdated(() => {
 .panel.wide {
   width: min(760px, 100%);
 }
-header {
+.head {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -120,7 +121,7 @@ header {
   padding-bottom: 20px;
 }
 /* 表单再长，保存按钮也一直看得到 */
-footer {
+.foot {
   position: sticky;
   bottom: 0;
   z-index: 1;
@@ -132,7 +133,7 @@ footer {
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
-header h2 {
+.head h2 {
   font-size: 1.625rem;
 }
 .panel {
@@ -152,15 +153,16 @@ header h2 {
   .panel,
   .panel.wide {
     width: 100%;
+    max-height: calc(100vh - 40px);
     max-height: calc(100dvh - 40px);
     padding: 20px 18px 0;
     border-radius: 18px 18px 0 0;
   }
-  footer {
+  .foot {
     margin: 0 -18px;
     padding: 12px 18px max(14px, env(safe-area-inset-bottom));
   }
-  footer :deep(.btn) {
+  .foot :deep(.btn) {
     flex: 1;
   }
 }

@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
     v-if="xrayEnabled && minimized"
     type="button"
     class="tab"
-    aria-label="展开透视面板"
+    :aria-label="entries.length ? `展开透视面板，${entries.length} 条记录` : '展开透视面板'"
     title="展开透视面板"
     @click="minimized = false"
   >
@@ -267,7 +267,7 @@ onBeforeUnmount(() => {
 }
 
 .sub {
-  margin-top: 2px;
+  margin-top: 6px;
   font-size: var(--t-xs);
   color: rgba(255, 255, 255, 0.7);
 }
@@ -593,8 +593,26 @@ pre {
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 30px -12px rgba(0, 0, 0, 0.5);
   }
+  /* 窄到只占页面边距和卡片内边距，不压住文字；步骤数放在图标下面 */
   .tab {
     z-index: 90;
+    align-content: center;
+    gap: 3px;
+    width: 28px;
+    height: 64px;
+    border-radius: 10px 0 0 10px;
+  }
+  .tab::before {
+    content: '';
+    position: absolute;
+    inset: -6px 0 -6px -3px;
+  }
+  .tab .count {
+    position: static;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 3px;
+    line-height: 18px;
   }
   .list {
     flex: 0 1 auto;

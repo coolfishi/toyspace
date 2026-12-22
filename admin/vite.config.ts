@@ -8,6 +8,8 @@ export default defineConfig(({ mode }) => {
   return {
     base: '/admin/',
     plugins: [vue()],
+    // 照顾旧一些的手机：默认目标会把媒体查询转成 iOS 16.4 以前不认识的写法，手机版样式会整个失效
+    build: { target: ['chrome87', 'edge88', 'firefox78', 'safari14'] },
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     server: {
       port: 5180,

@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { appConfig } from '@/config/env'
 import { categoryName } from '@/data/products'
 import type { Product } from '@/types'
-import { characterName } from '@/utils/format'
+import { characterName, formatPrice } from '@/utils/format'
 
 const props = defineProps<{ product: Product }>()
 const isDemo = appConfig.mode === 'demo'
@@ -21,20 +21,21 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
         <span v-if="isDemo" class="target">{{ product.demoTarget }} 人团</span>
       </p>
       <div class="window">
-        <img :src="cover.src" :alt="cover.alt" width="550" height="800" loading="lazy" />
+        <img :src="cover.src" :style="{ backgroundImage: cover.preview }" :alt="cover.alt" width="550" height="800" loading="lazy" />
       </div>
       <p class="side" aria-hidden="true">{{ categoryName(product.category) }}</p>
       <div class="nameplate">
         <h3 class="name" :title="product.name">{{ characterName(product) }}</h3>
         <p v-if="isDemo" class="was">
           单买 <s class="num">¥{{ product.demoPrice.original }}</s>
-          <span class="save">省 ¥{{ product.demoPrice.original - product.demoPrice.group }}</span>
+          <span class="save">省 ¥{{ formatPrice(product.demoPrice.original - product.demoPrice.group) }}</span>
         </p>
         <p v-else class="was">{{ size }}</p>
       </div>
       <p class="sticker">
         <template v-if="isDemo">
-          <span>拼团价</span>
+          <span class="wide">拼团价</span>
+          <span class="narrow">{{ product.demoTarget }} 人团</span>
           <b class="num">¥{{ product.demoPrice.group }}</b>
         </template>
         <!-- 正式模式登录后才能查价，货架上不写数字 -->
@@ -97,7 +98,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-family: var(--font-num);
+  font-family: var(--font-line);
   font-weight: 400;
   font-size: 0.95rem;
   letter-spacing: 0.04em;
@@ -117,7 +118,9 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   height: 100%;
   aspect-ratio: 11 / 14;
   object-fit: cover;
+  background-size: cover;
   object-position: center 30%;
+  background-position: center 30%;
   transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -203,6 +206,10 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   font-weight: 900;
 }
 
+.sticker .narrow {
+  display: none;
+}
+
 .sticker b {
   font-size: 1.75rem;
   font-weight: 400;
@@ -246,8 +253,13 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   .side {
     display: none;
   }
-  .target {
+  /* 色条放不下人数，写到贴纸上 */
+  .target,
+  .sticker .wide {
     display: none;
+  }
+  .sticker .narrow {
+    display: inline;
   }
   .box-top {
     padding: 5px 10px;
@@ -280,6 +292,53 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   }
   .sticker .more {
     font-size: clamp(1.0625rem, 14cqi, 1.5rem);
+  }
+}
+
+/* 不支持容器查询的旧系统（iOS 16 以前）：手机上的窄卡片用固定字号兜底 */
+@supports not (container-type: inline-size) {
+  @media (max-width: 560px) {
+    .box {
+      grid-template-columns: minmax(0, 1fr) 8px;
+    }
+    .side,
+    .target,
+    .sticker .wide {
+      display: none;
+    }
+    .sticker .narrow {
+      display: inline;
+    }
+    .box-top {
+      padding: 5px 10px;
+    }
+    .line {
+      font-size: 0.8125rem;
+    }
+    .window {
+      margin: 8px 0 0 8px;
+      border-radius: 10px;
+    }
+    .nameplate {
+      margin-right: 0;
+      padding: 8px 4px 12px 10px;
+    }
+    .name {
+      font-size: 1.125rem;
+    }
+    .sticker {
+      right: 2px;
+      bottom: 54px;
+      width: 62px;
+      height: 62px;
+    }
+    .sticker span {
+      font-size: 0.625rem;
+    }
+    .sticker b,
+    .sticker .more {
+      font-size: 1.0625rem;
+    }
   }
 }
 

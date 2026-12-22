@@ -1,13 +1,37 @@
 <script setup lang="ts">
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { useToastStore } from '@/stores/toast'
 
 const toast = useToastStore()
+
+// 手机上提示条正好盖住顶栏；演示模式的顶栏上面还有一条，滚动后才贴顶，所以要量
+const top = ref(0)
+function place() {
+  top.value = Math.max(0, document.querySelector('header.bar')?.getBoundingClientRect().top ?? 0)
+}
+watch(
+  () => toast.items.length > 0,
+  (on) => {
+    if (on) {
+      place()
+      window.addEventListener('scroll', place, { passive: true })
+    } else window.removeEventListener('scroll', place)
+  },
+  { immediate: true, flush: 'sync' },
+)
+onBeforeUnmount(() => window.removeEventListener('scroll', place))
 </script>
 
 <template>
-  <div class="toasts" aria-live="polite">
+  <div class="toasts" aria-live="polite" :style="{ '--bar-top': `${top}px` }">
     <TransitionGroup name="toast">
       <div v-for="t in toast.items" :key="t.id" class="toast" :class="t.tone" role="status">
+        <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <circle cx="12" cy="12" r="11" fill="#fff" />
+          <path v-if="t.tone === 'success'" d="M7 12.5l3.4 3.4L17 9" />
+          <path v-else-if="t.tone === 'error'" d="M12 6.5v6.5M12 17v.1" />
+          <path v-else d="M12 11v6.5M12 7v.1" />
+        </svg>
         <span>{{ t.text }}</span>
         <button type="button" aria-label="关闭提示" @click="toast.dismiss(t.id)">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -23,33 +47,19 @@ const toast = useToastStore()
 .toasts {
   position: fixed;
   z-index: 200;
-  left: 50%;
-  /* 手机上盖住顶栏，不挡页面标题 */
-  top: calc(8px + env(safe-area-inset-top));
-  transform: translateX(-50%);
+  top: var(--bar-top);
+  left: 0;
+  right: 0;
   display: grid;
-  gap: 8px;
-  width: min(420px, calc(100vw - 32px));
   pointer-events: none;
-}
-
-@media (min-width: 761px) {
-  .toasts {
-    top: calc(var(--header-h) + 44px);
-    left: auto;
-    right: max(var(--gutter), calc((100vw - var(--maxw)) / 2 + var(--gutter)));
-    transform: none;
-    width: 360px;
-  }
 }
 
 .toast {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 12px 12px 12px 18px;
-  border-radius: 12px;
+  min-height: var(--header-h);
+  padding: 8px var(--gutter);
   background: var(--ink);
   color: #fff;
   box-shadow: 0 10px 24px -10px rgba(22, 26, 58, 0.6);
@@ -65,8 +75,25 @@ const toast = useToastStore()
   background: var(--danger);
 }
 
-.toast button {
+.icon {
   flex: none;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.success .icon {
+  stroke: var(--ok);
+}
+.error .icon {
+  stroke: var(--danger);
+}
+
+.toast button {
+  position: relative;
+  flex: none;
+  margin-left: auto;
   display: grid;
   place-items: center;
   width: 28px;
@@ -76,6 +103,34 @@ const toast = useToastStore()
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+
+.toast button::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+@media (min-width: 761px) {
+  .toasts {
+    top: calc(var(--header-h) + 44px);
+    left: auto;
+    right: max(var(--gutter), calc((100vw - var(--maxw)) / 2 + var(--gutter)));
+    gap: 8px;
+    width: 360px;
+  }
+  .toast {
+    min-height: 52px;
+    padding: 12px 12px 12px 16px;
+    border-radius: 12px;
+  }
+}
+
+/* 透视面板占掉右侧时让开 */
+@media (min-width: 1100px) {
+  :global(html.xray-open .toasts) {
+    right: max(calc(var(--xray-w) + var(--gutter)), calc((100vw + var(--xray-w) - var(--maxw)) / 2 + var(--gutter)));
+  }
 }
 
 .toast-enter-active,

@@ -30,9 +30,15 @@
       <div class="boot" role="status" aria-label="正在打开页面">
         <div class="boot-mode" data-mode="%VITE_APP_MODE%"></div>
         <div class="boot-bar">
-          <div class="container boot-inner"><span class="boot-cn">玩集</span><span class="boot-en">TOYSPACE</span></div>
+          <div class="container boot-inner"><span class="boot-brand"><span class="boot-cn">玩集</span><span class="boot-en">TOYSPACE</span></span></div>
         </div>
         <div class="boot-run"></div>
+        <noscript>
+          <style>
+            .boot-run { display: none; }
+          </style>
+          <p style="max-width: 32em; margin: 48px auto; padding: 0 24px; text-align: center">玩集需要 JavaScript 才能打开。请在浏览器设置里允许 JavaScript，再刷新页面。</p>
+        </noscript>
       </div>
     </div>
     <script type="module" src="/src/main.ts"></script>

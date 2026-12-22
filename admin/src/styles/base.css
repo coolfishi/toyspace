@@ -224,6 +224,23 @@ select.input {
   grid-column: 1 / -1;
 }
 
+/* 表单底部的预览：填的内容合起来是什么样 */
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--violet-mist);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.preview b {
+  color: var(--violet);
+  font-size: 1.125rem;
+}
+
 .stack {
   display: grid;
   /* 允许宽表格在自己的面板里滚动，不把整页撑宽 */
@@ -238,6 +255,17 @@ select.input {
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow-panel);
+}
+
+/* 翻页、筛选时旧内容先变淡，等新内容到 */
+.table-wrap[aria-busy='true'] {
+  opacity: 0.55;
+  transition: opacity 0.15s 0.15s;
+}
+
+/* 表格放得下时（v-cards 量出来的）不需要横向滚动，表头就能跟着页面吸顶 */
+.table-wrap.fits {
+  overflow: clip;
 }
 
 table {
@@ -275,7 +303,15 @@ td.num[data-start] {
 }
 
 td a:not(.btn) {
+  position: relative;
   color: var(--violet);
+}
+
+/* 点击范围外扩，视觉大小不变 */
+td a:not(.btn)::after {
+  content: '';
+  position: absolute;
+  inset: -8px -10px;
 }
 
 /* 带缩略图的单元格 */
@@ -291,6 +327,15 @@ td.goods .goods-thumb {
     min-width: 180px;
     padding-left: 60px;
     white-space: normal;
+    /* 角色名不从中间断开 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
+  }
+  /* 活动名、说明可能很长：换行显示，不把后面的列挤出去 */
+  td.long {
+    min-width: 11.5em;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   td.goods:has(.sub) .goods-thumb {
     position: absolute;
@@ -298,6 +343,20 @@ td.goods .goods-thumb {
     left: 14px;
     margin: 0;
     transform: translateY(-50%);
+  }
+}
+
+/* 小笔记本：列间距收紧，九列也放得下 */
+@media (min-width: 1261px) and (max-width: 1399px) {
+  .table-wrap > table > thead > tr > th,
+  .table-wrap > table > tbody > tr:not(.detail) > td {
+    padding-inline: 9px;
+  }
+  .table-wrap > table > tbody > tr > td.goods:has(.sub) {
+    padding-left: 54px;
+  }
+  .table-wrap > table > tbody > tr > td.goods:has(.sub) .goods-thumb {
+    left: 9px;
   }
 }
 
@@ -372,6 +431,26 @@ td.goods .goods-thumb {
   }
   .table-wrap > table > tbody > tr:not(.detail):hover > td:last-child:not(.num) {
     background: linear-gradient(90deg, transparent, var(--row-hover) 14px);
+  }
+}
+
+/* 操作列只占按钮的宽度，多出来的分给前面的列，右边不空一截 */
+@media (min-width: 1261px) {
+  .table-wrap > table > tbody > tr:not(.detail) > td:last-child:not(.num) {
+    width: 1%;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 1261px) {
+  .table-wrap.fits > table > thead > tr > th,
+  .table-wrap.fits > table > thead > tr > th:last-child:not(.num) {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: var(--panel);
+    border-bottom: 0;
+    box-shadow: inset 0 -1px var(--line);
   }
 }
 
@@ -511,9 +590,23 @@ td.goods .goods-thumb {
   .cards td.goods .goods-thumb {
     margin: 0 4px 0 0;
   }
+  /* 名称再长也和缩略图并排，在右边换行 */
+  .cards td.goods .goods-name {
+    flex: 1;
+    min-width: 0;
+  }
   /* 缩略图放在列名前面，当卡片的头像 */
   .cards > tbody > tr > td.goods:first-child .goods-thumb {
     order: -1;
+  }
+  /* 有图有名字，不用再写“商品”二字；编号放在名称下面 */
+  .cards > tbody > tr > td.goods:first-child::before {
+    display: none;
+  }
+  .cards td.goods:first-child .sub {
+    display: block;
+    margin: 0;
+    font-weight: 400;
   }
   /* 空的备注之类不占一行 */
   .cards > tbody > tr > td[data-empty] {
@@ -567,6 +660,18 @@ td.goods .goods-thumb {
   .cards:not(.inner) > tbody > tr {
     align-content: start;
   }
+  /* 同一排卡片高度不同时，按钮都贴着卡片底边对齐 */
+  .cards:not(.inner) > tbody > tr:has(> td[data-label=''] > .btn-link) {
+    padding-bottom: 64px;
+  }
+  .cards:not(.inner) > tbody > tr:has(> td[data-label=''] > .btn-link) > td[data-label=''] {
+    position: absolute;
+    right: 0;
+    bottom: 14px;
+    left: 0;
+    flex-wrap: nowrap;
+    padding: 0;
+  }
   .cards > tbody > tr.detail,
   .cards > tbody > tr:has(+ tr.detail) {
     grid-column: 1 / -1;
@@ -598,6 +703,62 @@ td.goods .goods-thumb {
   animation: boot-run 1s ease-in-out infinite alternate;
 }
 
+/* 已登录：先画出侧栏，手机上是顶栏 */
+.boot-side {
+  display: none;
+  background: var(--ink);
+  color: #fff;
+}
+
+.signed-in .boot-side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: var(--sidebar);
+  padding: 22px 24px;
+}
+
+.boot-side span {
+  font-family: var(--font-title);
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+.boot-side span + span {
+  font-family: var(--font-figure);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--sticker);
+}
+
+.signed-in .boot p {
+  display: none;
+}
+
+.signed-in .boot {
+  padding-left: var(--sidebar);
+}
+
+.signed-in .boot-run {
+  width: 160px;
+}
+
+@media (max-width: 860px) {
+  .signed-in .boot-side {
+    inset: 0 0 auto;
+    align-items: center;
+    width: auto;
+    height: 56px;
+    padding: 0 16px;
+  }
+
+  .signed-in .boot {
+    padding-left: 0;
+  }
+}
+
 @keyframes boot-run {
   to {
     background-position: 100% 0, 0 0;
@@ -621,5 +782,65 @@ small {
 @media (max-width: 860px) {
   html:has(.overlay, .side.open) {
     overflow: hidden;
+  }
+}
+
+/* Windows 高对比度模式：底色和阴影会被系统去掉，靠底色区分的地方改用边框和系统高亮色 */
+@media (forced-colors: active) {
+  .panel,
+  .figure,
+  .list,
+  .table-wrap {
+    border: 1px solid CanvasText;
+  }
+  .side {
+    border-right: 1px solid CanvasText;
+  }
+  .badge {
+    border: 1px solid CanvasText;
+  }
+  .switch {
+    border: 1px solid CanvasText !important;
+  }
+  .switch .knob {
+    forced-color-adjust: none;
+    margin: -1px;
+    background: CanvasText !important;
+  }
+  .switch[aria-checked='true'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .switch[aria-checked='true'] .knob {
+    background: HighlightText !important;
+  }
+  .link.current {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .slider {
+    forced-color-adjust: none;
+    background-image: linear-gradient(90deg, Highlight var(--at), GrayText var(--at)) !important;
+  }
+  .progress,
+  .track {
+    outline: 1px solid CanvasText;
+  }
+  .progress .bar,
+  .track .fill,
+  .seats i:first-child {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .progress .bar.lock {
+    background: GrayText !important;
+  }
+}
+@media (forced-colors: active) and (max-width: 1260px) {
+  .table-wrap {
+    border: 0;
+  }
+  .cards > tbody > tr {
+    border: 1px solid CanvasText;
   }
 }

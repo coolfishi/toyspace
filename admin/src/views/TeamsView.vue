@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
+import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -38,16 +40,20 @@ const teamStatus: Record<string, { label: string; tone: 'violet' | 'ok' | 'dange
 }
 const memberStatus: Record<number, string> = { 0: '已锁单，待付款', 1: '已付款', 2: '已退单' }
 
-const status = ref('')
-const keyword = ref('')
+const route = useRoute()
+const status = ref(queryText(route.query.status))
+const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
+const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Team> | null>(null)
 const loading = ref(true)
 const error = ref('')
 const expanded = ref<string | null>(null)
 const members = ref<Record<string, Member[]>>({})
+const memberError = ref<Record<string, string>>({})
 
 async function load() {
+  memo.save()
   loading.value = true
   error.value = ''
   try {
@@ -57,6 +63,7 @@ async function load() {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
     loading.value = false
+    memo.restoreScroll()
   }
 }
 
@@ -71,12 +78,15 @@ async function toggle(teamId: string) {
     return
   }
   expanded.value = teamId
-  if (!members.value[teamId]) {
-    try {
-      members.value[teamId] = await api<Member[]>(`/teams/${teamId}/members`)
-    } catch {
-      members.value[teamId] = []
-    }
+  if (!members.value[teamId]) await loadMembers(teamId)
+}
+
+async function loadMembers(teamId: string) {
+  delete memberError.value[teamId]
+  try {
+    members.value[teamId] = await api<Member[]>(`/teams/${teamId}/members`)
+  } catch (e) {
+    memberError.value[teamId] = e instanceof Error ? e.message : '请稍后再试'
   }
 }
 
@@ -97,7 +107,21 @@ function reset() {
   load()
 }
 
-onMounted(load)
+/** 从订单或通知点队伍号过来：只有一个队伍时直接展开成员 */
+async function loadFromQuery() {
+  await load()
+  const only = data.value?.list.length === 1 ? data.value.list[0].team_id : null
+  if (only && only === queryText(route.query.keyword) && expanded.value !== only) toggle(only)
+}
+
+onMounted(loadFromQuery)
+useQueryChange(() => {
+  status.value = queryText(route.query.status)
+  keyword.value = queryText(route.query.keyword)
+  page.value = 1
+  expanded.value = null
+  loadFromQuery()
+})
 </script>
 
 <template>
@@ -114,11 +138,11 @@ onMounted(load)
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的拼团队伍' : '还没有拼团队伍'">
+  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的拼团队伍' : '还没有拼团队伍'" :detail="status || keyword ? undefined : '有人发起拼团后，会出现在这里。'">
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap">
+    <div class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -129,17 +153,17 @@ onMounted(load)
             <th class="num">拼团价</th>
             <th>开始</th>
             <th>截止</th>
-            <th />
+            <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
             <tr>
               <td class="num">{{ t.team_id }}</td>
-              <td>{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
+              <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
               <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
               <td class="num">
-                <span class="progress" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
+                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
                   <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
@@ -156,7 +180,12 @@ onMounted(load)
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
-                <p v-if="!members[t.team_id]" class="muted">正在加载成员…</p>
+                <p v-if="memberError[t.team_id]" class="hint" role="alert">
+                  成员没有加载出来：{{ memberError[t.team_id] }}
+                  <button type="button" class="btn btn-link" @click="loadMembers(t.team_id)">重试</button>
+                </p>
+                <p v-else-if="!members[t.team_id]" class="hint muted">正在加载成员…</p>
+                <p v-else-if="!members[t.team_id].length" class="hint muted">这个队伍没有成员记录。</p>
                 <table v-else v-cards class="inner">
                   <thead>
                     <tr>
@@ -190,7 +219,7 @@ onMounted(load)
         </tbody>
       </table>
     </div>
-    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" @change="(p) => ((page = p), load())" />
+    <Pager :page="data.page" :page-size="data.pageSize" :total="data.total" :busy="loading" @change="(p) => ((page = p), load())" />
   </template>
 </template>
 
@@ -226,6 +255,9 @@ onMounted(load)
 .detail > td {
   background: var(--row-hover);
   padding: 8px 14px 14px 36px;
+}
+.hint {
+  padding: 6px 0;
 }
 .inner th,
 .inner td {

@@ -63,7 +63,7 @@ onMounted(load)
 
 <template>
   <p class="muted intro">改动通过拼团服务的动态配置中心下发，所有实例立即生效，不需要重启。</p>
-  <Loading v-if="loading && !items.length" />
+  <Loading v-if="loading && !items.length" kind="settings" :rows="4" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -73,7 +73,7 @@ onMounted(load)
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
         <p class="muted">{{ item.hint }}</p>
       </div>
-      <div class="control">
+      <div class="control" :class="{ wide: item.kind !== 'switch' }">
         <template v-if="item.kind === 'switch'">
           <button
             type="button"
@@ -89,14 +89,20 @@ onMounted(load)
           <span class="state">{{ item.value === item.on ? '开启' : '关闭' }}</span>
         </template>
         <form v-else class="inline" @submit.prevent="request(item, drafts[item.key])">
-          <input
-            v-model="drafts[item.key]"
-            class="input"
-            :type="item.kind === 'range' ? 'number' : 'text'"
-            :min="item.kind === 'range' ? 0 : undefined"
-            :max="item.kind === 'range' ? 100 : undefined"
-            :aria-label="item.label"
-          />
+          <template v-if="item.kind === 'range'">
+            <input
+              v-model="drafts[item.key]"
+              class="slider"
+              type="range"
+              min="0"
+              max="100"
+              :style="{ '--at': `${drafts[item.key] || 50}%` }"
+              :aria-label="item.label"
+              :aria-valuetext="`${drafts[item.key]}%`"
+            />
+            <output class="percent num">{{ drafts[item.key] === '' ? '未设置' : `${drafts[item.key]}%` }}</output>
+          </template>
+          <input v-else v-model="drafts[item.key]" class="input" type="text" :aria-label="item.label" />
           <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || drafts[item.key] === (item.value ?? '')">保存</button>
         </form>
       </div>
@@ -155,7 +161,46 @@ code {
 }
 .inline {
   display: flex;
+  align-items: center;
   gap: 8px;
+}
+.slider {
+  width: 160px;
+  height: 32px;
+  margin: 0;
+  appearance: none;
+  background: linear-gradient(90deg, var(--violet) var(--at), var(--plinth) var(--at)) center / 100% 6px no-repeat;
+  cursor: pointer;
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--violet);
+  border-radius: 50%;
+  background: #fff;
+}
+.slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--violet);
+  border-radius: 50%;
+  background: #fff;
+}
+.slider:focus-visible {
+  outline: none;
+}
+.slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px var(--sticker);
+}
+.slider:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px var(--sticker);
+}
+.percent {
+  min-width: 3.2em;
+  font-weight: 700;
+  text-align: right;
 }
 .inline .input {
   width: 160px;
@@ -205,13 +250,17 @@ code {
   .text {
     flex: 1 1 200px;
   }
-  .control:has(.inline) {
+  .control.wide {
     flex: 1 1 100%;
     min-width: 0;
   }
   .inline {
     width: 100%;
   }
+  .slider {
+    height: 44px;
+  }
+  .slider,
   .inline .input {
     flex: 1;
     width: auto;

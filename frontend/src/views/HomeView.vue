@@ -9,7 +9,7 @@ import { useNow } from '@/composables/useNow'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import type { ActiveTeam, CategoryId } from '@/types'
-import { characterName, formatCountdown } from '@/utils/format'
+import { characterName, endsSoon, formatCountdown } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -29,8 +29,22 @@ watch([query, category], ([q, c]) => {
   router.replace({
     query: { ...(q.trim() ? { q: q.trim() } : {}), ...(c !== 'all' ? { c } : {}) },
     hash: route.hash,
+    // 告诉路由这是筛选，不要滚回顶部
+    state: { filtering: true },
   })
 })
+
+// 从导航点“首页”等途径换了地址：筛选跟着地址走
+watch(
+  () => route.query,
+  (q) => {
+    if (route.name !== 'home' || window.history.state?.filtering) return
+    query.value = typeof q.q === 'string' ? q.q : ''
+    category.value = categories.some((c) => c.id === q.c) ? (q.c as CategoryId) : 'all'
+  },
+)
+
+const filtered = computed(() => results.value.length < products.length)
 
 function clearFilters() {
   query.value = ''
@@ -41,11 +55,28 @@ const teams = ref<ActiveTeam[] | null>(null)
 const teamsState = ref<'loading' | 'ready' | 'error'>('loading')
 const teamsError = ref('')
 
+// 占位张数用上次看到的团数，多数时候加载完高度不变，下面的内容不跳
+const COUNT_KEY = 'toyspace.home.teams'
+function lastCount() {
+  try {
+    const n = Number(localStorage.getItem(COUNT_KEY) ?? 4)
+    return Math.min(4, Math.max(1, Math.round(n) || 1))
+  } catch {
+    return 4
+  }
+}
+const skeletonCount = lastCount()
+
 async function loadTeams() {
   teamsState.value = 'loading'
   try {
     teams.value = await api.listActiveTeams(4)
     teamsState.value = 'ready'
+    try {
+      localStorage.setItem(COUNT_KEY, String(teams.value?.length ?? 1))
+    } catch {
+      // 存不了就用默认张数
+    }
   } catch (e) {
     teamsError.value = errorMessage(e)
     teamsState.value = 'error'
@@ -67,11 +98,13 @@ onMounted(loadTeams)
         <h1 id="hero-title"><span>拉上朋友</span><span>拼团开盒</span></h1>
         <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
         <div class="hero-actions">
-          <a href="#shelf" class="btn btn-primary">看全部新品</a>
+          <a href="#shelf" class="btn btn-primary">看全部手办</a>
           <a href="#teams" class="btn btn-secondary">加入正在进行的拼团</a>
         </div>
       </div>
 
+      <!-- 下面盒子里的名字是三级标题，给读屏补上中间一级 -->
+      <h2 class="visually-hidden">主打手办</h2>
       <div class="hero-shelf">
         <div v-for="p in heroProducts" :key="p.id" class="hero-slot">
           <ProductCard :product="p" />
@@ -89,7 +122,7 @@ onMounted(loadTeams)
             <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
             <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
-          <input v-model="query" type="search" placeholder="搜索角色、作品、系列" aria-label="搜索展品" />
+          <input v-model="query" type="search" placeholder="搜索角色、作品、系列" aria-label="搜索手办" />
         </div>
         <div class="chips" role="group" aria-label="按分类筛选">
           <button type="button" class="chip" :aria-pressed="category === 'all'" @click="category = 'all'">
@@ -109,12 +142,25 @@ onMounted(loadTeams)
         </div>
       </div>
     </div>
-    <p class="count" aria-live="polite">共 {{ results.length }} 件</p>
+    <!-- 没搜索时件数已经写在“全部”上 -->
+    <p class="count" :class="{ plain: !query.trim() }" aria-live="polite">共 {{ results.length }} 件</p>
 
     <TransitionGroup v-if="results.length" name="sort" tag="div" class="grid">
       <div v-for="p in results" :key="p.id" class="slot">
         <ProductCard :product="p" />
       </div>
+      <!-- 筛选后最后一行没排满：空位放一个虚线盒子，点了看全部 -->
+      <button
+        v-if="filtered"
+        key="rest"
+        type="button"
+        class="rest"
+        :class="{ 'full-3': results.length % 3 === 0, 'full-2': results.length % 2 === 0, wide: results.length % 3 === 1 }"
+        @click="clearFilters"
+      >
+        <span>还有 <b class="num">{{ products.length - results.length }}</b> 件</span>
+        <span class="rest-go">看全部</span>
+      </button>
     </TransitionGroup>
     <EmptyPanel
       v-else
@@ -129,9 +175,9 @@ onMounted(loadTeams)
     <div class="container">
       <div class="teams-head">
         <h2 id="teams-title">正在拼团</h2>
-        <p>补上最后一个名额，马上成团。</p>
+        <p v-if="teamsState === 'loading' || liveTeams.length">补上最后一个名额，马上成团。</p>
       </div>
-      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="4" label="正在加载拼团" />
+      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock
         v-else-if="teamsState === 'error'"
         kind="error"
@@ -147,27 +193,27 @@ onMounted(loadTeams)
         v-else-if="liveTeams.length === 0"
         kind="empty"
         title="现在没有可以加入的拼团"
-        detail="挑一件喜欢的展品，自己发起一个吧。"
+        detail="挑一件喜欢的手办，自己发起一个吧。"
       >
         <a href="#shelf" class="btn btn-primary btn-small">去货架挑一件</a>
       </StateBlock>
       <ul v-else class="team-strip">
         <li v-for="t in liveTeams" :key="t.teamId">
           <RouterLink
-            :to="{ path: `/products/${t.productId}`, hash: '#teams' }"
+            :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
             :class="findProduct(t.productId)?.category"
           >
-            <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" alt="" width="96" height="96" loading="lazy" /></span>
+            <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
               <span class="team-name">{{ characterName(findProduct(t.productId)!) }}</span>
               <span class="team-meta">
                 <span class="seats" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
-                还差 {{ t.targetCount - t.lockCount }} 人
+                <span class="left">还差 {{ t.targetCount - t.lockCount }} 人</span>
               </span>
-              <span class="team-time">剩余 <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
+              <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
             <span class="team-go">
               去参团
@@ -183,7 +229,7 @@ onMounted(loadTeams)
     <h2 id="how-title">怎么拼团</h2>
     <ol class="steps">
       <li>
-        <h3>选一件展品</h3>
+        <h3>选一件手办</h3>
         <p>在商品页发起新拼团，或者加入别人还没满员的拼团。</p>
       </li>
       <li>
@@ -417,6 +463,12 @@ h2 {
   color: var(--graphite);
 }
 
+.count.plain {
+  height: 0;
+  margin: 24px 0 0;
+  overflow: hidden;
+}
+
 /* 商品格 */
 .grid {
   --shelf-gap: 36px;
@@ -426,6 +478,45 @@ h2 {
   padding: 0 0 16px;
   isolation: isolate;
   position: relative;
+}
+
+.rest {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+  border: 2px dashed var(--plinth-deep);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--graphite);
+  font: inherit;
+  cursor: pointer;
+}
+
+.rest b {
+  color: var(--ink);
+  font-size: 1.5em;
+}
+
+.rest-go {
+  color: var(--violet);
+  font-weight: 700;
+}
+
+.rest.full-3 {
+  display: none;
+}
+
+.rest.wide {
+  grid-column: span 2;
+}
+
+@media (hover: hover) {
+  .rest:hover {
+    border-color: var(--violet);
+    background: var(--card);
+  }
 }
 
 /* 筛选时留下的盒子滑到新位置，新出现的淡入 */
@@ -525,7 +616,9 @@ h2 {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  background-size: cover;
   object-position: center 22%;
+  background-position: center 22%;
   transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -552,8 +645,13 @@ h2 {
   color: var(--graphite);
 }
 
+.left {
+  white-space: nowrap;
+}
+
 .seats {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 3px;
   margin-right: 6px;
   vertical-align: -1px;
@@ -573,6 +671,11 @@ h2 {
 .team-time .num {
   color: var(--ink);
   font-size: 1.0625rem;
+}
+
+.team-time.soon,
+.team-time.soon .num {
+  color: var(--danger);
 }
 
 /* 副券用贴纸黄，一眼看出能点 */
@@ -662,11 +765,10 @@ h2 {
   font-size: var(--t-sm);
 }
 
+/* 平板和手机横屏仍是一行三个，只收窄间距；700 以下才两个 */
 @media (max-width: 960px) {
   .grid {
-    --shelf-gap: 24px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 44px var(--shelf-gap);
+    column-gap: 16px;
   }
   .steps {
     grid-template-columns: 1fr;
@@ -719,6 +821,23 @@ h2 {
   }
 }
 
+/* 宽屏：盒子放大，略微探出版心，把右上方的空地填起来 */
+@media (min-width: 1360px) {
+  .hero-grid {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 40px;
+  }
+  .hero-copy p {
+    max-width: 17em;
+  }
+  .hero-shelf {
+    margin-right: -56px;
+  }
+  :global(html.xray-open .hero-shelf) {
+    margin-right: 0;
+  }
+}
+
 @media (min-width: 2300px) {
   .hero-copy h1 {
     font-size: 11.5rem;
@@ -763,6 +882,23 @@ h2 {
   }
   .steps {
     margin-top: 20px;
+  }
+}
+
+@media (max-width: 700px) {
+  .rest.full-3 {
+    display: grid;
+  }
+  .rest.full-2 {
+    display: none;
+  }
+  .rest.wide {
+    grid-column: auto;
+  }
+  .grid {
+    --shelf-gap: 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 44px var(--shelf-gap);
   }
 }
 
@@ -861,5 +997,28 @@ h2 {
   outline: 3px solid var(--ink);
   outline-offset: -9px;
   border-radius: 14px;
+}
+
+/* 旧系统没有容器查询，主视觉的小盒子单独收一收，贴纸才不压住名字 */
+@supports not (container-type: inline-size) {
+  @media (max-width: 560px) {
+    .hero-slot :deep(.was) {
+      display: none;
+    }
+    .hero-slot :deep(.line) {
+      font-size: 0.6875rem;
+    }
+    .hero-slot :deep(.name) {
+      font-size: 0.9375rem;
+    }
+    .hero-slot :deep(.sticker) {
+      bottom: 34px;
+      width: 54px;
+      height: 54px;
+    }
+    .hero-slot :deep(.sticker b) {
+      font-size: 1rem;
+    }
+  }
 }
 </style>

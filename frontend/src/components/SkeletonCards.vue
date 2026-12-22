@@ -1,13 +1,13 @@
 <script setup lang="ts">
-/** 列表加载占位：形状与拼团票、订单卡片一致，加载完页面不跳动 */
-defineProps<{ kind: 'ticket' | 'order'; count: number; label: string }>()
+/** 列表加载占位：形状与拼团票、订单卡片、商品页的拼团一致，加载完页面不跳动 */
+defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>()
 </script>
 
 <template>
   <div class="skeletons" :class="`as-${kind}`" role="status">
     <span class="visually-hidden">{{ label }}</span>
     <div v-for="i in count" :key="i" class="card" aria-hidden="true">
-      <span class="art" />
+      <span v-if="kind !== 'team'" class="art" />
       <span class="lines"><i /><i /><i /></span>
     </div>
   </div>
@@ -41,6 +41,23 @@ defineProps<{ kind: 'ticket' | 'order'; count: number; label: string }>()
   height: 152px;
   padding: 16px;
   box-shadow: var(--shadow-box);
+}
+
+.as-team {
+  gap: 12px;
+}
+
+.as-team .card {
+  grid-template-columns: minmax(0, 1fr);
+  height: 80px;
+}
+
+.as-team .lines i:first-of-type {
+  height: 16px;
+}
+
+.as-team .lines i:nth-of-type(2) {
+  display: none;
 }
 
 .art {
@@ -87,10 +104,32 @@ defineProps<{ kind: 'ticket' | 'order'; count: number; label: string }>()
   }
 }
 
+/* 手机上订单卡片下面还有一行价格和按钮 */
+@media (max-width: 720px) {
+  .as-order .card {
+    grid-template-columns: 76px minmax(0, 1fr);
+    grid-template-rows: 96px 1fr;
+    height: 200px;
+  }
+  .as-order .card::after {
+    content: '';
+    grid-column: 1 / -1;
+    margin-top: 16px;
+    border-top: 2px dashed var(--line);
+  }
+}
+
 @media (max-width: 480px) {
   .as-ticket .card {
     grid-template-columns: 78px minmax(0, 1fr);
     height: 104px;
+  }
+}
+
+/* 和 TeamItem 窄栏时的上下排一样高 */
+@media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
+  .as-team .card {
+    height: 97px;
   }
 }
 </style>

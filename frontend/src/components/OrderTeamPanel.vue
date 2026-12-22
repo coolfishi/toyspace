@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import type { OrderTeam } from '@/types'
 import { formatCountdown } from '@/utils/format'
@@ -7,6 +8,7 @@ import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ team: OrderTeam; productId?: string }>()
 
+const invite = useInvite()
 const now = useNow()
 const remaining = computed(() => props.team.validEndTime - now.value)
 // 到期后即使接口还没刷新，也按已结束展示
@@ -34,10 +36,12 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </template>
       <template v-else>
         <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，还差
-        <strong class="num">{{ left }}</strong> 人 · 剩余
-        <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
-          formatCountdown(remaining)
-        }}</time>
+        <strong class="num">{{ left }}</strong> 人，<span class="keep"
+          >剩余
+          <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
+            formatCountdown(remaining)
+          }}</time></span
+        >
         <XrayNote
           label="等待成团"
           text="付款后商城调用拼团结算：结算责任链校验渠道、交易单号和付款时间（必须早于截止时间），通过后完成人数加一；满员时触发成团回调。"
@@ -56,18 +60,23 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         <span class="who">{{ m.isMe ? '我' : m.label }}</span>
         <span class="paid">{{ m.paid ? '已付款' : '待付款' }} <em v-if="m.isLeader" class="tag">团长</em></span>
       </li>
-      <li v-for="i in state === 'open' ? empty : 0" :key="`e${i}`" class="member vacant">
-        <span class="dot" aria-hidden="true">?</span>
-        <span class="who">虚位以待</span>
-        <span class="paid">等人加入</span>
+      <li v-for="i in state === 'open' ? empty : 0" :key="`e${i}`" class="seat">
+        <!-- 空位就是邀请入口 -->
+        <button v-if="productId" type="button" class="member vacant" @click="invite(productId, team.teamId)">
+          <span class="dot" aria-hidden="true">+</span>
+          <span class="who">邀请朋友</span>
+          <span class="paid">等人加入</span>
+        </button>
+        <span v-else class="member vacant">
+          <span class="dot" aria-hidden="true">?</span>
+          <span class="who">虚位以待</span>
+          <span class="paid">等人加入</span>
+        </span>
       </li>
     </ul>
 
     <p class="foot">
       <span class="num">队伍号 {{ team.teamId }}</span>
-      <RouterLink v-if="state === 'open' && productId" :to="`/products/${productId}`" class="link">
-        去商品页邀请好友参团
-      </RouterLink>
     </p>
   </div>
 </template>
@@ -113,7 +122,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 .members {
   display: grid;
   /* 每个座位一样宽，窄屏两列，宽屏排成一行 */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -154,15 +163,42 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   border: 2px solid var(--violet);
 }
 
+.keep {
+  white-space: nowrap;
+}
+
+.seat {
+  display: grid;
+}
+
+button.vacant {
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button.vacant .who {
+  color: var(--violet);
+}
+
+@media (hover: hover) {
+  button.vacant:hover {
+    border-style: solid;
+    background: var(--card);
+  }
+}
+
 .vacant {
   background: transparent;
-  border: 1.5px dashed color-mix(in srgb, var(--violet) 45%, transparent);
+  border: 1.5px dashed var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 45%, transparent);
   color: var(--graphite);
 }
 
 .vacant .dot {
   background: transparent;
-  border: 1.5px dashed color-mix(in srgb, var(--violet) 60%, transparent);
+  border: 1.5px dashed var(--violet);
+  border-color: color-mix(in srgb, var(--violet) 60%, transparent);
   color: var(--violet);
 }
 
@@ -174,6 +210,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 }
 
 .tag {
+  white-space: nowrap;
   margin-left: 2px;
   padding: 0 6px;
   border-radius: 4px;
@@ -191,6 +228,21 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   color: var(--warn);
 }
 
+/* 放得下时队伍号收到右上角，不单独占一行 */
+@media (min-width: 721px) {
+  .panel {
+    position: relative;
+  }
+  .headline {
+    padding-right: 15em;
+  }
+  .foot {
+    position: absolute;
+    top: 15px;
+    right: 16px;
+  }
+}
+
 .foot {
   display: flex;
   flex-wrap: wrap;
@@ -200,16 +252,26 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   color: var(--graphite);
 }
 
-.link {
-  position: relative;
-  color: var(--violet);
-  font-weight: 700;
-}
-
-/* 点击区域外扩，视觉大小不变 */
-.link::after {
-  content: '';
-  position: absolute;
-  inset: -11px -8px;
+/* 最窄的手机也排两列，十人团不会拉得太长 */
+@media (max-width: 350px) {
+  .panel {
+    padding-inline: 10px;
+  }
+  .members {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .member {
+    column-gap: 6px;
+    padding-inline: 6px;
+  }
+  .dot {
+    width: 24px;
+    height: 24px;
+  }
+  .tag {
+    margin-left: 0;
+    padding: 0 3px;
+  }
 }
 </style>

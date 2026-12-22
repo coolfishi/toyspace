@@ -32,7 +32,9 @@ test('透视模式：?xray=1 打开，下单链路逐步出现在面板里，可
   await expect(panel.locator('[aria-current="step"]')).toHaveText(/结算/)
 
   // 弹窗打开时面板在遮罩之上，仍可操作；关掉弹窗后用页头开关重新打开
-  await dialog.getByRole('button', { name: '继续逛逛' }).click()
+  // 刚开的团还缺人：主按钮是邀请朋友，弹窗用右上角关闭
+  await expect(dialog.getByRole('button', { name: '邀请朋友' })).toBeVisible()
+  await dialog.getByRole('button', { name: '关闭' }).click()
   await expect(dialog).toBeHidden()
   await page.getByRole('button', { name: '关闭透视模式' }).click()
   await expect(panel).toBeHidden()

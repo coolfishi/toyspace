@@ -1,5 +1,6 @@
 import type { CategoryId, Product } from '@/types'
 import { asset } from '@/utils/asset'
+import artPreviews from './artPreviews.json'
 
 export const categories: { id: CategoryId; name: string }[] = [
   { id: 'naruto', name: '火影忍者' },
@@ -10,9 +11,20 @@ export function categoryName(id: CategoryId): string {
   return categories.find((c) => c.id === id)?.name ?? ''
 }
 
+/** 图片的模糊小样，由 scripts/build-art-previews.py 生成 */
+export function artPreview(name: string): string {
+  const data = (artPreviews as Record<string, string>)[name]
+  return data ? `url(data:image/webp;base64,${data})` : 'none'
+}
+
 const labels = ['正面', '侧面', '特写']
 const images = (id: string, name: string) =>
-  labels.map((label, i) => ({ src: asset(`art/${id}-${i + 1}.webp`), alt: `${name}${label}图`, label }))
+  labels.map((label, i) => ({
+    src: asset(`art/${id}-${i + 1}.webp`),
+    alt: `${name}${label}图`,
+    label,
+    preview: artPreview(`${id}-${i + 1}`),
+  }))
 
 /** 图片与角色版权归原权利人，本站为演示项目，不是官方或授权销售渠道 */
 export const copyrightNotice =
