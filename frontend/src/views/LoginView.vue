@@ -108,6 +108,9 @@ function onQrImageError() {
   qrState.value = 'error'
 }
 
+// 横屏手机上二维码和文字左右排，用类名而不用 :has，旧系统也认识
+const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
+
 onMounted(() => {
   if (!isDemo) loadQr()
 })
@@ -120,7 +123,7 @@ onMounted(() => {
         <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId], backgroundImage: artPreview(`${artId}-3`) }" alt="" width="550" height="800" />
       </div>
 
-      <div class="panel">
+      <div class="panel" :class="{ 'with-qr': showsQr }">
         <h1>登录玩集</h1>
         <p class="lead">
           <template v-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
@@ -146,7 +149,7 @@ onMounted(() => {
           <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
         </div>
 
-        <div v-else-if="qrState === 'error'" class="method">
+        <div v-else-if="qrState === 'error'" class="method failed">
           <div class="qr-failed" role="alert">
             <p class="acc-name">二维码没有加载出来</p>
             <p class="acc-note">{{ error }}</p>
@@ -154,7 +157,7 @@ onMounted(() => {
           <button type="button" class="btn btn-primary btn-block" @click="loadQr">重新获取二维码</button>
         </div>
 
-        <div v-else class="method">
+        <div v-else class="method with-qr">
           <div class="qr">
             <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" @error="onQrImageError" />
             <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
@@ -374,8 +377,16 @@ h1 {
   .account {
     padding: 10px 14px;
   }
+  /* 加载失败时按钮放到提示右边，不被底部导航压住 */
+  .method.failed {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .qr-failed {
+    padding: 12px 16px;
+  }
   /* 二维码完整露出，说明放到右边 */
-  .method:has(.qr) {
+  .method.with-qr {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
   }
@@ -398,13 +409,13 @@ h1 {
     display: none;
   }
   /* 二维码在左，标题和说明在右 */
-  .panel:has(.qr) {
+  .panel.with-qr {
     position: relative;
     align-content: center;
     min-height: 212px;
     padding: 10px 24px 10px 224px;
   }
-  .panel:has(.qr) .method {
+  .panel.with-qr .method {
     display: block;
   }
   .panel .qr {
@@ -414,7 +425,7 @@ h1 {
   }
 }
 @media (max-height: 345px) and (max-width: 820px) and (orientation: landscape) {
-  .panel:has(.qr) {
+  .panel.with-qr {
     min-height: 190px;
   }
   .panel .qr {
