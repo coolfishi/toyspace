@@ -69,7 +69,7 @@ onMounted(load)
 </script>
 
 <template>
-  <Loading v-if="loading" />
+  <Loading v-if="loading" kind="overview" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>

@@ -10,8 +10,15 @@
     <title>玩集管理台</title>
   </head>
   <body>
+    <script>
+      // 已登录时，启动画面先画出侧栏（手机是顶栏）的样子
+      try {
+        if (localStorage.getItem('toyspace.admin.token')) document.documentElement.classList.add('signed-in')
+      } catch (e) {}
+    </script>
     <div id="app">
       <div class="boot" role="status" aria-label="正在打开管理台">
+        <div class="boot-side" aria-hidden="true"><span>玩集</span><span>TOYSPACE</span></div>
         <p>玩集管理台</p>
         <div class="boot-run"></div>
       </div>

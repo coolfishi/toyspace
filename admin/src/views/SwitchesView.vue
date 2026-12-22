@@ -63,7 +63,7 @@ onMounted(load)
 
 <template>
   <p class="muted intro">改动通过拼团服务的动态配置中心下发，所有实例立即生效，不需要重启。</p>
-  <Loading v-if="loading && !items.length" />
+  <Loading v-if="loading && !items.length" kind="settings" :rows="4" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
