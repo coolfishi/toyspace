@@ -336,4 +336,30 @@ h1 {
     text-align: center;
   }
 }
+/* 手机横屏：压掉上下留白，登录按钮留在第一屏 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .login {
+    padding-top: 12px;
+  }
+  .art {
+    min-height: 0;
+  }
+  .panel {
+    padding: 16px 28px 20px;
+  }
+  h1 {
+    font-size: 2.25rem;
+  }
+  .lead {
+    margin-top: 4px;
+    font-size: var(--t-sm);
+  }
+  .method {
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .account {
+    padding: 10px 14px;
+  }
+}
 </style>

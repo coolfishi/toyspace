@@ -233,6 +233,7 @@ onMounted(loadTeams)
 
 .hero-copy h1 span {
   display: block;
+  white-space: nowrap;
 }
 
 .hero-copy p {
@@ -681,9 +682,10 @@ h2 {
   }
   /* 四个字撑满屏宽，海报的读法 */
   .hero-copy h1 {
-    font-size: min(29vw, 12rem);
+    font-size: min(29vw, 15rem);
   }
   .hero-copy p {
+    max-width: 40em;
     margin-top: 14px;
     font-size: var(--t-md);
     line-height: 1.55;
@@ -697,6 +699,15 @@ h2 {
   }
   .shelf {
     padding-top: 96px;
+  }
+}
+
+@media (min-width: 2300px) {
+  .hero-copy h1 {
+    font-size: 11.5rem;
+  }
+  .hero-copy p {
+    font-size: 1.375rem;
   }
 }
 

@@ -393,6 +393,14 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   align-items: start;
 }
 
+/* 大显示器：照片原图宽 570，盒子不再跟着变宽，多出来的给右栏 */
+@media (min-width: 1700px) {
+  .top {
+    grid-template-columns: 760px minmax(0, 1fr);
+    gap: 72px;
+  }
+}
+
 /* 左侧大手办盒 */
 .box {
   --series: var(--naruto);

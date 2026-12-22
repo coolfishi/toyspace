@@ -130,6 +130,19 @@ input {
   border-radius: 6px;
 }
 
+/* 大显示器：版心放宽，别让内容缩在中间一条 */
+@media (min-width: 1700px) {
+  :root {
+    --maxw: 1440px;
+  }
+}
+
+@media (min-width: 2300px) {
+  :root {
+    --maxw: 1600px;
+  }
+}
+
 .container {
   width: 100%;
   max-width: var(--maxw);
