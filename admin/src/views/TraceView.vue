@@ -185,7 +185,8 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
             <span>{{ Number(order.market_type) === 1 ? '拼团' : '单独购买' }}</span>
             <span>实付 {{ fmtMoney(order.pay_amount) }}</span>
             <span v-if="team">
-              队伍 <span class="num">{{ team.team_id }}</span>：{{ team.complete_count }}/{{ team.target_count }} 人付款，截止
+              队伍
+              <RouterLink :to="{ path: '/teams', query: { keyword: team.team_id } }" class="num team-link" title="查看这个队伍">{{ team.team_id }}</RouterLink>：{{ team.complete_count }}/{{ team.target_count }} 人付款，截止
               {{ fmtTime(team.valid_end_time) }}
             </span>
           </p>
@@ -288,6 +289,18 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   .recent a:hover {
     background: var(--row-hover);
   }
+}
+
+.team-link {
+  position: relative;
+  color: var(--violet);
+}
+
+/* 点击范围外扩，视觉大小不变 */
+.team-link::after {
+  content: '';
+  position: absolute;
+  inset: -8px -6px;
 }
 
 .facts {
