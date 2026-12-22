@@ -236,7 +236,7 @@ onMounted(load)
         <span class="spacer" />
         <button type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
       </div>
-      <StateNote v-if="!activities.length" title="还没有活动" detail="先建一条优惠规则，再新增活动。" />
+      <StateNote v-if="!activities.length" title="还没有活动" :detail="discounts.length ? '点右上角“新增活动”，建第一个。' : '先建一条优惠规则，再新增活动。'" />
       <div v-else class="table-wrap">
         <table v-cards>
           <thead>

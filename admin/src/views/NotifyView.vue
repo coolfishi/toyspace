@@ -104,7 +104,7 @@ useQueryChange(() => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status ? '没有符合条件的通知任务' : '还没有通知任务'">
+  <StateNote v-else-if="data && !data.list.length" :title="status ? '没有符合条件的通知任务' : '还没有通知任务'" :detail="status ? undefined : '拼团成团或退单后，会在这里生成通知。'">
     <button v-if="status" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">

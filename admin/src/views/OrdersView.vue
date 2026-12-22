@@ -97,7 +97,7 @@ useQueryChange(() => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的订单' : '还没有订单'">
+  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的订单' : '还没有订单'" :detail="status || keyword ? undefined : '有人在商城下单后，会出现在这里。'">
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
