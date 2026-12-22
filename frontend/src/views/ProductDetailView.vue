@@ -788,6 +788,12 @@ h1 {
   display: none;
 }
 
+@keyframes bar-in {
+  from {
+    transform: translateY(-100%);
+  }
+}
+
 /* 横屏手机太矮，不再多占一条 */
 @media (min-width: 721px) and (min-height: 561px) {
   .buy-bar {
@@ -804,13 +810,11 @@ h1 {
     background: var(--card);
     box-shadow: 0 10px 24px -16px rgba(22, 26, 58, 0.45);
     visibility: hidden;
-    transform: translateY(-100%);
-    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.25s;
   }
+  /* 只在滑出时有动画：用 transition 的话，转屏或缩放窗口跨过断点时会闪一下 */
   .buy-bar.passed {
     visibility: visible;
-    transform: none;
-    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+    animation: bar-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .buy-bar .btn {
     height: 44px;
