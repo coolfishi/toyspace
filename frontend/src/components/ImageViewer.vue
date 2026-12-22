@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { nextTick, onBeforeUnmount, reactive, ref } from 'vue'
+import { useBackOnline } from '@/composables/useBackOnline'
 import type { ProductImage } from '@/types'
 
 /** 全屏看完整照片：左右滑、方向键、按钮都能翻，点空白处或 Esc 关闭 */
@@ -15,7 +16,18 @@ const closing = ref(false)
 const dragY = ref(0)
 const dragging = ref(false)
 
+/** 没加载出来的图，和重新加载的次数（换一个 key 就会重新请求） */
+const failed = reactive(new Set<string>())
+const round = ref(0)
+function reload() {
+  failed.clear()
+  round.value++
+}
+useBackOnline(() => failed.size && reload())
+
 async function open(i: number) {
+  // 上次没出来的，这次打开再试
+  if (failed.size) reload()
   shown.value = true
   closing.value = false
   dragY.value = 0
@@ -126,7 +138,21 @@ function onKeydown(e: KeyboardEvent) {
         @pointercancel="onUp"
       >
         <div v-for="(img, i) in images" :key="img.src" class="slide" :aria-hidden="i !== current" @click.self="close">
-          <img :src="img.src" :alt="img.alt" />
+          <div v-if="failed.has(img.src)" class="failed" role="status">
+            <p>这张照片没有加载出来</p>
+            <button type="button" class="btn btn-secondary" @click="reload">重新加载</button>
+          </div>
+          <img
+            v-else
+            :key="round"
+            :src="img.src"
+            :alt="img.alt"
+            :style="{ backgroundImage: img.preview }"
+            width="550"
+            height="800"
+            data-own-error
+            @error="failed.add(img.src)"
+          />
         </div>
       </div>
       <p class="cap" aria-live="polite">
@@ -214,12 +240,27 @@ function onKeydown(e: KeyboardEvent) {
   scroll-snap-stop: always;
 }
 
-/* 照片原高 800，不放大到发糊 */
+.failed {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* 照片原高 800，不放大到发糊；没到之前先显示模糊小样 */
 .slide img {
-  max-width: 100%;
-  max-height: min(calc(100vh - 120px - env(safe-area-inset-bottom)), 880px);
-  max-height: min(calc(100dvh - 120px - env(safe-area-inset-bottom)), 880px);
+  --room: calc(100vh - 120px - env(safe-area-inset-bottom));
+  width: min(100%, 580px, calc(var(--room) * 0.6875));
+  height: auto;
+  aspect-ratio: auto 550 / 800;
+  background: center / cover;
   border-radius: 10px;
+}
+
+@supports (height: 100dvh) {
+  .slide img {
+    --room: calc(100dvh - 120px - env(safe-area-inset-bottom));
+  }
 }
 
 .cap {
@@ -300,8 +341,12 @@ function onKeydown(e: KeyboardEvent) {
     padding: 8px 0;
   }
   .slide img {
-    max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px);
+    --room: calc(100vh - 16px);
+  }
+  @supports (height: 100dvh) {
+    .slide img {
+      --room: calc(100dvh - 16px);
+    }
   }
   .cap {
     left: auto;

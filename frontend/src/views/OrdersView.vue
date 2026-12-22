@@ -372,13 +372,16 @@ onMounted(async () => {
     <template v-else>
       <ul class="list">
         <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o).tone}`">
-          <RouterLink v-if="o.productId" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
-            <img v-if="thumbOf(o)" :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
+          <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
+            <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
-          <div v-else class="thumb" aria-hidden="true" />
+          <!-- 商城里已经没有这件商品：一只空盒 -->
+          <div v-else class="thumb gone" aria-hidden="true">
+            <svg viewBox="0 0 32 40"><rect x="2" y="2" width="28" height="36" rx="4" /><path d="M2 10h28" /><rect x="7" y="15" width="18" height="18" rx="2" /></svg>
+          </div>
           <div class="main">
             <p class="name">
-              <RouterLink v-if="o.productId" :to="`/products/${o.productId}`">
+              <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`">
                 <span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}
               </RouterLink>
               <template v-else>{{ o.productName }}</template>
@@ -423,7 +426,7 @@ onMounted(async () => {
               >
                 {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
               </button>
-              <RouterLink v-if="o.status === 'CLOSE' && o.productId" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+              <RouterLink v-if="o.status === 'CLOSE' && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
                 重新下单
               </RouterLink>
             </div>
@@ -577,6 +580,19 @@ h1 {
   border-radius: 10px;
   background: var(--plinth);
   overflow: hidden;
+}
+
+.thumb.gone {
+  display: grid;
+  place-items: center;
+}
+
+.gone svg {
+  width: 34%;
+  fill: none;
+  stroke: var(--graphite);
+  stroke-width: 2;
+  opacity: 0.55;
 }
 
 .thumb img {
