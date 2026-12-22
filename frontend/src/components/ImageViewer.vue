@@ -10,9 +10,15 @@ const dialog = ref<HTMLDialogElement | null>(null)
 const track = ref<HTMLElement | null>(null)
 const current = ref(0)
 const shown = ref(false)
+/** 正在淡出 */
+const closing = ref(false)
+const dragY = ref(0)
+const dragging = ref(false)
 
 async function open(i: number) {
   shown.value = true
+  closing.value = false
+  dragY.value = 0
   current.value = i
   await nextTick()
   dialog.value?.showModal()
@@ -31,11 +37,50 @@ onBeforeUnmount(() => {
   if (shown.value) document.body.style.overflow = ''
 })
 
+function reducedMotion() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** 淡出后再真正关掉 */
+function close() {
+  if (closing.value) return
+  if (reducedMotion()) {
+    dialog.value?.close()
+    return
+  }
+  closing.value = true
+  setTimeout(() => dialog.value?.close(), 180)
+}
+
+/** 手机上往下划关闭；左右滑仍由浏览器翻页（touch-action: pan-x） */
+let start: { x: number; y: number; at: number } | null = null
+function onDown(e: PointerEvent) {
+  start = e.pointerType === 'touch' && e.isPrimary ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null
+}
+function onMove(e: PointerEvent) {
+  if (!start || !e.isPrimary) return
+  const dy = e.clientY - start.y
+  if (!dragging.value) {
+    if (dy < 10 || dy < Math.abs(e.clientX - start.x)) return
+    dragging.value = true
+  }
+  dragY.value = Math.max(0, dy)
+}
+function onUp(e: PointerEvent) {
+  if (!start) return
+  const speed = dragY.value / Math.max(16, e.timeStamp - start.at)
+  start = null
+  if (!dragging.value) return
+  dragging.value = false
+  if (e.type === 'pointerup' && (dragY.value > 110 || (dragY.value > 30 && speed > 0.5))) close()
+  else dragY.value = 0
+}
+
 function go(step: number) {
   const el = track.value
   const next = current.value + step
   if (!el || next < 0 || next >= props.images.length) return
-  const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const smooth = !reducedMotion()
   current.value = next
   el.scrollTo({ left: next * el.clientWidth, behavior: smooth ? 'smooth' : 'instant' })
 }
@@ -59,16 +104,34 @@ function onKeydown(e: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <dialog v-if="shown" ref="dialog" class="viewer" aria-label="商品大图" @close="onClosed" @keydown="onKeydown">
-      <div ref="track" class="track" @scroll.passive="onScroll">
-        <div v-for="(img, i) in images" :key="img.src" class="slide" :aria-hidden="i !== current" @click.self="dialog?.close()">
+    <dialog
+      v-if="shown"
+      ref="dialog"
+      class="viewer"
+      :class="{ closing, dragging }"
+      :style="{ '--drag': `${dragY}px`, '--away': Math.min(1, dragY / 320) }"
+      aria-label="商品大图"
+      @cancel.prevent="close"
+      @close="onClosed"
+      @keydown="onKeydown"
+    >
+      <div
+        ref="track"
+        class="track"
+        @scroll.passive="onScroll"
+        @pointerdown="onDown"
+        @pointermove="onMove"
+        @pointerup="onUp"
+        @pointercancel="onUp"
+      >
+        <div v-for="(img, i) in images" :key="img.src" class="slide" :aria-hidden="i !== current" @click.self="close">
           <img :src="img.src" :alt="img.alt" />
         </div>
       </div>
       <p class="cap" aria-live="polite">
         {{ images[current]?.label }} <span class="num">{{ current + 1 }}/{{ images.length }}</span>
       </p>
-      <button type="button" class="ctl close" aria-label="关闭大图" @click="dialog?.close()">
+      <button type="button" class="ctl close" aria-label="关闭大图" @click="close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
       <button type="button" class="ctl prev" aria-label="上一张" :disabled="current === 0" @click="go(-1)">
@@ -90,9 +153,29 @@ function onKeydown(e: KeyboardEvent) {
   margin: 0;
   padding: 0;
   border: 0;
-  background: var(--ink-deep, #05071c);
+  /* 往下划时背景变淡，露出后面的商品页 */
+  background: rgb(5 7 28 / calc(1 - var(--away, 0) * 0.6));
   color: #fff;
   overflow: hidden;
+  transition: opacity 0.18s ease-in, background-color 0.2s;
+}
+
+.viewer::backdrop {
+  background: transparent;
+}
+
+.viewer.closing {
+  opacity: 0;
+}
+
+.viewer.dragging,
+.viewer.dragging .track {
+  transition: none;
+}
+
+.viewer.dragging .ctl,
+.viewer.dragging .cap {
+  opacity: 0;
 }
 
 .viewer[open] {
@@ -110,6 +193,9 @@ function onKeydown(e: KeyboardEvent) {
   height: 100%;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
+  touch-action: pan-x pinch-zoom;
+  transform: translateY(var(--drag, 0)) scale(calc(1 - var(--away, 0) * 0.12));
+  transition: transform 0.2s ease-out;
   scrollbar-width: none;
 }
 
