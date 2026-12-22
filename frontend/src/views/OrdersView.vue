@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
@@ -24,6 +24,7 @@ const PAGE_SIZE = 5
 
 const session = useSessionStore()
 const toast = useToastStore()
+const route = useRoute()
 const router = useRouter()
 
 const orders = ref<Order[]>([])
@@ -39,6 +40,28 @@ const refunding = ref(false)
 const refundError = ref('')
 
 const pendingPay = ref(readPendingPayment())
+
+// 支付宝付款后带着订单号跳回来：付款通知可能晚几秒到，先等结果，别让人以为没付上又付一次。
+// 地址里的参数只决定显示什么，付没付款以服务器返回的订单状态为准
+const returned = String(route.query.out_trade_no ?? '')
+const justPaid = ref(/^[\w-]{6,64}$/.test(returned))
+const paidOrder = ref<Order | null>(null)
+// 支付页是新开的窗口，付完可以直接关掉
+const inPayWindow = window.name === PAY_WINDOW
+if (justPaid.value) {
+  pendingPay.value = { productId: '', since: Date.now(), orderId: returned }
+  savePendingPayment(pendingPay.value)
+}
+
+function isConfirming(o: Order) {
+  return justPaid.value && isUnpaid(o) && pendingPay.value?.orderId === o.orderId
+}
+
+function stopWaiting() {
+  clearPendingPayment()
+  pendingPay.value = null
+  justPaid.value = false
+}
 
 // 继续付款
 const paying = ref<string | null>(null)
@@ -134,6 +157,9 @@ async function loadFirst() {
     lastId.value = page.lastId
     hasMore.value = page.hasMore
     state.value = 'ready'
+    settlePending()
+    // 地址里的订单号不是这个账号的，就不等了
+    if (justPaid.value && !orders.value.some(isConfirming)) stopWaiting()
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     loadError.value = errorMessage(e)
@@ -159,6 +185,21 @@ async function loadMore() {
   }
 }
 
+/** 等待中的那笔订单有结果了就收尾 */
+function settlePending() {
+  const pending = pendingPay.value
+  if (!pending) return
+  const settled = orders.value.find(
+    (o) => (pending.orderId ? o.orderId === pending.orderId : o.productId === pending.productId && o.orderTime >= pending.since - 60_000) && !isUnpaid(o),
+  )
+  if (!settled) return
+  const showBanner = justPaid.value && settled.status !== 'CLOSE'
+  stopWaiting()
+  if (showBanner) paidOrder.value = settled
+  else if (settled.status === 'CLOSE') toast.show('支付未完成，订单已关闭。', 'info')
+  else toast.show('付款结果已确认。', 'success')
+}
+
 /** 静默刷新已加载的订单（用于退款处理中、待确认支付） */
 async function refreshLoaded(): Promise<boolean> {
   if (!session.user) return true
@@ -167,20 +208,7 @@ async function refreshLoaded(): Promise<boolean> {
   orders.value = page.orders
   lastId.value = page.lastId
   hasMore.value = page.hasMore
-  if (pendingPay.value) {
-    const since = pendingPay.value.since - 60_000
-    const paid = page.orders.find(
-      (o) =>
-        (pendingPay.value?.orderId ? o.orderId === pendingPay.value.orderId : o.productId === pendingPay.value?.productId && o.orderTime >= since) &&
-        o.status !== 'PAY_WAIT' &&
-        o.status !== 'CREATE',
-    )
-    if (paid) {
-      clearPendingPayment()
-      pendingPay.value = null
-      toast.show(paid.status === 'CLOSE' ? '支付未完成，订单已关闭。' : '付款结果已确认。', paid.status === 'CLOSE' ? 'info' : 'success')
-    }
-  }
+  settlePending()
   return !needsWatching.value
 }
 
@@ -189,7 +217,7 @@ const needsWatching = computed(
     !!pendingPay.value ||
     orders.value.some((o) => o.status === 'WAIT_REFUND' || (o.status === 'PAY_SUCCESS' && !!o.team && o.team.state !== 'done')),
 )
-const watcher = usePolling(refreshLoaded, api.mode === 'demo' ? 3000 : 8000, 10 * 60_000)
+const watcher = usePolling(refreshLoaded, api.mode === 'demo' || justPaid.value ? 3000 : 8000, 10 * 60_000)
 watch(needsWatching, (v) => (v ? watcher.start() : watcher.stop()))
 
 function askRefund(order: Order) {
@@ -250,6 +278,8 @@ const suggestions = computed(() => {
 })
 
 onMounted(async () => {
+  // 支付宝带回来的一长串参数用完就从地址栏去掉
+  if (returned) router.replace({ path: route.path })
   await loadFirst()
   if (needsWatching.value) watcher.start()
 })
@@ -264,11 +294,27 @@ onMounted(async () => {
 
     <div v-if="pendingPay" class="pending" role="status">
       <span class="spinner" aria-hidden="true" />
-      <p>
+      <p v-if="justPaid">
+        <strong>正在确认付款结果</strong><br />
+        通常只要几秒，这里会自动更新，不用重复付款。
+      </p>
+      <p v-else>
         请在支付页完成付款，付款结果确认后订单状态会自动更新。<br />
         <small>支付宝页面提示“用户未登录”时，关掉那个页面，在下面的订单上重新点“去付款”即可。</small>
       </p>
-      <button type="button" class="btn btn-quiet" @click="clearPendingPayment(); pendingPay = null">不再等待</button>
+      <button type="button" class="btn btn-quiet" @click="stopWaiting">不再等待</button>
+    </div>
+
+    <div v-if="paidOrder" class="pending paid" role="status">
+      <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="currentColor" />
+        <path d="M14 25l7 7 13-15" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <p>
+        <strong>付款成功</strong><br />
+        {{ paidOrder.team?.state === 'open' ? '名额已锁定，把商品分享给朋友，人齐就成团。' : '订单已支付，等待发货。' }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
+      </p>
+      <button type="button" class="btn btn-quiet" @click="paidOrder = null">知道了</button>
     </div>
 
     <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
@@ -286,7 +332,7 @@ onMounted(async () => {
 
     <template v-else>
       <ul class="list">
-        <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${orderStatusView(o).tone}`">
+        <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o).tone}`">
           <RouterLink v-if="o.productId" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
             <img v-if="thumbOf(o)" :src="thumbOf(o)" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
@@ -303,8 +349,8 @@ onMounted(async () => {
               <span class="no">订单号 <span class="num">{{ o.orderId }}</span></span>
             </p>
             <p class="status">
-              <span class="badge">{{ orderStatusView(o).label }}</span>
-              <span v-if="orderStatusView(o).note" class="note">{{ orderStatusView(o).note }}</span>
+              <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o).label }}</span>
+              <span v-if="orderStatusView(o).note && !isConfirming(o)" class="note">{{ orderStatusView(o).note }}</span>
               <button
                 v-if="o.team"
                 type="button"
@@ -320,7 +366,7 @@ onMounted(async () => {
           <div class="side">
             <PriceTag :value="o.payAmount" />
             <button
-              v-if="isUnpaid(o)"
+              v-if="isUnpaid(o) && !isConfirming(o)"
               type="button"
               class="btn btn-primary btn-small"
               :disabled="!!paying"
@@ -330,7 +376,7 @@ onMounted(async () => {
               {{ paying === o.orderId ? '正在打开' : '去付款' }}
             </button>
             <button
-              v-if="canRefund(o)"
+              v-if="canRefund(o) && !isConfirming(o)"
               type="button"
               class="btn btn-secondary btn-small"
               @click="askRefund(o)"
@@ -444,6 +490,15 @@ h1 {
 .pending p {
   flex: 1 1 240px;
   color: var(--ink);
+}
+
+.pending.paid {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.pending .btn {
+  margin-left: auto;
 }
 
 .list {
