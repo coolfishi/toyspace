@@ -350,3 +350,27 @@ input {
     background-position: 170% 0;
   }
 }
+
+/* 手办图在货架和商品页之间放大、缩回（router/figureTransition.ts） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+}
+
+::view-transition-group(figure) {
+  animation-duration: 0.36s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-old(figure),
+::view-transition-new(figure) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  border-radius: 12px;
+}
+
+.figure-morph header.bar {
+  view-transition-name: site-header;
+}

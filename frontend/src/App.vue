@@ -16,6 +16,8 @@ watch(
   () => route.path,
   () => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    // 手办图正在两页之间过渡，不再叠一层淡入
+    if (document.documentElement.classList.contains('figure-morph')) return
     main.value?.animate?.({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' })
   },
   { flush: 'post' },
