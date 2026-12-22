@@ -391,6 +391,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
     </div>
 
     <CheckoutDialog
+      :target-count="targetCount"
       v-if="market && session.user"
       :open="checkoutOpen"
       :product="product"

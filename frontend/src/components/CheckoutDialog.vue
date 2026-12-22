@@ -17,6 +17,8 @@ const props = defineProps<{
   market: MarketInfo
   request: PurchaseRequest | null
   user: User
+  /** 几人成团；还没查到时为空 */
+  targetCount?: number | null
 }>()
 const emit = defineEmits<{ close: []; changed: []; unauthorized: [] }>()
 
@@ -37,6 +39,19 @@ const amount = computed(() =>
 )
 const team = computed(() => props.market.teams.find((t) => t.teamId === props.request?.teamId))
 
+// 确认时先看清自己坐哪个位置：开团坐第一个，参团接在已有的人后面
+const seats = computed(() => {
+  if (props.request?.type === 'single') return null
+  if (props.request?.type === 'join') {
+    const t = team.value
+    return t && t.lockCount < t.targetCount ? { total: t.targetCount, filled: t.lockCount, you: t.lockCount + 1 } : null
+  }
+  const total = props.targetCount
+  return total ? { total, filled: 0, you: 1 } : null
+})
+const leftAfterMe = computed(() => (team.value ? team.value.targetCount - team.value.lockCount - 1 : 0))
+const showSeats = computed(() => !!seats.value && seats.value.total <= 5)
+
 const copy = computed(() => {
   switch (props.request?.type) {
     case 'single':
@@ -46,7 +61,7 @@ const copy = computed(() => {
         title: '确认参与拼团',
         action: '确认参团',
         note: team.value
-          ? `加入 ${team.value.ownerLabel} 的拼团，还差 ${team.value.targetCount - team.value.lockCount} 人。`
+          ? `加入 ${team.value.ownerLabel} 的拼团，${leftAfterMe.value > 0 ? `你加入后还差 ${leftAfterMe.value} 人` : '你正好补上最后一个名额'}。`
           : '加入这个拼团。',
       }
     default:
@@ -227,13 +242,19 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       :image="product.images[0].src"
       :line="product.line"
       :name="characterName(product)"
-      :sub="product.size"
+      :sub="product.size.replace(/（.*?）/g, '')"
       :price="amount"
       :tone="request?.type === 'single' ? 'ink' : 'violet'"
     />
 
     <template v-if="phase === 'confirm'">
-      <p class="note">{{ copy.note }}</p>
+      <div class="plan" :class="{ seated: showSeats }">
+        <SeatRow v-if="seats && showSeats" v-bind="seats" />
+        <div>
+          <p>{{ copy.note }}</p>
+          <p v-if="request?.type !== 'single'" class="refund">到期没凑齐，付的钱原路退回。</p>
+        </div>
+      </div>
       <p v-if="api.mode === 'live'" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
     </template>
 
@@ -308,6 +329,37 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 <style scoped>
 .note {
   margin-top: 16px;
+}
+
+.plan {
+  margin-top: 16px;
+}
+
+.plan.seated {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+}
+
+.plan :deep(.seat) {
+  width: 40px;
+  height: 45px;
+}
+
+.plan .refund {
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--graphite);
+}
+
+/* 位置多时排在文字上面 */
+@media (max-width: 480px) {
+  .plan.seated {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    gap: 10px;
+  }
 }
 
 .hint,
