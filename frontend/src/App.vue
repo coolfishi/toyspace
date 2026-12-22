@@ -4,10 +4,12 @@ import { isWechat } from '@/utils/wechat'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
+import StateBlock from '@/components/StateBlock.vue'
 import TabBar from '@/components/TabBar.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { appConfig } from '@/config/env'
 import { copyrightNotice } from '@/data/products'
+import { firstPageFailed } from '@/router/loadFailure'
 import { asset } from '@/utils/asset'
 import XrayPanel from '@/xray/XrayPanel.vue'
 
@@ -25,6 +27,8 @@ watch(
   { flush: 'post' },
 )
 
+const reload = () => window.location.reload()
+
 const isLive = appConfig.mode === 'live'
 
 // 邀请链接多半在微信里打开：一进来就提醒换浏览器，别等到付款才发现
@@ -36,6 +40,9 @@ const showWechatTip = isLive && isWechat()
   <AppHeader />
   <main id="main" ref="main" tabindex="-1">
     <WechatTip v-if="showWechatTip" />
+    <div v-if="firstPageFailed" class="container failed">
+      <StateBlock kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。" action-label="重新加载" @action="reload" />
+    </div>
     <RouterView />
   </main>
   <footer class="site-footer">
@@ -65,6 +72,10 @@ const showWechatTip = isLive && isWechat()
   border-radius: 999px;
   background: var(--ink);
   color: #fff;
+}
+
+.failed {
+  padding-block: 48px;
 }
 
 .skip:focus {

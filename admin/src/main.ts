@@ -6,6 +6,8 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { handleUnauthorized, session } from './api'
 import App from './App.vue'
 import { vCards } from './cards'
+import { setupLoadFailure } from './router/loadFailure'
+import { toast } from './toast'
 import './styles/base.css'
 
 const router = createRouter({
@@ -40,6 +42,8 @@ handleUnauthorized(() => {
   const current = router.currentRoute.value
   if (current.name !== 'login') router.push({ name: 'login', query: { redirect: current.fullPath } })
 })
+
+setupLoadFailure(router, (text) => toast(text, 'error'))
 
 const app = createApp(App).directive('cards', vCards).use(router)
 // iOS Safari 要有触摸监听才会应用 :active，按下的反馈靠它

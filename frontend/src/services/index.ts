@@ -1,3 +1,4 @@
+import { safeLocalStorage } from '@/utils/storage'
 import { appConfig } from '@/config/env'
 import type { Order } from '@/types'
 import { demoEndpointOf } from '@/xray/mechanisms'
@@ -8,7 +9,7 @@ import { ApiError } from './http'
 import { createLiveApi } from './live/liveApi'
 import type { ShopApi } from './types'
 
-const demo = appConfig.mode === 'demo' ? createDemoApi({ storage: window.localStorage }) : null
+const demo = appConfig.mode === 'demo' ? createDemoApi({ storage: safeLocalStorage() }) : null
 
 /**
  * 透视模式的旁路：演示模式把每次调用记成“模拟请求”（真实模式由 http.ts 记录真实请求），

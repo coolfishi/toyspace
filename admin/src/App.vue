@@ -2,11 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearToken, session } from './api'
+import StateNote from './components/StateNote.vue'
+import { firstPageFailed } from './router/loadFailure'
 import { toasts } from './toast'
 
 const route = useRoute()
 const router = useRouter()
 const navOpen = ref(false)
+const reload = () => window.location.reload()
 const inShell = computed(() => route.name !== 'login' && !!session.token)
 
 const groups = [
@@ -82,11 +85,19 @@ function logout() {
         <h1>{{ route.meta.title }}</h1>
       </header>
       <main class="content">
+        <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
+          <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
+        </StateNote>
         <RouterView />
       </main>
     </div>
   </div>
-  <RouterView v-else />
+  <RouterView v-else-if="!firstPageFailed" />
+  <main v-else class="content">
+    <StateNote kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
+      <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
+    </StateNote>
+  </main>
 
   <TransitionGroup name="toast" tag="div" class="toasts" aria-live="polite">
     <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">
