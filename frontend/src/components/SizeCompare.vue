@@ -8,12 +8,21 @@ const props = defineProps<{ product: Product }>()
 const FLOOR = 206
 const height = computed(() => Number(/(\d+)\s*mm/.exec(props.product.size)?.[1] ?? 0))
 const chibi = computed(() => props.product.line.includes('粘土人'))
+
+const CAN = 115
+const CARD = 86
+function versus(name: string, other: number) {
+  const diff = height.value - other
+  return diff === 0 ? { text: `和${name}一样高` } : { text: `比${name}${diff > 0 ? '高' : '矮'}`, mm: Math.abs(diff) }
+}
+const facts = computed(() => [versus('易拉罐', CAN), versus('银行卡', CARD)])
 const ticks = [0, 50, 100, 150, 200]
 </script>
 
 <template>
   <figure v-if="height" class="size" :class="product.category">
-    <svg viewBox="0 0 300 230" role="img" :aria-label="`大小对照：手办高 ${height} 毫米，易拉罐高 115 毫米，银行卡高 86 毫米`">
+    <div class="body">
+    <svg viewBox="0 0 300 230" role="img" :aria-label="`大小对照：手办高 ${height} 毫米，易拉罐高 ${CAN} 毫米，银行卡高 ${CARD} 毫米`">
       <g class="ruler">
         <g v-for="t in ticks" :key="t">
           <line x1="30" x2="296" :y1="FLOOR - t" :y2="FLOOR - t" :class="{ floor: t === 0 }" />
@@ -51,14 +60,18 @@ const ticks = [0, 50, 100, 150, 200]
         <text x="263" y="223">银行卡</text>
       </g>
     </svg>
-    <figcaption>按同一比例画，剪影只表示高度。</figcaption>
+    <figcaption>
+      <p v-for="f in facts" :key="f.text" class="fact">{{ f.text }} <span v-if="f.mm" class="gap"><b class="num">{{ f.mm }}</b> mm</span></p>
+      <p class="note">按同一比例画，剪影只表示高度。</p>
+    </figcaption>
+    </div>
   </figure>
 </template>
 
 <style scoped>
 .size {
   --line: var(--jjk);
-  width: min(100%, 420px);
+  container-type: inline-size;
   margin: 8px 0;
   padding: 16px 16px 14px;
   border-radius: 14px;
@@ -126,10 +139,57 @@ text {
   fill: none;
 }
 
+svg {
+  max-width: 420px;
+}
+
 figcaption {
-  margin-top: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+  margin-top: 10px;
+}
+
+.fact {
+  font-size: var(--t-sm);
+}
+
+.gap {
+  margin-left: 2px;
+  white-space: nowrap;
+}
+
+.fact b {
+  font-size: 1.25em;
+}
+
+.note {
+  flex-basis: 100%;
   color: var(--graphite);
   font-size: var(--t-xs);
+}
+
+/* 够宽时文字放到图右边，把整栏撑满 */
+@container (min-width: 500px) {
+  .body {
+    display: grid;
+    grid-template-columns: minmax(0, 390px) minmax(0, 1fr);
+    align-items: end;
+    gap: 24px;
+  }
+  figcaption {
+    display: grid;
+    gap: 10px;
+    margin: 0 0 6px;
+  }
+  .gap {
+    display: block;
+    margin: 0;
+  }
+  .fact b {
+    font-size: 2rem;
+    line-height: 1.1;
+  }
 }
 
 @media (max-width: 360px) {

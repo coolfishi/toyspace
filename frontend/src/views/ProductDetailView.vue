@@ -295,7 +295,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
       <div class="info">
       <section ref="buySection" class="buy" aria-labelledby="product-name">
-        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span>{{ product.maker }}</p>
+        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span></p>
         <h1 id="product-name">
           <span v-if="linePrefix" class="line-name num">{{ linePrefix }}</span>
           {{ characterName(product) }}
@@ -876,8 +876,16 @@ h1 {
 
 .about {
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  gap: 32px clamp(28px, 5vw, 64px);
+  /* 和上面的图片区、购买区同一条分栏线 */
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 32px clamp(28px, 4vw, 56px);
+}
+
+@media (min-width: 1700px) {
+  .about {
+    grid-template-columns: 760px minmax(0, 1fr);
+    column-gap: 72px;
+  }
 }
 
 /* 盒背：虚线框 + 条形码，像包装盒背面的说明 */
