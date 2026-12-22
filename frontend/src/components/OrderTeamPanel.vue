@@ -53,15 +53,13 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         :class="{ me: m.isMe, unpaid: !m.paid }"
       >
         <span class="dot" aria-hidden="true">{{ m.isMe ? '我' : m.label.slice(0, 1).toUpperCase() }}</span>
-        <span class="who">
-          {{ m.isMe ? '我' : m.label }}
-          <em v-if="m.isLeader" class="tag">团长</em>
-        </span>
-        <span class="paid">{{ m.paid ? '已付款' : '待付款' }}</span>
+        <span class="who">{{ m.isMe ? '我' : m.label }}</span>
+        <span class="paid">{{ m.paid ? '已付款' : '待付款' }} <em v-if="m.isLeader" class="tag">团长</em></span>
       </li>
       <li v-for="i in state === 'open' ? empty : 0" :key="`e${i}`" class="member vacant">
         <span class="dot" aria-hidden="true">?</span>
         <span class="who">虚位以待</span>
+        <span class="paid">等人加入</span>
       </li>
     </ul>
 
@@ -113,8 +111,9 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 }
 
 .members {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  /* 每个座位一样宽，窄屏两列，宽屏排成一行 */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -123,12 +122,12 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .member {
   display: grid;
-  grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
+  grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
   align-items: center;
-  padding: 6px 12px 6px 6px;
-  border-radius: 999px;
+  padding: 7px 10px 7px 8px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
   background: var(--card);
   font-size: var(--t-xs);
 }
@@ -157,28 +156,27 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .vacant {
   background: transparent;
-  border: 1.5px dashed var(--graphite);
+  border: 1.5px dashed color-mix(in srgb, var(--violet) 45%, transparent);
   color: var(--graphite);
 }
 
 .vacant .dot {
-  grid-row: auto;
   background: transparent;
-  color: var(--graphite);
-}
-
-.vacant {
-  grid-template-rows: auto;
+  border: 1.5px dashed color-mix(in srgb, var(--violet) 60%, transparent);
+  color: var(--violet);
 }
 
 .who {
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .tag {
-  margin-left: 4px;
+  margin-left: 2px;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: 4px;
   background: var(--violet);
   color: #fff;
   font-style: normal;
