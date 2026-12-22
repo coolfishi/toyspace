@@ -19,6 +19,7 @@ import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
+import { code39 } from '@/utils/code39'
 import { characterName, formatCountdown } from '@/utils/format'
 import { type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
@@ -31,6 +32,7 @@ const session = useSessionStore()
 const toast = useToastStore()
 
 const product = computed(() => findProduct(props.goodsId))
+const barcode = computed(() => (product.value ? code39(product.value.id) : null))
 // 商品名拆成系列和角色两行显示
 const linePrefix = computed(() => {
   const p = product.value
@@ -298,7 +300,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <span v-if="linePrefix" class="line-name num">{{ linePrefix }}</span>
           {{ characterName(product) }}
         </h1>
-        <p class="tagline">{{ product.tagline }}</p>
+        <p class="tagline"><span v-for="part in product.tagline.match(/[^，]+，?/g)" :key="part">{{ part }}</span></p>
 
         <div v-if="!purchasability.ok" class="notice warn" role="status">
           {{ purchasability.reason }}
@@ -440,7 +442,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <div><dt>系列</dt><dd>{{ product.line }}</dd></div>
           <div><dt>官方定价</dt><dd>{{ product.officialPriceJpy.toLocaleString('zh-CN') }} 日元（本站价格为演示价）</dd></div>
         </dl>
-        <div class="barcode" aria-hidden="true" />
+        <!-- 真的条形码，扫出来是商品编号 -->
+        <div v-if="barcode" class="barcode" aria-hidden="true">
+          <svg :viewBox="`0 0 ${barcode.width} 20`" :width="barcode.width * 2" height="40" preserveAspectRatio="none" shape-rendering="crispEdges">
+            <rect v-for="b in barcode.bars" :key="b.x" :x="b.x" y="0" :width="b.w" height="20" />
+          </svg>
+          <span class="num">{{ product.id }}</span>
+        </div>
       </div>
     </section>
 
@@ -668,6 +676,11 @@ h1 {
   color: var(--graphite);
   font-size: var(--t-lg);
   max-width: 28em;
+}
+
+/* 放不下时只在逗号后换行，不把词拆开 */
+.tagline span {
+  display: inline-block;
 }
 
 .price-box {
@@ -902,10 +915,21 @@ h1 {
 }
 
 .barcode {
-  width: 160px;
-  height: 36px;
+  display: inline-grid;
+  justify-items: center;
+  gap: 4px;
   margin-top: 16px;
-  background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 4px, var(--ink) 4px 5px, transparent 5px 8px, var(--ink) 8px 11px, transparent 11px 12px);
+}
+
+.barcode svg {
+  display: block;
+  fill: var(--ink);
+}
+
+.barcode .num {
+  font-size: var(--t-xs);
+  letter-spacing: 0.3em;
+  text-indent: 0.3em;
 }
 
 .block {
