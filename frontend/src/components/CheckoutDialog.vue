@@ -33,6 +33,8 @@ const result = ref<Result | null>(null)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
+/** 点了“查询结果”但还没到账：不是出错，平静地告诉对方再等等 */
+const notYet = ref(false)
 
 const amount = computed(() =>
   props.request?.type === 'single' ? props.market.originalPrice : props.market.payPrice,
@@ -115,6 +117,7 @@ async function confirm() {
     } else {
       payStartedAt.value = res.startedAt
       payOrderId.value = res.orderId
+      notYet.value = false
       if (payWindow && !payWindow.closed) {
         submitPayForm(res.form, PAY_WINDOW)
         phase.value = 'waiting'
@@ -229,8 +232,8 @@ async function checkPayment(): Promise<boolean> {
 const poller = usePolling(checkPayment, 5000, 15 * 60_000)
 
 async function checkNow() {
-  const done = await checkPayment()
-  if (!done) error.value = '还没有查到付款结果。付款完成后稍等几秒再查。'
+  error.value = ''
+  notYet.value = !(await checkPayment())
 }
 
 const locked = computed(() => busy.value || phase.value === 'cashier')
@@ -265,7 +268,11 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template v-else-if="phase === 'waiting'">
       <p class="checking" aria-live="polite">
-        <span class="spinner" aria-hidden="true" /> {{ checking ? '正在查询订单…' : '等待付款中' }}
+        <span class="spinner" aria-hidden="true" />
+        <span>
+          {{ checking ? '正在查询订单…' : '等待付款中' }}
+          <small v-if="notYet">还没收到付款结果。付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
+        </span>
       </p>
       <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
       <details class="help">
@@ -379,6 +386,18 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   background: var(--violet-mist);
   color: var(--violet);
   font-weight: 700;
+}
+
+.checking .spinner {
+  flex: none;
+}
+
+.checking small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 400;
 }
 
 .help {
