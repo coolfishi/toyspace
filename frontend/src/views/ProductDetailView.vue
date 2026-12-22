@@ -355,7 +355,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="1" />
           </div>
           <p class="stats">
-            已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人
+            <template v-if="market.stats.teamCount">已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人</template>
+            <template v-else>来当这件手办的第一个团长。</template>
             <span v-if="!isLive" class="demo-tag">演示数据</span>
           </p>
           <div class="actions">

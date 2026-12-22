@@ -147,7 +147,7 @@ onMounted(loadTeams)
     <div class="container">
       <div class="teams-head">
         <h2 id="teams-title">正在拼团</h2>
-        <p>补上最后一个名额，马上成团。</p>
+        <p v-if="teamsState === 'loading' || liveTeams.length">补上最后一个名额，马上成团。</p>
       </div>
       <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock

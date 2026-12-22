@@ -30,6 +30,13 @@ onBeforeUnmount(() => window.removeEventListener('online', onOnline))
         <path d="M41 24h6" />
       </svg>
     </span>
+    <!-- 空着的座位 -->
+    <span v-if="kind === 'empty'" class="icon" aria-hidden="true">
+      <svg viewBox="0 0 32 36" width="32" height="36" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round">
+        <circle cx="16" cy="10" r="7" />
+        <path d="M3 33c0-8 5.5-13 13-13s13 5 13 13z" />
+      </svg>
+    </span>
     <div class="text">
       <p class="title">{{ title }}</p>
       <p v-if="detail" class="detail">{{ detail }}</p>
@@ -71,8 +78,9 @@ onBeforeUnmount(() => window.removeEventListener('online', onOnline))
   gap: 6px;
 }
 
-/* 没加载出来：图标、说明、按钮排一行，窄了按钮换到下面 */
-.error {
+/* 没加载出来、没有内容：图标、说明、按钮排一行，窄了按钮换到下面 */
+.error,
+.empty {
   flex-flow: row wrap;
   gap: 14px 18px;
   padding: 20px;
@@ -80,7 +88,7 @@ onBeforeUnmount(() => window.removeEventListener('online', onOnline))
   text-align: left;
 }
 
-.error .icon {
+.icon {
   display: grid;
   flex: none;
   place-items: center;
@@ -91,22 +99,21 @@ onBeforeUnmount(() => window.removeEventListener('online', onOnline))
   color: var(--danger);
 }
 
-.error .text {
+.empty .icon {
+  background: var(--violet-mist);
+  color: var(--violet);
+}
+
+.error .text,
+.empty .text {
   flex: 1 1 180px;
   justify-items: start;
   gap: 2px;
 }
 
-.state .btn {
-  margin-top: 6px;
-}
-
-.error .btn {
-  margin-top: 0;
-}
-
 @media (max-width: 480px) {
-  .error .btn {
+  .state .btn,
+  .state :slotted(.btn) {
     flex: 1 0 100%;
   }
 }
