@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
+import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
@@ -112,7 +113,7 @@ onMounted(load)
         <tbody>
           <tr v-for="o in data.list" :key="o.order_id">
             <td class="num">{{ o.order_id }}</td>
-            <td>{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></td>
+            <td class="goods"><GoodsThumb :id="o.product_id" />{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>
               <template v-if="o.market_type === 1">拼团 <span class="muted num sub">{{ o.team_id }}</span></template>

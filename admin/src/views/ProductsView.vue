@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtShortTime } from '@/api'
+import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
@@ -124,7 +125,7 @@ onMounted(load)
       </thead>
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id">
-          <td class="num">{{ s.goods_id }}</td>
+          <td class="num goods"><GoodsThumb :id="s.goods_id" />{{ s.goods_id }}</td>
           <td>{{ s.goods_name }}</td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td>

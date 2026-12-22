@@ -266,6 +266,18 @@ td a:not(.btn) {
   color: var(--violet);
 }
 
+/* 带缩略图的单元格 */
+td.goods .goods-thumb {
+  margin: -4px 10px -4px 0;
+}
+
+/* 名称下面还有一行编号时，图占左边，两行字都在右边 */
+@media (min-width: 1261px) {
+  td.goods:has(.sub) .goods-thumb {
+    float: left;
+  }
+}
+
 @media (hover: hover) {
   tbody tr:hover {
     background: var(--row-hover);
@@ -465,6 +477,13 @@ td a:not(.btn) {
   }
   .cards > tbody > tr > td[data-label='']:not([data-empty]) {
     order: 1;
+  }
+  .cards td.goods .goods-thumb {
+    margin: 0 4px 0 0;
+  }
+  /* 缩略图放在列名前面，当卡片的头像 */
+  .cards > tbody > tr > td.goods:first-child .goods-thumb {
+    order: -1;
   }
   /* 空的备注之类不占一行 */
   .cards > tbody > tr > td[data-empty] {

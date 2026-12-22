@@ -3,6 +3,7 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
+import GoodsThumb from '@/components/GoodsThumb.vue'
 import StateNote from '@/components/StateNote.vue'
 import {
   buildTimeline,
@@ -119,7 +120,8 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 
     <template v-else-if="order && timeline">
       <section class="summary" aria-label="订单摘要">
-        <div>
+        <GoodsThumb v-if="order.product_id" :id="order.product_id" />
+        <div class="about">
           <p class="muted">订单 <span class="num">{{ order.order_id }}</span></p>
           <h2>{{ order.product_name }}</h2>
           <p class="facts">
@@ -158,13 +160,22 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 .summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 24px;
+  align-items: center;
+  gap: 12px 16px;
   padding: 18px 20px;
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow-panel);
+}
+
+.summary .goods-thumb {
+  width: 56px;
+  height: 72px;
+  border-radius: 8px;
+}
+
+.summary .about {
+  flex: 1 1 200px;
 }
 
 .summary h2 {
