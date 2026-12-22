@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
+import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { usePhone } from '@/media'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
@@ -173,6 +174,7 @@ async function saveActivity() {
     actOpen.value = false
     await load()
   } catch (e) {
+    keepDraft('activity', e, actEditing.value, act)
     actError.value = e instanceof Error ? e.message : '保存失败'
   } finally {
     busy.value = false
@@ -213,6 +215,7 @@ async function saveDiscount() {
     disOpen.value = false
     await load()
   } catch (e) {
+    keepDraft('discount', e, disEditing.value, dis)
     disError.value = e instanceof Error ? e.message : '保存失败'
   } finally {
     busy.value = false
@@ -236,7 +239,20 @@ async function remove() {
   }
 }
 
-onMounted(load)
+useDrafts(load, () => {
+  const a = takeDraft<typeof act>('activity')
+  const d = takeDraft<typeof dis>('discount')
+  if (a) {
+    actEditing.value = a.id as number | null
+    Object.assign(act, a.form)
+    actOpen.value = true
+  } else if (d) {
+    disEditing.value = d.id as string | null
+    Object.assign(dis, d.form)
+    disOpen.value = true
+  }
+  return !!(a || d)
+})
 </script>
 
 <template>

@@ -5,6 +5,8 @@ const TOKEN_KEY = 'toyspace.admin.token'
 export const session = reactive({
   token: read(),
   username: '',
+  /** 用着用着登录失效了：登录页要说明为什么回到这里 */
+  expired: false,
 })
 
 function read(): string {
@@ -18,6 +20,7 @@ function read(): string {
 export function setToken(token: string, username: string) {
   session.token = token
   session.username = username
+  session.expired = false
   try {
     localStorage.setItem(TOKEN_KEY, token)
   } catch {
@@ -38,6 +41,8 @@ export class AdminError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    /** 没等到结果：改动可能已经生效，不能说成“没有保存” */
+    readonly unsure = false,
   ) {
     super(message)
   }
@@ -49,6 +54,8 @@ export function handleUnauthorized(fn: () => void) {
 }
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+  const writes = !!init.method && init.method !== 'GET' && path !== '/login'
+  const unsureText = '没有等到服务器的结果，可能已经生效。请刷新页面核对，再决定要不要重试。'
   let res: Response
   try {
     res = await fetch(`/api/admin${path}`, {
@@ -61,7 +68,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       signal: AbortSignal.timeout(15_000),
     })
   } catch (e) {
-    throw new AdminError(e instanceof DOMException && e.name === 'TimeoutError' ? '请求超时，请重试。' : '无法连接服务，请检查网络。', 0)
+    const timeout = e instanceof DOMException && e.name === 'TimeoutError'
+    if (timeout && writes) throw new AdminError(unsureText, 0, true)
+    throw new AdminError(timeout ? '请求超时，请重试。' : '无法连接服务，请检查网络。', 0)
   }
   let payload: { code?: string; info?: string; data?: T } = {}
   try {
@@ -71,9 +80,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   if (res.status === 401 && path !== '/login') {
     clearToken()
+    session.expired = true
     onUnauthorized()
     throw new AdminError('登录已失效，请重新登录。', 401)
   }
+  if (res.status === 504 && writes) throw new AdminError(unsureText, 504, true)
   if (!res.ok || payload.code !== '0000') throw new AdminError(payload.info ?? `请求失败（${res.status}）`, res.status)
   return payload.data as T
 }

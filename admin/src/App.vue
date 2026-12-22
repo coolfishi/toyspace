@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearToken, session } from './api'
+import { clearDrafts } from './formDraft'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { toasts } from './toast'
@@ -83,6 +84,8 @@ watch(
 
 function logout() {
   clearToken()
+  session.expired = false
+  clearDrafts()
   router.push('/login')
 }
 </script>

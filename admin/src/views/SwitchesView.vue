@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { api } from '@/api'
+import { AdminError, api } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
@@ -100,8 +100,9 @@ async function apply(item: Item, value: string) {
   } catch (e) {
     const why = e instanceof Error ? e.message : '更新失败'
     // 弹窗开着就写在弹窗里，离按钮近，可以直接重试
-    if (pending.value) failed.value = `没有改成：${why}`
-    else toast(`${item.label}没有改成：${why}`, 'error')
+    const unsure = e instanceof AdminError && e.unsure
+    if (pending.value) failed.value = unsure ? why : `没有改成：${why}`
+    else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error')
   } finally {
     saving.value = null
   }

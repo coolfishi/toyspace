@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, setToken } from '@/api'
+import { api, session, setToken } from '@/api'
+import { hasDraft } from '@/formDraft'
 
 const route = useRoute()
 const router = useRouter()
@@ -44,6 +45,7 @@ async function submit() {
     <form class="card" @submit.prevent="submit">
       <p class="brand"><span class="cn">玩集</span> <span class="en">TOYSPACE</span></p>
       <h1>管理台登录</h1>
+      <p v-if="session.expired" class="expired" role="status">登录已失效，请重新登录。登录后回到刚才的页面<template v-if="hasDraft()">，没保存的表单会恢复</template>。</p>
       <label class="field">
         <span>用户名</span>
         <input v-model="username" class="input" autocomplete="username" autocapitalize="off" spellcheck="false" required />
@@ -81,6 +83,12 @@ async function submit() {
   border-radius: 18px;
   background: var(--panel);
   box-shadow: 0 30px 50px -28px rgba(22, 26, 58, 0.6);
+}
+.expired {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--violet-mist);
+  font-size: 0.875rem;
 }
 .brand {
   display: flex;

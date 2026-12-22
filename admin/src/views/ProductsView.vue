@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { usePhone } from '@/media'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
@@ -100,6 +101,7 @@ async function save() {
     open.value = false
     await load()
   } catch (e) {
+    keepDraft('sku', e, editing.value, form)
     formError.value = e instanceof Error ? e.message : '保存失败'
   } finally {
     busy.value = false
@@ -122,7 +124,14 @@ async function remove() {
   }
 }
 
-onMounted(load)
+useDrafts(load, () => {
+  const draft = takeDraft<typeof form>('sku')
+  if (!draft) return false
+  editing.value = draft.id as string | null
+  Object.assign(form, draft.form)
+  open.value = true
+  return true
+})
 </script>
 
 <template>
