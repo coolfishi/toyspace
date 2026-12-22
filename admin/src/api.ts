@@ -93,6 +93,12 @@ export function fmtTime(v: unknown): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
+/** 列表里用的时间：今年的省掉年份 */
+export function fmtShortTime(v: unknown): string {
+  const s = fmtTime(v)
+  return s.startsWith(`${new Date().getFullYear()}-`) ? s.slice(5) : s
+}
+
 export function fmtMoney(v: unknown): string {
   const n = Number(v)
   return Number.isFinite(n) ? `¥${n.toFixed(2)}` : '—'

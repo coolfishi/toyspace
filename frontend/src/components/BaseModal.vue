@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -17,7 +17,7 @@ const panel = ref<HTMLElement | null>(null)
 let restoreTarget: HTMLElement | null = null
 
 const focusableSelector =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 function focusables(): HTMLElement[] {
   return panel.value ? Array.from(panel.value.querySelectorAll<HTMLElement>(focusableSelector)) : []
@@ -25,6 +25,47 @@ function focusables(): HTMLElement[] {
 
 function requestClose() {
   if (!props.locked) emit('close')
+}
+
+/** 手机底部抽屉：按住顶部往下拖可以关闭，和点 × 一样 */
+const dragY = ref(0)
+const dragging = ref(false)
+let dragStart = 0
+let trail: { y: number; at: number }[] = []
+
+function onDragStart(e: PointerEvent) {
+  if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
+  if (!window.matchMedia('(max-width: 560px)').matches) return
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  dragging.value = true
+  dragStart = e.clientY
+  trail = [{ y: e.clientY, at: e.timeStamp }]
+}
+
+function onDragMove(e: PointerEvent) {
+  if (!dragging.value) return
+  trail.push({ y: e.clientY, at: e.timeStamp })
+  const dy = Math.max(0, e.clientY - dragStart)
+  dragY.value = props.locked ? Math.min(24, dy * 0.2) : dy
+}
+
+async function onDragEnd(e: PointerEvent) {
+  if (!dragging.value) return
+  dragging.value = false
+  // 松手前 100 毫秒内的平均速度；停住再松手自然接近 0
+  const recent = trail.filter((t) => e.timeStamp - t.at <= 100)
+  const from = recent[0]
+  const speed = from ? (e.clientY - from.y) / Math.max(16, e.timeStamp - from.at) : 0
+  const height = panel.value?.offsetHeight ?? 0
+  const far = dragY.value > Math.min(140, height * 0.35)
+  const flick = speed > 0.4 && dragY.value > 24
+  if (e.type === 'pointerup' && (far || flick)) {
+    requestClose()
+    await nextTick()
+    // 关掉了就从手指松开的位置继续滑下去
+    if (!props.open) return
+  }
+  dragY.value = 0
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -56,6 +97,8 @@ watch(
   () => props.open,
   async (open) => {
     if (open) {
+      dragY.value = 0
+      dragging.value = false
       restoreTarget = document.activeElement as HTMLElement | null
       document.body.style.overflow = 'hidden'
       await nextTick()
@@ -71,6 +114,14 @@ watch(
   { immediate: true },
 )
 
+// 提交时按钮被禁用、切换步骤时按钮被换掉，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
+onUpdated(() => {
+  requestAnimationFrame(() => {
+    if (!props.open || !panel.value || panel.value.contains(document.activeElement)) return
+    panel.value.focus({ preventScroll: true })
+  })
+})
+
 onBeforeUnmount(() => {
   document.body.style.overflow = ''
 })
@@ -83,13 +134,21 @@ onBeforeUnmount(() => {
         <div
           ref="panel"
           class="panel"
+          :class="{ dragged: dragY > 0, dragging, locked }"
+          :style="{ '--drag': `${dragY}px` }"
           role="dialog"
           aria-modal="true"
           :aria-labelledby="titleId"
           tabindex="-1"
           @keydown="onKeydown"
         >
-          <header class="head">
+          <header
+            class="head"
+            @pointerdown="onDragStart"
+            @pointermove="onDragMove"
+            @pointerup="onDragEnd"
+            @pointercancel="onDragEnd"
+          >
             <h2 :id="titleId">{{ title }}</h2>
             <button class="close" type="button" :disabled="locked" aria-label="关闭" @click="requestClose">
               <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -117,16 +176,20 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(22, 26, 58, 0.55);
+  background: rgba(5, 7, 28, 0.62);
+}
+
+.panel:focus {
+  outline: none;
 }
 
 .panel {
+  position: relative;
   width: min(460px, 100%);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   background: var(--card);
   border-radius: var(--r-dialog);
-  border-top: 8px solid var(--ink);
   box-shadow: 0 24px 60px rgba(22, 26, 58, 0.35);
   padding: 24px;
 }
@@ -144,7 +207,7 @@ onBeforeUnmount(() => {
 }
 
 .head h2 {
-  font-size: 1.75rem;
+  font-size: 2rem;
 }
 
 .close {
@@ -158,10 +221,18 @@ onBeforeUnmount(() => {
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
+  transition: opacity 0.15s;
 }
 
-.close:not(:disabled):hover {
-  background: var(--plinth);
+.close:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .close:not(:disabled):hover {
+    background: var(--plinth);
+  }
 }
 
 .actions {
@@ -175,6 +246,13 @@ onBeforeUnmount(() => {
   flex: 1 1 160px;
 }
 
+/* 按钮竖着排时，主按钮放最上面，不用往下翻 */
+@media (max-width: 371px) {
+  .actions :deep(.btn-primary) {
+    order: -1;
+  }
+}
+
 @media (max-width: 560px) {
   .overlay {
     align-items: end;
@@ -183,17 +261,64 @@ onBeforeUnmount(() => {
   .panel {
     width: 100%;
     border-radius: var(--r-dialog) var(--r-dialog) 0 0;
-    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    padding: 0 20px max(20px, env(safe-area-inset-bottom));
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* 整条标题区都能拖 */
+  .head {
+    margin: 0 -20px;
+    padding: 28px 20px 16px;
+    touch-action: none;
+    user-select: none;
+  }
+  .panel.dragged {
+    transform: translateY(var(--drag));
+  }
+  .panel.dragging {
+    transition: none;
+  }
+  /* 底部抽屉的提手 */
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: var(--plinth-deep);
+    transition: opacity 0.15s;
+  }
+  /* 不能关的时候不显示提手 */
+  .panel.locked::before {
+    opacity: 0;
+  }
+}
+
+/* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
+@media (min-width: 561px) and (max-height: 500px) {
+  .panel {
+    padding-bottom: 0;
+  }
+  .actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 12px -24px 0;
+    padding: 12px 24px 16px;
+    background: var(--card);
+    box-shadow: 0 -1px 0 var(--line);
   }
 }
 
 .modal-enter-active,
 .modal-leave-active {
-  transition: opacity 0.18s ease;
+  transition: opacity 0.24s ease;
 }
 .modal-enter-active .panel,
 .modal-leave-active .panel {
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .modal-enter-from,
 .modal-leave-to {
@@ -202,5 +327,12 @@ onBeforeUnmount(() => {
 .modal-enter-from .panel,
 .modal-leave-to .panel {
   transform: translateY(16px);
+}
+
+@media (max-width: 560px) {
+  .modal-enter-from .panel,
+  .modal-leave-to .panel {
+    transform: translateY(100%);
+  }
 }
 </style>

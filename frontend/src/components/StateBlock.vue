@@ -1,19 +1,40 @@
 <script setup lang="ts">
-defineProps<{
+import { onBeforeUnmount, onMounted } from 'vue'
+
+const props = defineProps<{
   kind: 'loading' | 'empty' | 'error'
   title: string
   detail?: string
   actionLabel?: string
 }>()
-defineEmits<{ action: [] }>()
+const emit = defineEmits<{ action: [] }>()
+
+// 断网后恢复连接，自动再试一次，不用等人来点
+function onOnline() {
+  if (props.kind === 'error' && props.actionLabel) emit('action')
+}
+onMounted(() => window.addEventListener('online', onOnline))
+onBeforeUnmount(() => window.removeEventListener('online', onOnline))
 </script>
 
 <template>
   <div class="state" :class="kind" :role="kind === 'error' ? 'alert' : 'status'">
     <span v-if="kind === 'loading'" class="spinner" aria-hidden="true" />
-    <p class="title">{{ title }}</p>
-    <p v-if="detail" class="detail">{{ detail }}</p>
-    <button v-if="actionLabel" type="button" class="btn btn-secondary btn-small" @click="$emit('action')">
+    <!-- 没插上的插头 -->
+    <span v-if="kind === 'error'" class="icon" aria-hidden="true">
+      <svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M1 24h6" />
+        <path d="M7 17h4a7 7 0 0 1 0 14H7z" fill="currentColor" />
+        <path d="M18 20.5h4.5M18 27.5h4.5" />
+        <path d="M41 16h-2a8 8 0 0 0 0 16h2z" />
+        <path d="M41 24h6" />
+      </svg>
+    </span>
+    <div class="text">
+      <p class="title">{{ title }}</p>
+      <p v-if="detail" class="detail">{{ detail }}</p>
+    </div>
+    <button v-if="actionLabel" type="button" class="btn btn-secondary btn-small" @click="emit('action')">
       {{ actionLabel }}
     </button>
     <slot />
@@ -44,17 +65,50 @@ defineEmits<{ action: [] }>()
   font-size: var(--t-sm);
 }
 
-.error {
-  background: var(--danger-bg);
-  border-color: transparent;
+.text {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
 }
 
-.error .title {
+/* 没加载出来：图标、说明、按钮排一行，窄了按钮换到下面 */
+.error {
+  flex-flow: row wrap;
+  gap: 14px 18px;
+  padding: 20px;
+  border: 0;
+  text-align: left;
+}
+
+.error .icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 14px;
+  background: var(--danger-bg);
   color: var(--danger);
+}
+
+.error .text {
+  flex: 1 1 180px;
+  justify-items: start;
+  gap: 2px;
 }
 
 .state .btn {
   margin-top: 6px;
+}
+
+.error .btn {
+  margin-top: 0;
+}
+
+@media (max-width: 480px) {
+  .error .btn {
+    flex: 1 0 100%;
+  }
 }
 
 .loading .spinner {

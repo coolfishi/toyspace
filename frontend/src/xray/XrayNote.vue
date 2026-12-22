@@ -1,15 +1,52 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { xrayEnabled } from './trace'
 
 /** 透视模式下贴在页面元素旁的小标签，点开是一句话说明后端怎么处理这里 */
 defineProps<{ label: string; text: string }>()
 const open = ref(false)
 const id = useId()
+
+const root = ref<HTMLElement | null>(null)
+const bubble = ref<HTMLElement | null>(null)
+const shift = ref(0)
+const above = ref(false)
+
+/** 右边不超出页面可用宽度（透视面板占掉的也算），下面被底栏或面板挡住时改到上方 */
+async function place() {
+  shift.value = 0
+  above.value = false
+  await nextTick()
+  if (!bubble.value || !root.value) return
+  const box = bubble.value.getBoundingClientRect()
+  const right = document.body.getBoundingClientRect().right - parseFloat(getComputedStyle(document.body).paddingRight) - 12
+  shift.value = Math.min(0, Math.max(12 - box.left, right - box.right))
+  const bars = [...document.querySelectorAll('.xray, .buy-bar, .tabbar')]
+    .filter((el) => getComputedStyle(el).position === 'fixed')
+    .map((el) => el.getBoundingClientRect())
+    .filter((r) => r.height > 0 && r.top > 0)
+  const bottom = Math.min(window.innerHeight, ...bars.map((r) => r.top))
+  const header = document.querySelector('header.bar')?.getBoundingClientRect().bottom ?? 0
+  above.value = box.bottom > bottom && root.value.getBoundingClientRect().top - box.height - 6 > header
+}
+
+function onOutside(e: Event) {
+  if (!root.value?.contains(e.target as Node)) open.value = false
+}
+
+watch(open, (on) => {
+  if (on) {
+    place()
+    document.addEventListener('pointerdown', onOutside)
+  } else {
+    document.removeEventListener('pointerdown', onOutside)
+  }
+})
+onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 </script>
 
 <template>
-  <span v-if="xrayEnabled" class="note" :class="{ open }">
+  <span v-if="xrayEnabled" ref="root" class="note" :class="{ open }">
     <button
       type="button"
       class="pin"
@@ -24,7 +61,7 @@ const id = useId()
       </svg>
       {{ label }}
     </button>
-    <span v-show="open" :id="id" class="bubble" role="note">{{ text }}</span>
+    <span v-show="open" :id="id" ref="bubble" class="bubble" :class="{ above }" :style="{ left: `${shift}px` }" role="note">{{ text }}</span>
   </span>
 </template>
 
@@ -39,6 +76,7 @@ const id = useId()
 }
 
 .pin {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -54,6 +92,13 @@ const id = useId()
   cursor: pointer;
   box-shadow: 0 0 0 0 rgba(255, 217, 46, 0.7);
   animation: ping 2.4s ease-out 2;
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.pin::after {
+  content: '';
+  position: absolute;
+  inset: -9px -4px;
 }
 
 .open .pin {
@@ -74,6 +119,11 @@ const id = useId()
   font-size: var(--t-xs);
   font-weight: 400;
   box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.5);
+}
+
+.bubble.above {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 
 @keyframes ping {

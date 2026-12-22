@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, fmtMoney } from '@/api'
+import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
+import { orderStatuses, type Tone } from '@/orderStatus'
 
 interface Overview {
   skuCount: number
@@ -39,17 +42,38 @@ const paid = computed(() => {
   }
 })
 const created = computed(() => Object.values(data.value?.todayOrders ?? {}).reduce((s, v) => s + v.count, 0))
+// 今日各状态的订单，条长按笔数占最多的一档换算
+const breakdown = computed(() => {
+  const t = data.value?.todayOrders ?? {}
+  const max = Math.max(1, ...Object.values(t).map((v) => v.count))
+  const known = Object.keys(orderStatuses)
+  const keys = [...known, ...Object.keys(t).filter((k) => !known.includes(k))]
+  return keys
+    .filter((k) => t[k]?.count)
+    .map((k) => ({ key: k, label: orderStatuses[k]?.label ?? k, ...t[k], share: t[k].count / max }))
+})
+
+/** 配置中心存的是原始值，这里换成能直接看懂的说法 */
+function dccView(d: Overview['dcc'][number]): { text: string; tone?: Tone } {
+  if (d.value === null) return { text: '未设置' }
+  if (d.kind === 'range') return { text: `${d.value}%` }
+  if (d.kind !== 'switch') return { text: d.value || '无' }
+  const on = d.value === d.on
+  // 降级开着是异常状态，其余开关开着是正常
+  const tone = d.key === 'downgradeSwitch' ? (on ? 'danger' : 'muted') : on ? 'ok' : 'muted'
+  return { text: on ? '已开启' : '已关闭', tone }
+}
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
 
 onMounted(load)
 </script>
 
 <template>
-  <p v-if="loading" class="muted">正在加载…</p>
-  <div v-else-if="error" class="error-line" role="alert">
-    {{ error }} <button type="button" class="btn btn-link" @click="load">重试</button>
-  </div>
-  <div v-else-if="data" class="stack">
+  <Loading v-if="loading" />
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
+  <div v-else-if="data" class="stack readable">
     <div v-if="downgraded" class="alert" role="alert">
       降级开关已开启，用户现在无法参与拼团。
       <RouterLink to="/switches">去运行开关关闭</RouterLink>
@@ -78,40 +102,58 @@ onMounted(load)
       </div>
     </section>
 
-    <section class="attention" aria-labelledby="att-title">
-      <h2 id="att-title">需要处理</h2>
-      <ul>
-        <li>
-          <span>退款处理中的订单</span>
-          <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="num">{{ data.pendingRefunds }}</RouterLink>
-        </li>
-        <li>
-          <span>发送失败的通知</span>
-          <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="num">{{ data.failedNotifies }}</RouterLink>
-        </li>
-      </ul>
-    </section>
+    <div class="columns">
+      <div class="stack">
+        <section class="attention today" aria-labelledby="today-title">
+          <h2 id="today-title">今日订单</h2>
+          <ul v-if="breakdown.length">
+            <li v-for="b in breakdown" :key="b.key">
+              <span>{{ b.label }}</span>
+              <span class="track" aria-hidden="true"><span class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
+              <span class="qty"><span class="num">{{ b.count }}</span> 笔</span>
+              <span class="num sum">{{ fmtMoney(b.amount) }}</span>
+            </li>
+          </ul>
+          <p v-else class="none">今天还没有订单。</p>
+        </section>
 
-    <section class="attention" aria-labelledby="int-title">
-      <h2 id="int-title">接入状态</h2>
-      <ul>
-        <li>
-          <span>微信扫码登录</span>
-          <Badge :tone="data.integrations.wechat ? 'ok' : 'warn'" :label="data.integrations.wechat ? '已配置' : '未配置'" />
-        </li>
-        <li>
-          <span>支付宝支付</span>
-          <Badge
-            :tone="data.integrations.alipay ? 'ok' : 'warn'"
-            :label="data.integrations.payProvider === 'mock' ? '测试模式' : data.integrations.alipay ? '已配置' : '未配置'"
-          />
-        </li>
-        <li v-for="d in data.dcc" :key="d.key">
-          <span>{{ d.label }}</span>
-          <span class="num">{{ d.value ?? '未设置' }}</span>
-        </li>
-      </ul>
-    </section>
+        <section class="attention" aria-labelledby="att-title">
+          <h2 id="att-title">需要处理</h2>
+          <ul>
+            <li>
+              <span>退款处理中的订单</span>
+              <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="num count" :class="{ zero: !data.pendingRefunds }">{{ data.pendingRefunds }}</RouterLink>
+            </li>
+            <li>
+              <span>发送失败的通知</span>
+              <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="num count" :class="{ zero: !data.failedNotifies }">{{ data.failedNotifies }}</RouterLink>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <section class="attention" aria-labelledby="int-title">
+        <h2 id="int-title">接入状态</h2>
+        <ul>
+          <li>
+            <span>微信扫码登录</span>
+            <Badge :tone="data.integrations.wechat ? 'ok' : 'warn'" :label="data.integrations.wechat ? '已配置' : '未配置'" />
+          </li>
+          <li>
+            <span>支付宝支付</span>
+            <Badge
+              :tone="data.integrations.alipay ? 'ok' : 'warn'"
+              :label="data.integrations.payProvider === 'mock' ? '测试模式' : data.integrations.alipay ? '已配置' : '未配置'"
+            />
+          </li>
+          <li v-for="d in data.dcc" :key="d.key">
+            <span>{{ d.label }}</span>
+            <Badge v-if="dccView(d).tone" :tone="dccView(d).tone!" :label="dccView(d).text" />
+            <span v-else class="num">{{ dccView(d).text }}</span>
+          </li>
+        </ul>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -137,39 +179,70 @@ onMounted(load)
 }
 .figure {
   padding: 18px 20px;
-  border-radius: 16px;
-  background: var(--plinth);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 .figure.main {
   background: var(--ink);
   color: #fff;
 }
 .label {
-  font-size: 13px;
-  opacity: 0.75;
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 .value {
   margin-top: 4px;
-  font-size: 34px;
-  font-weight: 800;
-  line-height: 1.1;
+  font-family: var(--font-figure);
+  font-size: 2.75rem;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
 }
 .figure.main .value {
-  color: #c9b2ff;
+  color: var(--sticker);
 }
 .sub {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   opacity: 0.8;
 }
+.columns {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr;
+  align-items: start;
+  gap: 14px;
+}
 .attention {
-  max-width: 560px;
+  padding: 20px 20px 8px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 .attention ul {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  border-top: 2px solid var(--ink);
+}
+.attention li:last-child {
+  border-bottom: 0;
+}
+.attention .count {
+  min-width: 36px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger);
+  text-align: center;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .attention .count:hover {
+    text-decoration: underline;
+  }
+}
+.attention .count.zero {
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 .attention li {
   display: flex;
@@ -178,16 +251,61 @@ onMounted(load)
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
+.attention.today li {
+  display: grid;
+  grid-template-columns: 5.5em minmax(0, 1fr) 4em 6.5em;
+  gap: 12px;
+}
+.track {
+  height: 10px;
+}
+.fill {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 0 4px 4px 0;
+  background: var(--violet);
+}
+.qty,
+.sum {
+  text-align: right;
+}
+.sum {
+  color: var(--graphite);
+}
+.none {
+  padding: 10px 0 14px;
+  color: var(--graphite);
+}
 .attention a {
   color: var(--violet);
   font-weight: 700;
 }
 code {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 @media (max-width: 860px) {
   .figures {
+    grid-template-columns: 1fr 1fr;
+  }
+  .figure.main {
+    grid-column: 1 / -1;
+  }
+  .figure {
+    padding: 14px 16px;
+  }
+  .columns {
     grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .attention.today li {
+    grid-template-columns: 5.5em 1fr auto;
+    gap: 4px 10px;
+  }
+  .track {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 </style>

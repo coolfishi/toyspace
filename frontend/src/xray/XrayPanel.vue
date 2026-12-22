@@ -74,7 +74,30 @@ watch(
   (open) => document.documentElement.classList.toggle('xray-open', open),
   { immediate: true },
 )
-onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
+
+// 手机抽屉按内容伸缩，把实际高度告诉页面，底部购买栏跟着停在抽屉上沿
+const panel = ref<HTMLElement | null>(null)
+const root = document.documentElement
+const observer =
+  typeof ResizeObserver === 'undefined'
+    ? null
+    : new ResizeObserver(() => {
+        if (panel.value) root.style.setProperty('--xray-h', `${panel.value.offsetHeight}px`)
+      })
+watch(
+  panel,
+  (el) => {
+    observer?.disconnect()
+    if (el) observer?.observe(el)
+    else root.style.removeProperty('--xray-h')
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  root.style.removeProperty('--xray-h')
+  root.classList.remove('xray-open')
+})
 </script>
 
 <template>
@@ -93,7 +116,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
     </svg>
     <span v-if="entries.length" class="count num">{{ entries.length }}</span>
   </button>
-  <aside v-if="xrayEnabled && !minimized" class="xray" aria-labelledby="xray-title">
+  <aside v-if="xrayEnabled && !minimized" ref="panel" class="xray" aria-labelledby="xray-title">
     <header class="head">
       <div>
         <h2 id="xray-title">透视</h2>
@@ -182,6 +205,13 @@ onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
   background: var(--ink);
   color: #fff;
   box-shadow: -12px 0 30px -18px rgba(0, 0, 0, 0.6);
+  animation: panel-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes panel-in {
+  from {
+    transform: var(--from, translateX(100%));
+  }
 }
 
 /* 收起后的小标签 */
@@ -263,60 +293,75 @@ onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
   cursor: pointer;
 }
 
-.tool:hover {
-  background: rgba(255, 255, 255, 0.2);
+@media (hover: hover) {
+  .tool:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
 }
 
 .tool.close {
   padding: 0;
 }
 
+/* 六步排成一行，连线把先后顺序串起来 */
 .flow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
   margin: 0;
-  padding: 12px 16px;
+  padding: 14px 8px 12px;
   list-style: none;
   border-bottom: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 .flow li {
-  display: inline-flex;
-  align-items: center;
+  position: relative;
+  display: grid;
+  justify-items: center;
   gap: 5px;
-  padding: 3px 9px 3px 4px;
-  border-radius: 999px;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  color: rgba(255, 255, 255, 0.6);
-  font-size: var(--t-xs);
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.flow li:not(:first-child)::before {
+  content: '';
+  position: absolute;
+  top: 12px;
+  right: calc(50% + 16px);
+  width: calc(100% - 32px);
+  height: 2px;
+  background: rgba(255, 255, 255, 0.2);
 }
 
 .flow .num {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.15);
-  font-size: 0.75rem;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 0.875rem;
+  transition: background-color 0.25s, color 0.25s;
 }
 
 .flow li.reached {
-  border-color: rgba(255, 217, 46, 0.6);
   color: #fff;
 }
 
+.flow li.reached .num {
+  background: rgba(255, 217, 46, 0.28);
+  color: var(--sticker);
+}
+
 .flow li.current {
-  background: var(--sticker);
-  border-color: var(--sticker);
-  color: var(--ink);
+  color: var(--sticker);
   font-weight: 900;
 }
 
 .flow li.current .num {
-  background: var(--ink);
-  color: var(--sticker);
+  background: var(--sticker);
+  color: var(--ink);
 }
 
 .empty {
@@ -335,22 +380,22 @@ onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
 }
 
 .entry {
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-  border-left: 4px solid #7d80e6;
+  background: rgba(255, 255, 255, 0.07);
+  animation: arrive 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.entry.demo {
-  border-left-color: rgba(255, 255, 255, 0.35);
-}
-
-.entry.server {
-  border-left-color: var(--sticker);
+/* 新请求从上方落进列表 */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
 }
 
 .entry.error {
-  border-left-color: #ff7a66;
+  background: rgba(255, 122, 102, 0.16);
 }
 
 .row {
@@ -373,6 +418,12 @@ onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
   background: rgba(255, 255, 255, 0.14);
   font-size: 0.6875rem;
   white-space: nowrap;
+}
+
+.live .badge {
+  background: #7d80e6;
+  color: var(--ink);
+  font-weight: 900;
 }
 
 .server .badge {
@@ -536,12 +587,30 @@ pre {
     top: auto;
     left: 0;
     width: auto;
-    height: var(--xray-h);
+    max-height: var(--xray-max);
+    padding-bottom: env(safe-area-inset-bottom);
+    --from: translateY(100%);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 30px -12px rgba(0, 0, 0, 0.5);
   }
   .tab {
     z-index: 90;
+  }
+  .list {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  /* 说明单独占一行，不和按钮挤 */
+  .head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .head > div:first-child {
+    display: contents;
+  }
+  .sub {
+    order: 1;
+    flex: 1 0 100%;
   }
 }
 </style>

@@ -58,25 +58,39 @@ async function submit() {
   place-items: center;
   min-height: 100vh;
   padding: 16px;
-  background: var(--ink);
+  /* 与商城首页同款：贴纸黄 + 网点 */
+  background: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
 }
 .card {
   display: grid;
   gap: 16px;
   width: min(380px, 100%);
   padding: 30px;
-  border-radius: 20px;
-  background: var(--paper);
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 30px 50px -28px rgba(22, 26, 58, 0.6);
+}
+.brand {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: -30px -30px 8px;
+  padding: 14px 30px;
+  border-radius: 18px 18px 0 0;
+  background: var(--ink);
+  color: #fff;
 }
 .brand .cn {
-  font-weight: 900;
+  font-family: var(--font-title);
+  font-size: 1.625rem;
+  line-height: 1.2;
 }
 .brand .en {
-  font-family: var(--font-display);
-  font-weight: 800;
-  color: var(--violet);
+  font-family: var(--font-figure);
+  letter-spacing: 0.04em;
+  color: var(--sticker);
 }
 .btn {
-  height: 42px;
+  height: 46px;
 }
 </style>

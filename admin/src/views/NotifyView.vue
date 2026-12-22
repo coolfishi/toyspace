@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { api, fmtTime, type Page } from '@/api'
+import { api, fmtShortTime, type Page } from '@/api'
+import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import { toast } from '@/toast'
@@ -71,6 +73,13 @@ async function retry(t: Task) {
   }
 }
 
+/** 清掉筛选条件，回到全部 */
+function reset() {
+  status.value = ''
+  page.value = 1
+  load()
+}
+
 onMounted(load)
 </script>
 
@@ -84,19 +93,23 @@ onMounted(load)
     <span class="muted">成团和退单结果会通知给商城（HTTP）或消息队列（MQ）</span>
   </div>
 
-  <p v-if="loading && !data" class="muted">正在加载…</p>
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
-  <div v-else-if="data && !data.list.length" class="empty">没有符合条件的通知任务。</div>
+  <Loading v-if="loading && !data" />
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
+  <StateNote v-else-if="data && !data.list.length" :title="status ? '没有符合条件的通知任务' : '还没有通知任务'">
+    <button v-if="status" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  </StateNote>
   <template v-else-if="data">
     <div class="table-wrap">
-      <table>
+      <table v-cards>
         <thead>
           <tr>
             <th class="num">#</th>
             <th>类型</th>
             <th>队伍</th>
             <th>方式</th>
-            <th>状态</th>
+            <th class="state">状态</th>
             <th class="num">发送次数</th>
             <th>创建</th>
             <th>最近更新</th>
@@ -112,8 +125,8 @@ onMounted(load)
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
               <td><Badge :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" /></td>
               <td class="num">{{ t.notify_count }}</td>
-              <td class="muted">{{ fmtTime(t.create_time) }}</td>
-              <td class="muted">{{ fmtTime(t.update_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.create_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.update_time) }}</td>
               <td>
                 <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">参数</button>
                 <button
@@ -143,12 +156,12 @@ onMounted(load)
   width: 160px;
 }
 .detail > td {
-  background: #fdfbf7;
+  background: var(--row-hover);
 }
 pre {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

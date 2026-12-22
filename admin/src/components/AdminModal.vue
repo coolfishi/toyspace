@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref, useId, watch } from 'vue'
+import { nextTick, onUpdated, ref, useId, watch } from 'vue'
 
 const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -41,12 +41,20 @@ watch(
     }
   },
 )
+
+// 提交时按钮被禁用，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
+onUpdated(() => {
+  requestAnimationFrame(() => {
+    if (!props.open || !panel.value || panel.value.contains(document.activeElement)) return
+    panel.value.focus({ preventScroll: true })
+  })
+})
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="overlay" @mousedown.self="close">
-      <div ref="panel" class="panel" :class="{ wide }" role="dialog" aria-modal="true" :aria-labelledby="titleId" @keydown="onKeydown">
+      <div ref="panel" class="panel" :class="{ wide }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
         <header>
           <h2 :id="titleId">{{ title }}</h2>
           <button type="button" class="x" aria-label="关闭" :disabled="busy" @click="close">
@@ -61,6 +69,10 @@ watch(
 </template>
 
 <style scoped>
+.panel:focus {
+  outline: none;
+}
+
 .overlay {
   position: fixed;
   inset: 0;
@@ -68,16 +80,16 @@ watch(
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(34, 32, 30, 0.45);
+  background: rgba(5, 7, 28, 0.6);
 }
 .panel {
   width: min(520px, 100%);
   max-height: calc(100dvh - 32px);
   overflow: auto;
-  padding: 22px;
-  border-radius: 20px;
-  background: var(--paper);
-  box-shadow: 0 24px 60px rgba(34, 32, 30, 0.28);
+  padding: 22px 22px 0;
+  border-radius: 18px;
+  background: var(--panel);
+  box-shadow: 0 24px 60px rgba(5, 7, 28, 0.35);
 }
 .panel.wide {
   width: min(760px, 100%);
@@ -91,20 +103,65 @@ header {
 .x {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px 0;
   border: 0;
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
 }
-.x:hover {
-  background: var(--plinth);
+@media (hover: hover) {
+  .x:hover {
+    background: var(--plinth);
+  }
 }
+.body {
+  padding-bottom: 20px;
+}
+/* 表单再长，保存按钮也一直看得到 */
 footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 20px;
+  margin: 0 -22px;
+  padding: 14px 22px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+header h2 {
+  font-size: 1.625rem;
+}
+.panel {
+  animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+@media (max-width: 560px) {
+  .overlay {
+    align-items: end;
+    padding: 0;
+  }
+  .panel,
+  .panel.wide {
+    width: 100%;
+    max-height: calc(100dvh - 40px);
+    padding: 20px 18px 0;
+    border-radius: 18px 18px 0 0;
+  }
+  footer {
+    margin: 0 -18px;
+    padding: 12px 18px max(14px, env(safe-area-inset-bottom));
+  }
+  footer :deep(.btn) {
+    flex: 1;
+  }
 }
 </style>

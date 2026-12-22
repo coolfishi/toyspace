@@ -1,8 +1,12 @@
+import '@fontsource/anton/latin-400.css'
+import './assets/fonts/title-subset.css'
+import '@fontsource/zcool-qingke-huangyou/400.css'
 import '@fontsource-variable/bricolage-grotesque/wdth.css'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { handleUnauthorized, session } from './api'
 import App from './App.vue'
+import { vCards } from './cards'
 import './styles/base.css'
 
 const router = createRouter({
@@ -38,4 +42,9 @@ handleUnauthorized(() => {
   if (current.name !== 'login') router.push({ name: 'login', query: { redirect: current.fullPath } })
 })
 
-createApp(App).use(router).mount('#app')
+const app = createApp(App).directive('cards', vCards).use(router)
+// iOS Safari 要有触摸监听才会应用 :active，按下的反馈靠它
+document.addEventListener('touchstart', () => {}, { passive: true })
+// 等首个页面的脚本到了再换掉启动画面；加载失败也照常挂载
+const mount = () => app.mount('#app')
+router.isReady().then(mount, mount)

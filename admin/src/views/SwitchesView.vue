@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api } from '@/api'
+import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { toast } from '@/toast'
 
@@ -61,8 +63,10 @@ onMounted(load)
 
 <template>
   <p class="muted intro">改动通过拼团服务的动态配置中心下发，所有实例立即生效，不需要重启。</p>
-  <p v-if="loading && !items.length" class="muted">正在加载…</p>
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
+  <Loading v-if="loading && !items.length" />
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
   <ul v-else class="list">
     <li v-for="item in items" :key="item.key">
       <div class="text">
@@ -119,22 +123,27 @@ onMounted(load)
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 2px solid var(--ink);
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
 }
 .list li {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 24px;
-  padding: 16px 0;
+  padding: 18px 20px;
   border-bottom: 1px solid var(--line);
+}
+.list li:last-child {
+  border-bottom: 0;
 }
 .name {
   font-weight: 700;
 }
 code {
   margin-left: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--graphite);
 }
@@ -158,11 +167,17 @@ code {
   padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--line);
+  background: var(--field-line);
   cursor: pointer;
 }
 .switch[aria-checked='true'] {
   background: var(--violet);
+}
+/* 点击区域外扩到 44px 高，开关大小不变 */
+.switch::after {
+  content: '';
+  position: absolute;
+  inset: -9px -6px;
 }
 .knob {
   position: absolute;
@@ -179,12 +194,28 @@ code {
 }
 .state {
   width: 2.5em;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 @media (max-width: 700px) {
   .list li {
-    flex-direction: column;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 16px;
+  }
+  .text {
+    flex: 1 1 200px;
+  }
+  .control:has(.inline) {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .inline {
+    width: 100%;
+  }
+  .inline .input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
   }
 }
 </style>

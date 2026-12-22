@@ -4,13 +4,19 @@ import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
 import PriceTag from '@/components/PriceTag.vue'
 import ProductGallery from '@/components/ProductGallery.vue'
+import ProductShelf from '@/components/ProductShelf.vue'
+import SeatRow from '@/components/SeatRow.vue'
+import { xrayEnabled } from '@/xray/trace'
 import StateBlock from '@/components/StateBlock.vue'
+import NotFoundView from './NotFoundView.vue'
+import SizeCompare from '@/components/SizeCompare.vue'
 import TeamItem from '@/components/TeamItem.vue'
-import { categoryName, copyrightNotice, findProduct } from '@/data/products'
+import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
-import type { MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
+import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
+import { characterName } from '@/utils/format'
 import { saveIntent, takeIntent } from '@/utils/intent'
 import XrayNote from '@/xray/XrayNote.vue'
 
@@ -21,11 +27,25 @@ const session = useSessionStore()
 const toast = useToastStore()
 
 const product = computed(() => findProduct(props.goodsId))
+// 商品名拆成系列和角色两行显示
+const linePrefix = computed(() => {
+  const p = product.value
+  return p ? p.name.slice(0, p.name.length - characterName(p).length).trim() : ''
+})
+// 同作品的排前面
+const others = computed(() =>
+  products
+    .filter((p) => p.id !== props.goodsId)
+    .sort((a, b) => Number(b.category === product.value?.category) - Number(a.category === product.value?.category))
+    .slice(0, 4),
+)
 const purchasability = computed(() => api.purchasability(props.goodsId))
 const isLive = api.mode === 'live'
 
 const market = ref<MarketInfo | null>(null)
-const state = ref<'idle' | 'loading' | 'ready' | 'error' | 'login'>('idle')
+const state = ref<'idle' | 'loading' | 'ready' | 'error' | 'login' | 'closed'>('idle')
+// 活动本身不可用：没配置、已关闭、没开放、没开始、已结束。重试没有用，和加载失败分开显示
+const closedCodes = ['E0002', 'E0003', 'E0004', 'E0101', 'E0102']
 const loadError = ref('')
 const retryCooldown = ref(false)
 
@@ -41,6 +61,7 @@ async function loadMarket() {
   // 真实模式价格和队伍需要登录后查询
   if (isLive && !session.user) {
     state.value = 'login'
+    loadPublicTeams()
     return
   }
   state.value = 'loading'
@@ -51,11 +72,29 @@ async function loadMarket() {
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     loadError.value = errorMessage(e)
-    state.value = 'error'
+    state.value = isApiError(e) && closedCodes.includes(e.code ?? '') ? 'closed' : 'error'
     if (isApiError(e) && e.kind === 'rate_limit') {
       retryCooldown.value = true
       setTimeout(() => (retryCooldown.value = false), 3000)
     }
+  }
+}
+
+/** 未登录也能看到正在进行的团：和首页用同一个公开接口，挑出这件商品的；null 表示不确定，只显示登录提示 */
+const PUBLIC_LIMIT = 20
+const publicTeams = ref<ActiveTeam[] | null>(null)
+
+async function loadPublicTeams() {
+  const id = props.goodsId
+  publicTeams.value = null
+  try {
+    const all = await api.listActiveTeams(PUBLIC_LIMIT)
+    if (id !== props.goodsId || !all) return
+    const mine = all.filter((t) => t.productId === id)
+    // 列表取满了却没有这件商品，不能断定没人开团
+    publicTeams.value = mine.length || all.length < PUBLIC_LIMIT ? mine : null
+  } catch {
+    /* 拿不到就显示登录提示 */
   }
 }
 
@@ -129,18 +168,12 @@ watch(
 )
 
 const saving = computed(() => (market.value ? market.value.originalPrice - market.value.payPrice : 0))
-const targetText = computed(() => {
-  const t = market.value?.teams[0]?.targetCount ?? (isLive ? null : product.value?.demoTarget)
-  return t ? `${t} 人成团` : '人齐成团'
-})
+const targetCount = computed(() => market.value?.teams[0]?.targetCount ?? (isLive ? null : product.value?.demoTarget) ?? null)
+const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人成团` : '人齐成团'))
 </script>
 
 <template>
-  <div v-if="!product" class="container missing">
-    <StateBlock kind="empty" title="没有找到这件商品" detail="链接可能写错了，或者商品已经下架。">
-      <RouterLink to="/" class="btn btn-primary btn-small">回到首页</RouterLink>
-    </StateBlock>
-  </div>
+  <NotFoundView v-if="!product" title="没有找到这件商品" />
 
   <article v-else class="container detail" :class="{ 'has-bar': purchasability.ok }">
     <nav class="crumbs" aria-label="当前位置">
@@ -163,25 +196,37 @@ const targetText = computed(() => {
         <ProductGallery :images="product.images" class="box-gallery" />
       </div>
 
+      <div class="info">
       <section class="buy" aria-labelledby="product-name">
-        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span>{{ product.maker }} {{ product.line }}</p>
-        <h1 id="product-name">{{ product.name }}</h1>
+        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span>{{ product.maker }}</p>
+        <h1 id="product-name">
+          <span v-if="linePrefix" class="line-name num">{{ linePrefix }}</span>
+          {{ characterName(product) }}
+        </h1>
         <p class="tagline">{{ product.tagline }}</p>
 
         <div v-if="!purchasability.ok" class="notice warn" role="status">
           {{ purchasability.reason }}
         </div>
 
-        <div v-else-if="state === 'login'" class="price-box">
-          <p>登录后查看拼团价和正在进行的拼团。</p>
-          <RouterLink :to="{ name: 'login', query: { redirect: route.path } }" class="btn btn-primary btn-small">
-            登录
+        <div v-else-if="state === 'login'" class="price-box locked">
+          <div class="price-main">
+            <span class="price-label">拼团价</span>
+            <span class="price-hidden num" aria-hidden="true">¥<i /><i /><i /></span>
+          </div>
+          <p class="rule">登录后查看拼团价，还能发起或加入拼团。</p>
+          <RouterLink :to="{ name: 'login', query: { redirect: route.path } }" class="btn btn-primary btn-block">
+            登录看价格
           </RouterLink>
         </div>
 
         <div v-else-if="state === 'loading' || state === 'idle'" class="price-box skeleton" aria-busy="true">
           <span class="visually-hidden">正在加载价格</span>
         </div>
+
+        <StateBlock v-else-if="state === 'closed'" kind="empty" title="现在还不能拼团" :detail="loadError">
+          <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
+        </StateBlock>
 
         <StateBlock
           v-else-if="state === 'error'"
@@ -207,6 +252,8 @@ const targetText = computed(() => {
               <span v-if="saving > 0" class="save">拼团省 ¥{{ saving }}</span>
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
+            <!-- 开团后自己占一个位置，其余等朋友来 -->
+            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="1" />
           </div>
           <p class="stats">
             已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人
@@ -228,37 +275,45 @@ const targetText = computed(() => {
           </p>
         </template>
       </section>
-    </div>
 
-    <section id="teams" class="block" aria-labelledby="teams-title">
-      <h2 id="teams-title">
-        正在拼团
-        <XrayNote
-          label="Redis 组队名额"
-          text="参团时拼团服务用 Redis 原子自增抢占队伍名额，超过目标人数直接失败，避免高并发下超卖；退单后通过恢复键把名额补回来。"
-        />
-      </h2>
-      <template v-if="state === 'ready' && market">
-        <ul v-if="market.teams.length" class="teams">
-          <TeamItem
-            v-for="t in market.teams"
-            :key="t.teamId"
-            :team="t"
-            :busy="checkoutOpen"
-            @join="startPurchase('join', $event)"
-          />
-        </ul>
-        <p v-else class="empty-teams">还没有人开团。发起拼团后，把商品页分享给朋友一起拼。</p>
-      </template>
-      <p v-else-if="state === 'login'" class="empty-teams">登录后可以看到这件商品正在进行的拼团。</p>
-      <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
-      <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
-    </section>
+      <section id="teams" class="team-block" aria-labelledby="teams-title">
+          <h2 id="teams-title">
+            正在拼团
+            <XrayNote
+              label="Redis 组队名额"
+              text="参团时拼团服务用 Redis 原子自增抢占队伍名额，超过目标人数直接失败，避免高并发下超卖；退单后通过恢复键把名额补回来。"
+            />
+          </h2>
+          <template v-if="state === 'ready' && market">
+            <ul v-if="market.teams.length" class="teams">
+              <TeamItem
+                v-for="t in market.teams"
+                :key="t.teamId"
+                :team="t"
+                :busy="checkoutOpen"
+                @join="startPurchase('join', $event)"
+              />
+            </ul>
+            <p v-else class="empty-teams">还没有人开团。发起拼团后，把商品页分享给朋友一起拼。</p>
+          </template>
+          <ul v-else-if="state === 'login' && publicTeams?.length" class="teams">
+            <TeamItem v-for="t in publicTeams" :key="t.teamId" :team="t" @join="startPurchase('join', $event)" />
+          </ul>
+          <p v-else-if="state === 'login'" class="empty-teams">
+            {{ publicTeams ? '还没有人开团。登录后可以发起，再分享给朋友。' : '登录后可以看到这件商品正在进行的拼团。' }}
+          </p>
+          <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
+          <p v-else-if="state === 'closed'" class="empty-teams">有活动时，正在进行的拼团会显示在这里。</p>
+          <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
+        </section>
+      </div>
+    </div>
 
     <section class="block about" aria-labelledby="about-title">
       <div class="about-body">
         <h2 id="about-title">设计介绍</h2>
         <p v-for="(para, i) in product.description" :key="i">{{ para }}</p>
+        <SizeCompare :product="product" />
         <p class="disclaimer">
           {{ copyrightNotice }}
           <a :href="product.sourceUrl" target="_blank" rel="noopener noreferrer">查看官方产品页</a>
@@ -278,6 +333,11 @@ const targetText = computed(() => {
       </div>
     </section>
 
+    <section class="block others" aria-labelledby="others-title">
+      <h2 id="others-title">货架上还有</h2>
+      <ProductShelf :products="others" />
+    </section>
+
     <!-- 手机底部购买栏 -->
     <div v-if="purchasability.ok" class="buy-bar" role="region" aria-label="购买">
       <template v-if="state === 'ready' && market">
@@ -292,8 +352,12 @@ const targetText = computed(() => {
         v-else-if="state === 'login'"
         :to="{ name: 'login', query: { redirect: route.path } }"
         class="btn btn-primary"
-        >登录后购买</RouterLink
+        >登录看价格</RouterLink
       >
+      <RouterLink v-else-if="state === 'closed'" to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
+      <button v-else-if="state === 'error'" type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
+        {{ retryCooldown ? '稍等几秒' : '重新加载价格' }}
+      </button>
       <button v-else type="button" class="btn btn-primary" disabled>正在加载</button>
     </div>
 
@@ -315,10 +379,6 @@ const targetText = computed(() => {
 </template>
 
 <style scoped>
-.missing {
-  padding-top: 64px;
-}
-
 .detail {
   padding-top: 20px;
 }
@@ -336,15 +396,36 @@ const targetText = computed(() => {
   text-decoration: none;
 }
 
-.crumbs a:hover {
-  color: var(--violet);
+@media (hover: hover) {
+  .crumbs a:hover {
+    color: var(--violet);
+  }
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.crumbs a {
+  position: relative;
+}
+
+.crumbs a::after {
+  content: '';
+  position: absolute;
+  inset: -10px -6px;
 }
 
 .top {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: clamp(28px, 5vw, 64px);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 56px);
   align-items: start;
+}
+
+/* 大显示器：照片原图宽 570，盒子不再跟着变宽，多出来的给右栏 */
+@media (min-width: 1700px) {
+  .top {
+    grid-template-columns: 760px minmax(0, 1fr);
+    gap: 72px;
+  }
 }
 
 /* 左侧大手办盒 */
@@ -363,6 +444,7 @@ const targetText = computed(() => {
 
 .box-top {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 8px 16px;
@@ -381,11 +463,6 @@ const targetText = computed(() => {
 
 .box-gallery {
   padding: 12px 12px 16px;
-}
-
-.buy {
-  position: sticky;
-  top: calc(var(--header-h) + 56px);
 }
 
 .kicker {
@@ -411,9 +488,17 @@ const targetText = computed(() => {
 }
 
 h1 {
-  margin-top: 10px;
-  font-size: clamp(2.25rem, 4.4vw, 3.5rem);
-  line-height: 1.05;
+  margin-top: 14px;
+  font-size: clamp(3.25rem, 6vw, 5rem);
+  line-height: 1;
+}
+
+.line-name {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 1.25rem;
+  letter-spacing: 0.05em;
+  color: var(--graphite);
 }
 
 .tagline {
@@ -429,6 +514,58 @@ h1 {
   border-radius: var(--r-plinth);
   background: var(--card);
   box-shadow: var(--shadow-box);
+}
+
+.price-box {
+  position: relative;
+}
+
+.price-hidden {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 5px;
+  color: var(--violet);
+  font-size: 2rem;
+  line-height: 1;
+}
+
+/* 还没揭晓的价格：三格贴纸 */
+.price-hidden i {
+  width: 30px;
+  height: 46px;
+  border-radius: 7px;
+  background: radial-gradient(circle, rgba(240, 106, 26, 0.5) 26%, transparent 28%) 0 0 / 9px 9px, var(--sticker);
+}
+
+.locked .btn {
+  margin-top: 16px;
+}
+
+.price-seats {
+  position: absolute;
+  right: 22px;
+  top: 26px;
+}
+
+/* 透视模式下价格旁边有说明标签，让出位置 */
+.price-seats.below {
+  position: static;
+  margin-top: 12px;
+}
+
+/* 价格旁放不下时，座位排到规则下面；超过 5 人不画 */
+@media (max-width: 480px) {
+  .price-seats.many {
+    position: static;
+    margin-top: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .price-seats {
+    position: static;
+    margin-top: 12px;
+  }
 }
 
 .price-box > p:first-child:not(.price-sub) {
@@ -570,7 +707,16 @@ h1 {
 
 .block {
   margin-top: 72px;
-  scroll-margin-top: 110px;
+}
+
+.team-block {
+  margin-top: 36px;
+  scroll-margin-top: 90px;
+}
+
+.team-block h2 {
+  margin-bottom: 14px;
+  font-size: 1.625rem;
 }
 
 .block h2 {
@@ -581,7 +727,6 @@ h1 {
 
 .teams {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
   padding: 0;
@@ -621,25 +766,44 @@ h1 {
   margin-left: 0;
 }
 
-@media (max-width: 860px) {
+/* 手机横屏保持左右两栏，不走这里 */
+@media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
   .top {
     grid-template-columns: 1fr;
   }
-  .buy {
-    position: static;
-  }
-  .teams,
   .about {
     grid-template-columns: 1fr;
   }
 }
 
+/* 平板竖屏右栏窄，两个按钮收紧内边距才放得下 */
+@media (min-width: 721px) and (max-width: 820px) {
+  .buy .actions .btn {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+}
+
 @media (max-width: 720px) {
-  .buy .actions {
+  /* 底部购买栏已经有同一个按钮 */
+  .buy .actions,
+  .locked .btn-block {
     display: none;
   }
-  .detail.has-bar {
-    padding-bottom: 96px;
+  .detail {
+    padding-top: 12px;
+  }
+  .crumbs {
+    margin-bottom: 12px;
+  }
+  .box-gallery {
+    padding: 10px;
+  }
+  .block {
+    margin-top: 48px;
+  }
+  .about-body {
+    font-size: var(--t-md);
   }
   .buy-bar {
     position: fixed;
@@ -652,8 +816,7 @@ h1 {
     gap: 10px;
     padding: 12px 16px max(12px, env(safe-area-inset-bottom));
     background: var(--card);
-    border-top: 4px solid var(--ink);
-    box-shadow: 0 -8px 20px -12px rgba(22, 26, 58, 0.4);
+    box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }
   .buy-bar > :only-child {
     grid-column: 1 / -1;

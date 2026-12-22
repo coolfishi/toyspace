@@ -6,7 +6,9 @@ import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { User } from '@/types'
+import { findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
+import { characterName } from '@/utils/format'
 import { safeRedirect } from '@/utils/intent'
 
 const route = useRoute()
@@ -16,7 +18,11 @@ const toast = useToastStore()
 
 const isDemo = api.mode === 'demo'
 const redirect = computed(() => safeRedirect(route.query.redirect))
-const returningToProduct = computed(() => redirect.value.startsWith('/products/'))
+// 从哪件商品过来，就放哪件的特写
+const fromProduct = computed(() => findProduct(/^\/products\/([\w-]+)/.exec(redirect.value)?.[1] ?? ''))
+// 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
+const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
+const artId = computed(() => fromProduct.value?.id ?? 'JJ-01')
 
 const busy = ref(false)
 const error = ref('')
@@ -93,6 +99,13 @@ async function loadQr() {
   }
 }
 
+// 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
+function onQrImageError() {
+  poller.stop()
+  error.value = '二维码图片没有加载出来，请检查网络后重试。'
+  qrState.value = 'error'
+}
+
 onMounted(() => {
   if (!isDemo) loadQr()
 })
@@ -100,81 +113,106 @@ onMounted(() => {
 
 <template>
   <section class="container login">
-    <div class="art" aria-hidden="true">
-      <img :src="asset('art/JJ-01-3.jpg')" alt="" width="550" height="800" />
-    </div>
-
-    <div class="panel">
-      <h1>登录玩集</h1>
-      <p class="lead">
-        <template v-if="returningToProduct">登录后回到刚才的商品，确认后再下单。</template>
-        <template v-else>登录后可以开团、参团和查看订单。</template>
-      </p>
-
-      <div v-if="isDemo" class="method">
-        <div class="account">
-          <p class="acc-name">体验账号：体验玩家</p>
-          <p class="acc-note">演示专用账号，订单只保存在这台设备上，可随时在页面顶部重置。</p>
-        </div>
-        <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="demoLogin">
-          <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在登录' : '用体验账号登录' }}
-        </button>
+    <div class="card">
+      <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
+        <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId] }" alt="" width="550" height="800" />
       </div>
 
-      <div v-else-if="qrState === 'unavailable'" class="method">
-        <div class="account">
-          <p class="acc-name">微信登录暂未开通</p>
-          <p class="acc-note">商城正在接入微信公众号，开通后就可以扫码登录下单。现在可以先在演示站体验完整的拼团流程，演示站的订单不会真实扣款。</p>
-        </div>
-        <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
-      </div>
+      <div class="panel">
+        <h1>登录玩集</h1>
+        <p class="lead">
+          <template v-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
+          <template v-else>登录后可以开团、参团和查看订单。</template>
+        </p>
 
-      <div v-else class="method">
-        <div class="qr" :class="qrState">
-          <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" />
-          <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
-          <div v-if="qrState === 'expired'" class="qr-mask">
-            <p>二维码已过期</p>
-            <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
+        <div v-if="isDemo" class="method">
+          <div class="account">
+            <p class="acc-name">体验账号：体验玩家</p>
+            <p class="acc-note">演示专用账号，订单只保存在这台设备上，可随时在页面顶部重置。</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="demoLogin">
+            <span v-if="busy" class="spinner" aria-hidden="true" />
+            {{ busy ? '正在登录' : '用体验账号登录' }}
+          </button>
+        </div>
+
+        <div v-else-if="qrState === 'unavailable'" class="method">
+          <div class="account">
+            <p class="acc-name">微信登录暂未开通</p>
+            <p class="acc-note">商城正在接入微信公众号，开通后就可以扫码登录下单。现在可以先在演示站体验完整的拼团流程，演示站的订单不会真实扣款。</p>
+          </div>
+          <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
+        </div>
+
+        <div v-else-if="qrState === 'error'" class="method">
+          <div class="qr-failed" role="alert">
+            <p class="acc-name">二维码没有加载出来</p>
+            <p class="acc-note">{{ error }}</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" @click="loadQr">重新获取二维码</button>
+        </div>
+
+        <div v-else class="method">
+          <div class="qr">
+            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" @error="onQrImageError" />
+            <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
+            <div v-if="qrState === 'expired'" class="qr-mask">
+              <p>二维码已过期</p>
+              <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
+            </div>
+          </div>
+          <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
+            <p>用微信扫码并关注公众号，登录会自动完成。</p>
+            <!-- 手机上没法扫自己的屏幕 -->
+            <p class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
           </div>
         </div>
-        <p v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">用微信扫码并关注公众号，登录会自动完成。</p>
-        <button v-if="qrState === 'error'" type="button" class="btn btn-secondary" @click="loadQr">重新获取二维码</button>
-      </div>
 
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="error && isDemo" class="error" role="alert">{{ error }}</p>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
+/* 一张大卡片：左边手办特写，右边登录 */
 .login {
+  padding-top: clamp(16px, 4vw, 48px);
+}
+
+.card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
-  gap: clamp(24px, 6vw, 80px);
-  align-items: center;
-  padding-top: clamp(24px, 5vw, 64px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  max-width: 980px;
+  margin-inline: auto;
+  border-radius: var(--r-dialog);
+  background: var(--card);
+  box-shadow: var(--shadow-box);
+  overflow: hidden;
 }
 
 .art {
-  justify-self: center;
-  border-radius: var(--r-plinth);
-  background: var(--plinth);
-  overflow: hidden;
-  aspect-ratio: 11 / 16;
-  width: min(100%, 400px);
+  position: relative;
+  min-height: 560px;
+  background: var(--ink);
 }
 
 .art img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 15%;
+}
+
+.panel {
+  align-self: center;
+  padding: clamp(28px, 5vw, 64px);
 }
 
 h1 {
-  font-size: var(--t-3xl);
-  letter-spacing: -0.02em;
+  font-size: clamp(2.75rem, 5vw, 4rem);
 }
 
 .lead {
@@ -234,13 +272,34 @@ h1 {
   justify-items: center;
   gap: 10px;
   border-radius: inherit;
-  background: rgba(250, 247, 242, 0.94);
+  background: rgba(255, 255, 255, 0.94);
   font-weight: 700;
 }
 
 .qr-tip {
   font-size: var(--t-sm);
   color: var(--graphite);
+}
+
+.qr-phone {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .qr-phone {
+    display: block;
+    margin-top: 6px;
+  }
+}
+
+.qr-failed {
+  padding: 18px 20px;
+  border-radius: var(--r-plinth);
+  background: var(--danger-bg);
+}
+
+.qr-failed .acc-name {
+  color: var(--danger);
 }
 
 .error {
@@ -253,11 +312,111 @@ h1 {
 }
 
 @media (max-width: 760px) {
-  .login {
+  .card {
     grid-template-columns: 1fr;
   }
   .art {
-    max-width: 200px;
+    min-height: 0;
+    aspect-ratio: 16 / 11;
+  }
+  /* 二维码要在第一屏里完整露出来 */
+  .art.short {
+    aspect-ratio: 16 / 6;
+  }
+  .art img {
+    object-position: center calc(var(--face, 12%) * 0.7);
+  }
+  .art.short img {
+    object-position: center var(--face, 13%);
+  }
+  .panel {
+    padding: 24px 20px 28px;
+  }
+  .method {
+    margin-top: 20px;
+  }
+  .qr {
+    justify-self: center;
+  }
+  .qr-tip {
+    text-align: center;
+  }
+}
+/* 手机横屏：压掉上下留白，登录按钮留在第一屏 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .login {
+    padding-top: 12px;
+  }
+  .art {
+    min-height: 0;
+  }
+  .panel {
+    padding: 16px 28px 20px;
+  }
+  h1 {
+    font-size: 2.25rem;
+  }
+  .lead {
+    margin-top: 4px;
+    font-size: var(--t-sm);
+  }
+  .method {
+    gap: 12px;
+    margin-top: 12px;
+  }
+  .account {
+    padding: 10px 14px;
+  }
+  /* 二维码完整露出，说明放到右边 */
+  .method:has(.qr) {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+  .qr {
+    width: 196px;
+    height: 196px;
+  }
+  .qr img {
+    width: 180px;
+    height: 180px;
+  }
+  .qr-tip {
+    text-align: left;
+  }
+}
+
+/* 更窄的横屏放不下照片，只留登录 */
+@media (max-width: 820px) and (max-height: 500px) and (orientation: landscape) {
+  .art {
+    display: none;
+  }
+  /* 二维码在左，标题和说明在右 */
+  .panel:has(.qr) {
+    position: relative;
+    align-content: center;
+    min-height: 212px;
+    padding: 10px 24px 10px 224px;
+  }
+  .panel:has(.qr) .method {
+    display: block;
+  }
+  .panel .qr {
+    position: absolute;
+    top: 8px;
+    left: 12px;
+  }
+}
+@media (max-height: 345px) and (max-width: 820px) and (orientation: landscape) {
+  .panel:has(.qr) {
+    min-height: 190px;
+  }
+  .panel .qr {
+    width: 174px;
+    height: 174px;
+  }
+  .panel .qr img {
+    width: 158px;
+    height: 158px;
   }
 }
 </style>

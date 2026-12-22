@@ -47,4 +47,7 @@ withDefaults(
   text-decoration: line-through;
   text-decoration-thickness: 1px;
 }
+.strike .yen {
+  font-size: 1em;
+}
 </style>

@@ -27,11 +27,11 @@ function resetDemo() {
 </script>
 
 <template>
-  <div class="masthead">
+  <div v-if="isDemo || issues.length">
     <div v-if="isDemo" class="mode demo" role="note">
       <div class="container mode-inner">
-        <p><strong>演示模式</strong>：商品、拼团和订单都是本机模拟数据，不会真实扣款。</p>
-        <button type="button" class="mode-btn" @click="resetDemo">重置演示数据</button>
+        <p><strong>演示模式</strong>：<span class="wide">商品、拼团和订单都是</span>本机模拟数据，不会真实扣款</p>
+        <button type="button" class="mode-btn" @click="resetDemo">重置<span class="wide">演示数据</span></button>
       </div>
     </div>
     <div v-else-if="issues.length" class="mode warn" role="alert">
@@ -39,43 +39,38 @@ function resetDemo() {
         <p><strong>真实模式配置不完整</strong>：缺少{{ issues.join('、') }}，相关商品暂不能购买。</p>
       </div>
     </div>
-    <header class="bar">
-      <div class="container bar-inner">
-        <RouterLink to="/" class="brand" aria-label="玩集 TOYSPACE 首页">
-          <span class="brand-cn">玩集</span>
-          <span class="brand-en">TOYSPACE</span>
-        </RouterLink>
-        <nav aria-label="主导航">
-          <button
-            type="button"
-            class="nav-link xray-toggle"
-            :aria-pressed="xrayEnabled"
-            title="透视模式：边操作边看后端处理链"
-            @click="setXray(!xrayEnabled)"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
-              <circle cx="12" cy="12" r="3.2" fill="currentColor" />
-              <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" />
-            </svg>
-            透视
-          </button>
-          <RouterLink to="/" class="nav-link" exact-active-class="current">首页</RouterLink>
-          <RouterLink to="/orders" class="nav-link" active-class="current">我的订单</RouterLink>
-          <button v-if="session.isLoggedIn" type="button" class="nav-link as-btn" @click="logout">退出</button>
-          <RouterLink v-else to="/login" class="nav-link login" active-class="current">登录</RouterLink>
-        </nav>
-      </div>
-    </header>
   </div>
+  <!-- 提示条随页面滚走，只有导航吸顶 -->
+  <header class="bar">
+    <div class="container bar-inner">
+      <RouterLink to="/" class="brand" aria-label="玩集 TOYSPACE 首页">
+        <span class="brand-cn">玩集</span>
+        <span class="brand-en">TOYSPACE</span>
+      </RouterLink>
+      <nav aria-label="主导航">
+        <button
+          type="button"
+          class="nav-link xray-toggle"
+          :aria-pressed="xrayEnabled"
+          title="透视模式：边操作边看后端处理链"
+          @click="setXray(!xrayEnabled)"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2" fill="currentColor" />
+            <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" />
+          </svg>
+          透视
+        </button>
+        <RouterLink to="/" class="nav-link page-link" exact-active-class="current">首页</RouterLink>
+        <RouterLink to="/orders" class="nav-link page-link" active-class="current">我的订单</RouterLink>
+        <button v-if="session.isLoggedIn" type="button" class="nav-link as-btn" @click="logout">退出</button>
+        <RouterLink v-else to="/login" class="nav-link login" active-class="current">登录</RouterLink>
+      </nav>
+    </div>
+  </header>
 </template>
 
 <style scoped>
-.masthead {
-  position: sticky;
-  top: 0;
-  z-index: 50;
-}
-
 .mode {
   font-size: var(--t-xs);
   line-height: 1.4;
@@ -111,11 +106,27 @@ function resetDemo() {
   cursor: pointer;
 }
 
-.mode-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+@media (hover: hover) {
+  .mode-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.mode-btn {
+  position: relative;
+}
+
+.mode-btn::after {
+  content: '';
+  position: absolute;
+  inset: -7px -6px;
 }
 
 .bar {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   background: var(--ink);
   color: #fff;
 }
@@ -134,6 +145,14 @@ function resetDemo() {
   gap: 8px;
   text-decoration: none;
   line-height: 1;
+  position: relative;
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.brand::after {
+  content: '';
+  position: absolute;
+  inset: -10px -8px;
 }
 
 .brand-cn {
@@ -166,9 +185,11 @@ nav {
   font-weight: 500;
 }
 
-.nav-link:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
+@media (hover: hover) {
+  .nav-link:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .nav-link.current {
@@ -215,12 +236,29 @@ nav {
   border-radius: 10px;
 }
 
-@media (max-width: 480px) {
-  .brand-en {
+/* 手机上页面入口放到底部标签栏，顶栏只留品牌、透视和登录 */
+@media (max-width: 720px) {
+  .wide,
+  .page-link {
     display: none;
   }
-  .nav-link {
-    padding: 0 10px;
+  .mode-inner {
+    min-height: 30px;
+    padding-block: 4px;
+  }
+  .mode-btn {
+    padding: 1px 10px;
+  }
+}
+
+/* 小屏手机：提示条保持一行 */
+@media (max-width: 350px) {
+  .mode-inner {
+    gap: 6px;
+  }
+  .mode.demo p {
+    white-space: nowrap;
+    font-size: 0.6875rem;
   }
 }
 </style>

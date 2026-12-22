@@ -3,6 +3,8 @@ import { onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
+import GoodsThumb from '@/components/GoodsThumb.vue'
+import StateNote from '@/components/StateNote.vue'
 import {
   buildTimeline,
   type Timeline,
@@ -97,54 +99,57 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 </script>
 
 <template>
-  <form class="toolbar" @submit.prevent="submit">
-    <input
-      v-model="input"
-      class="input search"
-      inputmode="numeric"
-      maxlength="12"
-      placeholder="输入 12 位商城订单号"
-      aria-label="订单号"
-    />
-    <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
-    <span class="spacer" />
-    <span class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
-  </form>
+  <div class="readable">
+    <form class="toolbar" @submit.prevent="submit">
+      <input
+        v-model="input"
+        class="input search"
+        inputmode="numeric"
+        maxlength="12"
+        placeholder="输入 12 位商城订单号"
+        aria-label="订单号"
+      />
+      <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
+      <span class="spacer" />
+      <span class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
+    </form>
 
-  <div v-if="error" class="error-line" role="alert">{{ error }}</div>
-  <p v-else-if="loading" class="muted">正在查询…</p>
-  <p v-else-if="!order" class="empty">输入订单号，或在“商城订单”列表里点某一行的“链路”。</p>
+    <StateNote v-if="error" kind="error" title="没有查出来" :detail="error" />
+    <p v-else-if="loading" class="muted">正在查询…</p>
+    <StateNote v-else-if="!order" title="查一笔订单的全过程" detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。" />
 
-  <template v-else-if="order && timeline">
-    <section class="summary" aria-label="订单摘要">
-      <div>
-        <p class="muted">订单 <span class="num">{{ order.order_id }}</span></p>
-        <h2>{{ order.product_name }}</h2>
-        <p class="facts">
-          <span>{{ Number(order.market_type) === 1 ? '拼团' : '单独购买' }}</span>
-          <span>实付 {{ fmtMoney(order.pay_amount) }}</span>
-          <span v-if="team">
-            队伍 <span class="num">{{ team.team_id }}</span>：{{ team.complete_count }}/{{ team.target_count }} 人付款，截止
-            {{ fmtTime(team.valid_end_time) }}
-          </span>
-        </p>
-      </div>
-      <p class="now" :class="timeline.summaryTone">{{ timeline.summary }}</p>
-    </section>
-
-    <!-- 编号表示事件的先后顺序 -->
-    <ol class="timeline">
-      <li v-for="s in timeline.steps" :key="s.key" :class="s.tone">
-        <div class="head">
-          <h3>{{ s.title }}</h3>
-          <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
-          <span class="source">{{ s.source }}</span>
+    <template v-else-if="order && timeline">
+      <section class="summary" aria-label="订单摘要">
+        <GoodsThumb v-if="order.product_id" :id="order.product_id" />
+        <div class="about">
+          <p class="muted">订单 <span class="num">{{ order.order_id }}</span></p>
+          <h2>{{ order.product_name }}</h2>
+          <p class="facts">
+            <span>{{ Number(order.market_type) === 1 ? '拼团' : '单独购买' }}</span>
+            <span>实付 {{ fmtMoney(order.pay_amount) }}</span>
+            <span v-if="team">
+              队伍 <span class="num">{{ team.team_id }}</span>：{{ team.complete_count }}/{{ team.target_count }} 人付款，截止
+              {{ fmtTime(team.valid_end_time) }}
+            </span>
+          </p>
         </div>
-        <p class="detail">{{ s.detail }}</p>
-        <p class="at num">{{ s.at ? fmtTime(s.at) : '—' }}</p>
-      </li>
-    </ol>
-  </template>
+        <p class="now" :class="timeline.summaryTone">{{ timeline.summary }}</p>
+      </section>
+
+      <!-- 编号表示事件的先后顺序 -->
+      <ol class="timeline">
+        <li v-for="s in timeline.steps" :key="s.key" :class="s.tone">
+          <div class="head">
+            <h3>{{ s.title }}</h3>
+            <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
+            <span class="source">{{ s.source }}</span>
+          </div>
+          <p class="detail">{{ s.detail }}</p>
+          <p class="at num">{{ s.at ? fmtTime(s.at) : '—' }}</p>
+        </li>
+      </ol>
+    </template>
+  </div>
 </template>
 
 <style scoped>
@@ -155,25 +160,34 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 .summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px 24px;
+  align-items: center;
+  gap: 12px 16px;
   padding: 18px 20px;
   border-radius: 14px;
   background: var(--panel);
-  border: 1px solid var(--line);
+  box-shadow: var(--shadow-panel);
+}
+
+.summary .goods-thumb {
+  width: 56px;
+  height: 72px;
+  border-radius: 8px;
+}
+
+.summary .about {
+  flex: 1 1 200px;
 }
 
 .summary h2 {
   margin: 2px 0 6px;
-  font-size: 20px;
+  font-size: 1.75rem;
 }
 
 .facts {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--graphite);
 }
 
@@ -204,8 +218,11 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   position: relative;
   display: grid;
   gap: 4px;
-  margin: 24px 0 0;
-  padding: 0;
+  margin: 14px 0 0;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
   list-style: none;
   counter-reset: step;
 }
@@ -232,16 +249,16 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   background: var(--ok);
   color: #fff;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .timeline li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 13.5px;
+  left: 13px;
   top: 38px;
   bottom: -6px;
-  width: 1px;
+  width: 2px;
   background: var(--line);
 }
 
@@ -266,11 +283,11 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 
 .head h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .source {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--graphite);
 }
 
@@ -278,7 +295,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   grid-column: 1;
   margin-top: 4px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .at {
@@ -287,7 +304,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   align-self: start;
   padding-top: 2px;
   color: var(--graphite);
-  font-size: 13px;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 

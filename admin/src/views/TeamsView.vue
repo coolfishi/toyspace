@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { api, fmtMoney, fmtTime, type Page } from '@/api'
+import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
+import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 
@@ -87,6 +89,14 @@ function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
 }
 
+/** 清掉筛选条件，回到全部 */
+function reset() {
+  status.value = ''
+  keyword.value = ''
+  page.value = 1
+  load()
+}
+
 onMounted(load)
 </script>
 
@@ -100,17 +110,21 @@ onMounted(load)
     <button type="submit" class="btn btn-secondary">查询</button>
   </form>
 
-  <p v-if="loading && !data" class="muted">正在加载…</p>
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
-  <div v-else-if="data && !data.list.length" class="empty">没有符合条件的拼团队伍。</div>
+  <Loading v-if="loading && !data" />
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
+  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的拼团队伍' : '还没有拼团队伍'">
+    <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  </StateNote>
   <template v-else-if="data">
     <div class="table-wrap">
-      <table>
+      <table v-cards>
         <thead>
           <tr>
             <th>队伍</th>
             <th>活动</th>
-            <th>状态</th>
+            <th class="state">状态</th>
             <th class="num">进度（付款 / 锁单 / 目标）</th>
             <th class="num">拼团价</th>
             <th>开始</th>
@@ -132,8 +146,8 @@ onMounted(load)
                 {{ t.complete_count }} / {{ t.lock_count }} / {{ t.target_count }}
               </td>
               <td class="num">{{ fmtMoney(t.pay_price) }}</td>
-              <td class="muted">{{ fmtTime(t.valid_start_time) }}</td>
-              <td class="muted">{{ fmtTime(t.valid_end_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.valid_start_time) }}</td>
+              <td class="muted">{{ fmtShortTime(t.valid_end_time) }}</td>
               <td>
                 <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
@@ -143,7 +157,7 @@ onMounted(load)
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
                 <p v-if="!members[t.team_id]" class="muted">正在加载成员…</p>
-                <table v-else class="inner">
+                <table v-else v-cards class="inner">
                   <thead>
                     <tr>
                       <th>用户</th>
@@ -166,7 +180,7 @@ onMounted(load)
                       <td>{{ m.goods_id }}</td>
                       <td class="num">{{ fmtMoney(m.pay_price) }}</td>
                       <td>{{ memberStatus[m.status] ?? m.status }}</td>
-                      <td class="muted">{{ fmtTime(m.out_trade_time) }}</td>
+                      <td class="muted">{{ fmtShortTime(m.out_trade_time) }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -204,14 +218,14 @@ onMounted(load)
   border-radius: inherit;
 }
 .bar.lock {
-  background: #c9b2ff;
+  background: #a9ace0;
 }
 .bar.paid {
   background: var(--violet);
 }
 .detail > td {
-  background: #fdfbf7;
-  padding: 8px 12px 14px 36px;
+  background: var(--row-hover);
+  padding: 8px 14px 14px 36px;
 }
 .inner th,
 .inner td {

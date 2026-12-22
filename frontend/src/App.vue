@@ -1,10 +1,27 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
+import TabBar from '@/components/TabBar.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { appConfig } from '@/config/env'
 import { copyrightNotice } from '@/data/products'
 import { asset } from '@/utils/asset'
 import XrayPanel from '@/xray/XrayPanel.vue'
+
+// 换页时淡入；只动透明度，不影响吸顶导航和底部购买栏的定位
+const main = ref<HTMLElement | null>(null)
+const route = useRoute()
+watch(
+  () => route.path,
+  () => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    // 手办图正在两页之间过渡，不再叠一层淡入
+    if (document.documentElement.classList.contains('figure-morph')) return
+    main.value?.animate?.({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' })
+  },
+  { flush: 'post' },
+)
 
 const isLive = appConfig.mode === 'live'
 </script>
@@ -12,21 +29,22 @@ const isLive = appConfig.mode === 'live'
 <template>
   <a class="skip" href="#main">跳到主要内容</a>
   <AppHeader />
-  <main id="main" tabindex="-1">
+  <main id="main" ref="main" tabindex="-1">
     <RouterView />
   </main>
   <footer class="site-footer">
     <div class="container foot">
-      <p class="brand">玩集 TOYSPACE</p>
-      <p>
-        {{ copyrightNotice }}页面不展示销量与评价。
-      </p>
-      <p v-if="isLive">
-        <a :href="asset('demo/')">打开演示站</a>：不用登录和付款，先体验完整拼团流程；
-        <a :href="asset('demo/?xray=1')">带透视模式打开</a>，边操作边看后端处理链。
-      </p>
+      <p class="brand"><span>玩集</span> <span class="en">TOYSPACE</span></p>
+      <div class="foot-text">
+        <p>{{ copyrightNotice }}页面不展示销量与评价。</p>
+        <p v-if="isLive">
+          <a :href="asset('demo/')">打开演示站</a>：不用登录和付款，先体验完整拼团流程；
+          <a :href="asset('demo/?xray=1')">带透视模式打开</a>，边操作边看后端处理链。
+        </p>
+      </div>
     </div>
   </footer>
+  <TabBar />
   <ToastHost />
   <XrayPanel />
 </template>
@@ -48,7 +66,8 @@ const isLive = appConfig.mode === 'live'
 }
 
 main {
-  display: block;
+  flex: 1 0 auto;
+  width: 100%;
   min-height: 60vh;
 }
 
@@ -58,26 +77,56 @@ main:focus {
 
 .site-footer {
   margin-top: 96px;
-  border-top: 1px solid var(--line);
-  color: var(--graphite);
+  background: var(--ink);
+  color: rgba(255, 255, 255, 0.72);
   font-size: var(--t-xs);
 }
 
 .foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 32px;
-  padding-block: 28px 40px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 48px;
+  padding-block: 44px;
 }
 
 .brand {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  line-height: 1.2;
-  color: var(--ink);
+  font-size: 3rem;
+  line-height: 1;
+  color: #fff;
 }
 
-.foot p:last-child {
+.brand .en {
+  font-family: var(--font-num);
+  font-size: 0.72em;
+  letter-spacing: 0.03em;
+  color: var(--sticker);
+}
+
+.foot-text {
+  display: grid;
+  gap: 6px;
   max-width: 44em;
+}
+
+.foot-text a {
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .site-footer {
+    margin-top: 64px;
+  }
+  .foot {
+    padding-block: 32px calc(28px + var(--tabbar-h) + 16px);
+  }
+  .brand {
+    font-size: 2.5rem;
+  }
 }
 </style>

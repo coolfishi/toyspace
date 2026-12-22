@@ -10,27 +10,27 @@ const navOpen = ref(false)
 const inShell = computed(() => route.name !== 'login' && !!session.token)
 
 const groups = [
-  { label: '经营', items: [{ to: '/', name: '概览' }] },
+  { label: '经营', items: [{ to: '/', icon: 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-3H4zM14 7h6V4h-6z', name: '概览' }] },
   {
     label: '商品与活动',
     items: [
-      { to: '/products', name: '商品' },
-      { to: '/activities', name: '拼团活动' },
+      { to: '/products', icon: 'M4 8l8-4 8 4v8.5l-8 4-8-4zM4 8l8 4 8-4M12 12v8.5', name: '商品' },
+      { to: '/activities', icon: 'M4 11V4h7l9 9-7 7zM8 8h.01', name: '拼团活动' },
     ],
   },
   {
     label: '交易',
     items: [
-      { to: '/teams', name: '拼团队伍' },
-      { to: '/orders', name: '商城订单' },
-      { to: '/trace', name: '链路追踪' },
+      { to: '/teams', icon: 'M9 12a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-5.5 6.5-5.5s6.5 1.9 6.5 5.5M16 5.3a3.5 3.5 0 0 1 0 6.4M18 14.9c2.2.7 3.5 2.5 3.5 5.1', name: '拼团队伍' },
+      { to: '/orders', icon: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5', name: '商城订单' },
+      { to: '/trace', icon: 'M6 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 7v4a3 3 0 0 0 3 3h6a3 3 0 0 1 3 3', name: '链路追踪' },
     ],
   },
   {
     label: '运维',
     items: [
-      { to: '/switches', name: '运行开关' },
-      { to: '/notify', name: '通知任务' },
+      { to: '/switches', icon: 'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7zM16 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', name: '运行开关' },
+      { to: '/notify', icon: 'M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4', name: '通知任务' },
     ],
   },
 ]
@@ -44,8 +44,9 @@ function logout() {
 </script>
 
 <template>
-  <div v-if="inShell" class="shell">
-    <aside class="side" :class="{ open: navOpen }">
+  <div v-if="inShell" class="shell" @keydown.esc="navOpen = false">
+    <div v-if="navOpen" class="scrim" @click="navOpen = false" />
+    <aside id="side-nav" class="side" :class="{ open: navOpen }">
       <div class="brand">
         <span class="cn">玩集</span>
         <span class="en">TOYSPACE</span>
@@ -55,6 +56,7 @@ function logout() {
         <div v-for="g in groups" :key="g.label" class="group">
           <p class="group-label">{{ g.label }}</p>
           <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
           </RouterLink>
         </div>
@@ -66,7 +68,7 @@ function logout() {
     </aside>
     <div class="main">
       <header class="top">
-        <button type="button" class="menu" aria-label="打开导航" @click="navOpen = !navOpen">
+        <button type="button" class="menu" :aria-label="navOpen ? '关闭导航' : '打开导航'" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
         </button>
         <h1>{{ route.meta.title }}</h1>
@@ -78,9 +80,14 @@ function logout() {
   </div>
   <RouterView v-else />
 
-  <div class="toasts" aria-live="polite">
-    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">{{ t.text }}</div>
-  </div>
+  <TransitionGroup name="toast" tag="div" class="toasts" aria-live="polite">
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path :d="t.tone === 'error' ? 'M12 6v7M12 17.5v.5' : 'M6 12.5l4 4 8-9'" />
+      </svg>
+      {{ t.text }}
+    </div>
+  </TransitionGroup>
 </template>
 
 <style scoped>
@@ -98,7 +105,7 @@ function logout() {
   flex-direction: column;
   padding: 22px 14px;
   background: var(--ink);
-  color: #e9e4dc;
+  color: rgba(255, 255, 255, 0.8);
 }
 
 .brand {
@@ -110,21 +117,23 @@ function logout() {
 }
 
 .cn {
-  font-weight: 900;
-  font-size: 18px;
+  font-family: var(--font-title);
+  font-size: 1.75rem;
+  line-height: 1.1;
   color: #fff;
 }
 
 .en {
-  font-family: var(--font-display);
-  font-weight: 800;
-  color: #b89bff;
+  font-family: var(--font-figure);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--sticker);
 }
 
 .tag {
   width: 100%;
-  font-size: 12px;
-  color: #a39c93;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.62);
 }
 
 nav {
@@ -138,28 +147,59 @@ nav {
 
 .group-label {
   padding: 0 10px 6px;
-  font-size: 12px;
-  color: #8f877d;
+  font-size: 0.75rem;
+  color: rgba(255, 255, 255, 0.55);
 }
 
 .link {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 9px 10px;
   border-radius: 10px;
   color: inherit;
   text-decoration: none;
   text-align: left;
 }
 
-.link:hover {
-  background: rgba(255, 255, 255, 0.07);
+@media (hover: hover) {
+  .link:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
 }
 
 .link.current {
-  background: var(--violet);
-  color: #fff;
+  background: var(--sticker);
+  color: var(--ink);
   font-weight: 700;
+}
+
+.link svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+/* 导航区会滚动，框画在里面才不会被裁 */
+.side :focus-visible {
+  outline-color: var(--sticker);
+  outline-offset: -3px;
+}
+
+.side .link.current:focus-visible {
+  outline-color: var(--violet);
+}
+
+.link:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.link.current:active {
+  background: var(--sticker);
 }
 
 .as-btn {
@@ -181,7 +221,7 @@ nav {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 22px 32px 0;
+  padding: 28px 32px 0;
 }
 
 .menu {
@@ -206,10 +246,41 @@ nav {
 }
 
 .toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 12px 16px;
   border-radius: 12px;
   background: var(--ink);
   color: #fff;
+  box-shadow: 0 10px 28px rgba(5, 7, 28, 0.28);
+}
+
+.toast svg {
+  flex: none;
+  margin-top: 0.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toast-enter-active,
+.toast-leave-active,
+.toast-move {
+  transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.toast-leave-active {
+  position: absolute;
+  width: 100%;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(-12px);
 }
 
 .toast.ok {
@@ -220,27 +291,70 @@ nav {
   background: var(--danger);
 }
 
+.scrim {
+  display: none;
+}
+
 @media (max-width: 860px) {
   .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
   }
   .side {
     position: fixed;
     z-index: 60;
     left: 0;
-    width: 240px;
+    width: min(280px, 82vw);
+    height: 100dvh;
     transform: translateX(-100%);
-    transition: transform 0.2s;
+    /* 收起时不可聚焦 */
+    visibility: hidden;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0.25s;
   }
   .side.open {
     transform: none;
+    visibility: visible;
+  }
+  .side .link {
+    min-height: 44px;
+    font-size: 0.9375rem;
+  }
+  .scrim {
+    display: block;
+    position: fixed;
+    z-index: 55;
+    inset: 0;
+    background: rgba(5, 7, 28, 0.55);
+  }
+  /* 顶栏吸顶，和商城手机端一致 */
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    gap: 4px;
+    height: 56px;
+    padding: 0 16px 0 6px;
+    background: var(--ink);
+    color: #fff;
+  }
+  .top h1 {
+    font-size: 1.5rem;
   }
   .menu {
     display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
   }
-  .top,
   .content {
-    padding-inline: 16px;
+    padding: 16px 16px 40px;
+  }
+  /* 让开顶栏，菜单按钮一直点得到 */
+  .toasts {
+    top: 64px;
+    right: 16px;
+    left: 16px;
+    width: auto;
   }
 }
 </style>

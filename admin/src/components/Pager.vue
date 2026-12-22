@@ -21,6 +21,11 @@ const pages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)
   justify-content: flex-end;
   align-items: center;
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 16px;
+}
+@media (max-width: 720px) {
+  .pager > .muted {
+    margin-right: auto;
+  }
 }
 </style>

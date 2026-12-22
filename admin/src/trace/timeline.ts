@@ -5,6 +5,7 @@
 
 export interface TraceOrder {
   order_id: string
+  product_id?: string
   product_name: string
   order_time: string
   pay_amount: number | string

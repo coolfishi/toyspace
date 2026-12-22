@@ -3,10 +3,13 @@ import { computed, ref, watch } from 'vue'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
+import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
+import { characterName } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import BaseModal from './BaseModal.vue'
-import PriceTag from './PriceTag.vue'
+import SeatRow from './SeatRow.vue'
+import GoodsStrip from './GoodsStrip.vue'
 
 const props = defineProps<{
   open: boolean
@@ -18,7 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; changed: []; unauthorized: [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
-type Result = { tone: 'success' | 'closed' | 'error'; title: string; detail: string }
+type Result = { tone: 'success' | 'closed' | 'error'; title: string; detail: string; seats?: { total: number; filled: number } }
 
 const phase = ref<Phase>('confirm')
 const busy = ref(false)
@@ -28,8 +31,6 @@ const result = ref<Result | null>(null)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
-
-const PAY_WINDOW = 'toyspace-pay'
 
 const amount = computed(() =>
   props.request?.type === 'single' ? props.market.originalPrice : props.market.payPrice,
@@ -89,7 +90,7 @@ async function confirm() {
   error.value = ''
   // 真实模式：在点击当下打开支付窗口，避免被浏览器拦截
   let payWindow: Window | null = null
-  if (api.mode === 'live') payWindow = window.open('', PAY_WINDOW)
+  if (api.mode === 'live') payWindow = openPayWindow()
   try {
     const res = await api.checkout(props.user, props.request)
     if (res.kind === 'demo') {
@@ -122,7 +123,7 @@ async function reopenPay() {
   if (!payOrderId.value || busy.value) return
   busy.value = true
   error.value = ''
-  const payWindow = window.open('', PAY_WINDOW)
+  const payWindow = openPayWindow()
   try {
     const res = await api.repay(props.user, payOrderId.value)
     if (res.kind !== 'redirect') return
@@ -171,6 +172,7 @@ function describe(o: Order, cancelled = false): Result {
       tone: 'success',
       title: o.purchaseType === 'single' ? '支付完成' : '拼团成功',
       detail: o.purchaseType === 'single' ? '订单已完成。' : '人已凑齐，拼团成功，等待发货。',
+      seats: o.teamProgress && { total: o.teamProgress.target, filled: o.teamProgress.target },
     }
   }
   if (o.teamProgress) {
@@ -179,6 +181,7 @@ function describe(o: Order, cancelled = false): Result {
       tone: 'success',
       title: '支付完成',
       detail: `名额已锁定，还差 ${left} 人成团。到期没凑齐会原路退款。`,
+      seats: { total: o.teamProgress.target, filled: o.teamProgress.complete },
     }
   }
   return { tone: 'success', title: '支付完成', detail: '订单已支付，可以在“我的订单”里查看。' }
@@ -190,6 +193,7 @@ async function checkPayment(): Promise<boolean> {
   try {
     const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
     if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
+      error.value = ''
       result.value = describe(found)
       phase.value = 'result'
       emit('changed')
@@ -219,14 +223,14 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 <template>
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
-    <div class="summary">
-      <img :src="product.images[0].src" alt="" width="72" height="72" />
-      <div>
-        <p class="name">{{ product.name }}</p>
-        <p class="sub">{{ product.size }}</p>
-      </div>
-      <PriceTag :value="amount" :tone="request?.type === 'single' ? 'ink' : 'violet'" />
-    </div>
+    <GoodsStrip
+      :image="product.images[0].src"
+      :line="product.line"
+      :name="characterName(product)"
+      :sub="product.size"
+      :price="amount"
+      :tone="request?.type === 'single' ? 'ink' : 'violet'"
+    />
 
     <template v-if="phase === 'confirm'">
       <p class="note">{{ copy.note }}</p>
@@ -239,12 +243,15 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     </template>
 
     <template v-else-if="phase === 'waiting'">
-      <p class="note">请在新打开的页面完成付款。付款结果以订单查询为准，这里会自动刷新。</p>
-      <p class="hint">暂时不付也可以，稍后在“我的订单”里点“去付款”继续；超时未付的订单会自动关闭。</p>
-      <p class="hint">支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
       <p class="checking" aria-live="polite">
         <span class="spinner" aria-hidden="true" /> {{ checking ? '正在查询订单…' : '等待付款中' }}
       </p>
+      <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
+      <details class="help">
+        <summary>不想现在付，或支付页打不开？</summary>
+        <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；超时未付的订单会自动关闭。</p>
+        <p>支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
+      </details>
     </template>
 
     <template v-else-if="result">
@@ -258,6 +265,11 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <path d="M16 24h16" stroke="#fff" stroke-width="4" stroke-linecap="round" />
         </svg>
         <p>{{ result.detail }}</p>
+      </div>
+      <!-- 付款成功：贴纸黄底上亮出队伍座位 -->
+      <div v-if="result.seats" class="cheer">
+        <SeatRow v-bind="result.seats" />
+        <span class="num">{{ result.seats.filled }}/{{ result.seats.total }}</span>
       </div>
     </template>
 
@@ -294,34 +306,6 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 </template>
 
 <style scoped>
-.summary {
-  display: grid;
-  grid-template-columns: 72px 1fr auto;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 16px 10px 10px;
-  border-radius: 16px;
-  background: var(--plinth);
-}
-
-.summary img {
-  width: 72px;
-  height: 72px;
-  border-radius: 12px;
-  background: var(--card);
-  object-fit: cover;
-  object-position: center 25%;
-}
-
-.name {
-  font-weight: 700;
-}
-
-.sub {
-  font-size: var(--t-xs);
-  color: var(--graphite);
-}
-
 .note {
   margin-top: 16px;
 }
@@ -336,10 +320,30 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 .checking {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--violet-mist);
   color: var(--violet);
-  font-weight: 500;
+  font-weight: 700;
+}
+
+.help {
+  margin-top: 10px;
+  font-size: var(--t-sm);
+  color: var(--graphite);
+}
+
+.help summary {
+  padding: 8px 0;
+  color: var(--violet);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help p + p {
+  margin-top: 6px;
 }
 
 .result {
@@ -358,8 +362,44 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   color: var(--graphite);
 }
 
+.result svg {
+  animation: pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0) rotate(-40deg);
+  }
+}
+
 .result p {
   color: var(--ink);
+}
+
+.cheer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 18px;
+  padding: 20px;
+  border-radius: 14px;
+  background: radial-gradient(circle, rgba(240, 106, 26, 0.55) 26%, transparent 28%) 0 0 / 14px 14px, var(--sticker);
+}
+
+.cheer .num {
+  padding: 2px 12px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--sticker);
+  font-size: 1.5rem;
+  line-height: 1.4;
+}
+
+.cheer :deep(.seats) {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--card);
 }
 
 .error {

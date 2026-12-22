@@ -20,10 +20,11 @@
   --warn-bg: #fcefcf;
   --danger: #b0301b;
   --danger-bg: #fbe3dd;
+  --ink-deep: #05071c;
   --shadow-box: 0 1px 0 rgba(22, 26, 58, 0.06), 0 14px 24px -14px rgba(22, 26, 58, 0.4);
 
   /* 标题：站酷庆科黄油体；数字与英文字标：Anton */
-  --font-display: 'ZCOOL QingKe HuangYou', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-display: 'Toyspace Title', 'ZCOOL QingKe HuangYou', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-num: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
   --font-body: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
 
@@ -42,8 +43,12 @@
   --gutter: clamp(16px, 4vw, 40px);
   --maxw: 1240px;
   --header-h: 64px;
+  /* 手机底部标签栏高度；电脑上没有标签栏，为 0 */
+  --tabbar-h: 0px;
   --xray-w: 400px;
-  --xray-h: min(58vh, 520px);
+  --xray-max: min(58vh, 520px);
+  /* 实际高度由面板写入 */
+  --xray-h: var(--xray-max);
 
   color-scheme: light;
 }
@@ -58,6 +63,13 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+@media (max-width: 720px) {
+  :root {
+    --header-h: 56px;
+    --tabbar-h: calc(58px + env(safe-area-inset-bottom));
+  }
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -67,7 +79,16 @@ body {
   font-size: var(--t-md);
   line-height: 1.65;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: clip;
+}
+
+/* 内容不满一屏时页脚也贴底 */
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 img,
@@ -109,6 +130,19 @@ input {
   outline: 3px solid var(--naruto);
   outline-offset: 2px;
   border-radius: 6px;
+}
+
+/* 大显示器：版心放宽，别让内容缩在中间一条 */
+@media (min-width: 1700px) {
+  :root {
+    --maxw: 1440px;
+  }
+}
+
+@media (min-width: 2300px) {
+  :root {
+    --maxw: 1600px;
+  }
 }
 
 .container {
@@ -162,16 +196,18 @@ input {
 .btn-primary {
   background: var(--ink);
   color: #fff;
-  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.55);
+  box-shadow: 0 4px 0 var(--ink-deep);
 }
 
-.btn-primary:not(:disabled):hover {
-  background: var(--violet-press);
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover {
+    background: var(--violet-press);
+  }
 }
 
 .btn-primary:not(:disabled):active {
-  transform: translateY(2px);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink-deep);
 }
 
 .btn-secondary {
@@ -179,8 +215,15 @@ input {
   color: var(--ink);
 }
 
-.btn-secondary:not(:disabled):hover {
+@media (hover: hover) {
+  .btn-secondary:not(:disabled):hover {
+    background: var(--sticker);
+  }
+}
+
+.btn-secondary:not(:disabled):active {
   background: var(--sticker);
+  transform: translateY(2px);
 }
 
 .btn-quiet {
@@ -195,8 +238,10 @@ input {
   text-decoration-thickness: 1px;
 }
 
-.btn-quiet:not(:disabled):hover {
-  color: var(--violet);
+@media (hover: hover) {
+  .btn-quiet:not(:disabled):hover {
+    color: var(--violet);
+  }
 }
 
 .btn-small {
@@ -248,7 +293,91 @@ input {
   html.xray-open body {
     padding-bottom: var(--xray-h);
   }
-  html.xray-open .buy-bar {
+  html.xray-open .buy-bar,
+  html.xray-open .tabbar {
     bottom: var(--xray-h) !important;
   }
+}
+
+/* 启动画面（index.html 里的静态外壳），尺寸与 AppHeader 一致 */
+.boot-mode[data-mode='demo'] {
+  height: 38px;
+  background: var(--violet);
+}
+
+@media (max-width: 720px) {
+  .boot-mode[data-mode='demo'] {
+    height: 30px;
+  }
+}
+
+.boot-bar {
+  background: var(--ink);
+  color: #fff;
+}
+
+.boot-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--header-h);
+  line-height: 1;
+}
+
+.boot-cn {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+}
+
+.boot-en {
+  font-family: var(--font-num);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--sticker);
+}
+
+.boot-run {
+  height: 4px;
+  background: linear-gradient(90deg, transparent, var(--naruto), transparent) no-repeat 0 0 / 40% 100%;
+  animation: boot-run 1.1s ease-in-out infinite;
+}
+
+@keyframes boot-run {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}
+
+/* 手办图在货架和商品页之间放大、缩回（router/figureTransition.ts） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
+}
+
+::view-transition-group(figure) {
+  animation-duration: 0.36s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-old(figure),
+::view-transition-new(figure) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  border-radius: 12px;
+}
+
+.figure-morph header.bar {
+  view-transition-name: site-header;
+}
+
+/* 段落末行不留孤零零一两个字；不支持的浏览器照常换行 */
+p,
+dd,
+small {
+  text-wrap: pretty;
 }

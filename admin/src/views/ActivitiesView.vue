@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { api, fmtTime, toLocalInput } from '@/api'
+import { api, fmtShortTime, toLocalInput } from '@/api'
+import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { toast } from '@/toast'
@@ -88,6 +90,24 @@ const act = reactive({
   status: 1,
   startTime: '',
   endTime: '',
+})
+
+/** 分钟数换成好读的说法 */
+function duration(min: number) {
+  if (!min) return '—'
+  const d = Math.floor(min / 1440)
+  const h = Math.floor((min % 1440) / 60)
+  const m = min % 60
+  return [d && `${d} 天`, h && `${h} 小时`, m && `${m} 分钟`].filter(Boolean).join(' ')
+}
+
+const preview = computed(() => {
+  const d = discounts.value.find((x) => x.discount_id === act.discountId)
+  const day = (v: string) => (v ? v.slice(5, 10) : '—')
+  return {
+    title: `${act.target || '—'} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
+    detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${statusView[act.status]?.label ?? ''}。`,
+  }
 })
 
 function newActivity() {
@@ -201,8 +221,10 @@ onMounted(load)
 </script>
 
 <template>
-  <p v-if="loading" class="muted">正在加载…</p>
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
+  <Loading v-if="loading" />
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
   <div v-else class="stack sections">
     <section>
       <div class="toolbar">
@@ -210,13 +232,13 @@ onMounted(load)
         <span class="spacer" />
         <button type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
       </div>
-      <div v-if="!activities.length" class="empty">还没有活动。先建一条优惠，再新增活动。</div>
+      <StateNote v-if="!activities.length" title="还没有活动" detail="先建一条优惠规则，再新增活动。" />
       <div v-else class="table-wrap">
-        <table>
+        <table v-cards>
           <thead>
             <tr>
               <th>活动</th>
-              <th>状态</th>
+              <th class="state">状态</th>
               <th>优惠</th>
               <th class="num">成团人数</th>
               <th class="num">拼团时长</th>
@@ -234,7 +256,7 @@ onMounted(load)
               <td class="num">{{ a.target }}</td>
               <td class="num">{{ a.valid_time }} 分钟</td>
               <td class="num">{{ a.take_limit_count }} 次</td>
-              <td class="muted">{{ fmtTime(a.start_time) }} 至 {{ fmtTime(a.end_time) }}</td>
+              <td class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</td>
               <td class="num">{{ a.sku_count }} / {{ a.team_count }}</td>
               <td>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
@@ -260,9 +282,9 @@ onMounted(load)
         <span class="spacer" />
         <button type="button" class="btn btn-secondary" @click="newDiscount">新增优惠</button>
       </div>
-      <div v-if="!discounts.length" class="empty">还没有优惠规则。</div>
+      <StateNote v-if="!discounts.length" title="还没有优惠规则" detail="活动要绑定一条优惠规则才能生效。" />
       <div v-else class="table-wrap">
-        <table>
+        <table v-cards>
           <thead>
             <tr>
               <th>名称</th>
@@ -298,31 +320,18 @@ onMounted(load)
 
   <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" wide @close="actOpen = false">
     <form id="act-form" class="stack" @submit.prevent="saveActivity">
-      <div class="grid-2">
-        <label class="field">
+      <div class="grid-2 pairs">
+        <label class="field full">
           <span>活动名称</span>
           <input v-model="act.activityName" class="input" maxlength="128" required />
         </label>
-        <label class="field">
+        <label class="field full-sm">
           <span>优惠规则</span>
           <select v-model="act.discountId" class="input" required>
             <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ d.discount_name }}（{{ describe(d.market_plan, d.market_expr) }}）</option>
           </select>
         </label>
-        <label class="field">
-          <span>成团人数</span>
-          <input v-model.number="act.target" class="input" type="number" min="1" max="20" required />
-        </label>
-        <label class="field">
-          <span>拼团时长（分钟）</span>
-          <input v-model.number="act.validTime" class="input" type="number" min="1" max="10080" required />
-          <small>开团后多久内凑齐人数，超时未成团会退款。</small>
-        </label>
-        <label class="field">
-          <span>每人参与次数</span>
-          <input v-model.number="act.takeLimitCount" class="input" type="number" min="1" max="100" required />
-        </label>
-        <label class="field">
+        <label class="field full-sm">
           <span>成团方式</span>
           <select v-model.number="act.groupType" class="input">
             <option :value="0">到时自动成团</option>
@@ -330,12 +339,17 @@ onMounted(load)
           </select>
         </label>
         <label class="field">
-          <span>开始时间</span>
-          <input v-model="act.startTime" class="input" type="datetime-local" required />
+          <span>成团人数</span>
+          <input v-model.number="act.target" class="input" type="number" min="1" max="20" required />
         </label>
         <label class="field">
-          <span>结束时间</span>
-          <input v-model="act.endTime" class="input" type="datetime-local" required />
+          <span>每人参与次数</span>
+          <input v-model.number="act.takeLimitCount" class="input" type="number" min="1" max="100" required />
+        </label>
+        <label class="field">
+          <span>拼团时长（分钟）</span>
+          <input v-model.number="act.validTime" class="input" type="number" min="1" max="10080" required />
+          <small>超时未成团会退款。</small>
         </label>
         <label class="field">
           <span>状态</span>
@@ -343,6 +357,19 @@ onMounted(load)
             <option v-for="(s, k) in statusView" :key="k" :value="Number(k)">{{ s.label }}</option>
           </select>
         </label>
+        <label class="field full-sm">
+          <span>开始时间</span>
+          <input v-model="act.startTime" class="input" type="datetime-local" required />
+        </label>
+        <label class="field full-sm">
+          <span>结束时间</span>
+          <input v-model="act.endTime" class="input" type="datetime-local" required />
+        </label>
+      </div>
+      <!-- 边填边看：这些设置合起来是什么活动 -->
+      <div class="preview" aria-live="polite">
+        <span class="seats" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
+        <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
@@ -394,5 +421,40 @@ onMounted(load)
 <style scoped>
 .sections {
   gap: 36px;
+}
+
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--violet-mist);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.seats {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(5, 12px);
+  gap: 4px;
+}
+
+.seats:not(:has(i:nth-child(5))) {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: 12px;
+}
+
+.seats i {
+  height: 12px;
+  border: 2px solid var(--violet);
+  border-radius: 4px;
+}
+
+/* 发起人先占一个 */
+.seats i:first-child {
+  background: var(--violet);
 }
 </style>

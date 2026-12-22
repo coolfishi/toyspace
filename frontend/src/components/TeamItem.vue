@@ -69,23 +69,29 @@ const blockedLabel = computed(() => {
 </template>
 
 <style scoped>
-/* 拼团票：白色票面，左侧厚色边；名额用方格表示 */
+/* 拼团票：右侧副券撕线，上下各咬一个半圆缺口；名额用方格表示 */
 .team {
+  /* 跟着字号走，用户调大字体时按钮也放得下 */
+  --stub: 8.25rem;
+  position: relative;
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto 1fr calc(var(--stub) - 16px);
   align-items: center;
   gap: 16px;
-  padding: 12px 14px 12px 16px;
+  min-height: 80px;
+  padding: 12px 0 12px 18px;
   border-radius: 12px;
-  border-left: 8px solid var(--violet);
   background: var(--card);
-  box-shadow: var(--shadow-box);
+  mask: radial-gradient(circle 8px at calc(100% - var(--stub)) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 8px at calc(100% - var(--stub)) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+}
+
+.team .btn {
+  justify-self: center;
 }
 
 .inactive {
-  border-left-color: var(--line);
   background: var(--plinth);
-  box-shadow: none;
   color: var(--graphite);
 }
 
@@ -115,6 +121,19 @@ const blockedLabel = computed(() => {
   background: var(--graphite);
 }
 
+.team::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  right: var(--stub);
+  border-right: 2px dashed var(--line);
+}
+
+.inactive::after {
+  border-color: var(--plinth-deep);
+}
+
 .owner {
   font-weight: 900;
   font-size: var(--t-sm);
@@ -136,13 +155,24 @@ const blockedLabel = computed(() => {
   color: var(--ink);
 }
 
-@media (max-width: 420px) {
+/* 小屏手机，以及平板竖屏、手机横屏的窄右栏：座位和文字上下排 */
+@media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
   .team {
-    grid-template-columns: 1fr auto;
-    gap: 10px 12px;
+    --stub: 7.25rem;
+    grid-template-columns: 1fr calc(var(--stub) - 12px);
+    gap: 6px 12px;
+    padding-left: 14px;
   }
   .seats {
-    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .info {
+    grid-row: 2;
+  }
+  .team .btn {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    padding: 0 12px;
   }
 }
 </style>

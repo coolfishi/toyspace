@@ -12,7 +12,7 @@ export function categoryName(id: CategoryId): string {
 
 const labels = ['正面', '侧面', '特写']
 const images = (id: string, name: string) =>
-  labels.map((label, i) => ({ src: asset(`art/${id}-${i + 1}.jpg`), alt: `${name}${label}图`, label }))
+  labels.map((label, i) => ({ src: asset(`art/${id}-${i + 1}.webp`), alt: `${name}${label}图`, label }))
 
 /** 图片与角色版权归原权利人，本站为演示项目，不是官方或授权销售渠道 */
 export const copyrightNotice =

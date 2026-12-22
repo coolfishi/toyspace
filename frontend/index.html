@@ -3,6 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- 标题字体先下载，避免标题先用系统字体显示再跳变 -->
+    <link rel="preload" as="font" type="font/woff2" href="/src/assets/fonts/title-subset.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2" crossorigin />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#161A3A" />
     <meta name="description" content="玩集 TOYSPACE：《火影忍者》《咒术回战》正版手办拼团商城。两三个人拼一团按拼团价买，到期没凑齐原路退款；打开透视模式可以边操作边看后端处理链。" />
@@ -21,7 +25,16 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <!-- 脚本到达前先显示顶栏，页面挂载时整体换掉 -->
+      <div class="boot" role="status" aria-label="正在打开页面">
+        <div class="boot-mode" data-mode="%VITE_APP_MODE%"></div>
+        <div class="boot-bar">
+          <div class="container boot-inner"><span class="boot-cn">玩集</span><span class="boot-en">TOYSPACE</span></div>
+        </div>
+        <div class="boot-run"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { api, fmtMoney, fmtTime } from '@/api'
+import { api, fmtMoney, fmtShortTime } from '@/api'
+import GoodsThumb from '@/components/GoodsThumb.vue'
+import Loading from '@/components/Loading.vue'
+import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { toast } from '@/toast'
 
@@ -102,11 +105,13 @@ onMounted(load)
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
-  <p v-if="loading" class="muted">正在加载…</p>
-  <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
-  <div v-else-if="!rows.length" class="empty">还没有商品，先新增一件。</div>
+  <Loading v-if="loading" />
+  <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
+    <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+  </StateNote>
+  <StateNote v-else-if="!rows.length" title="还没有商品" detail="点右上角“新增商品”，放上第一件。" />
   <div v-else class="table-wrap">
-    <table>
+    <table v-cards>
       <thead>
         <tr>
           <th>商品 ID</th>
@@ -120,7 +125,7 @@ onMounted(load)
       </thead>
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id">
-          <td class="num">{{ s.goods_id }}</td>
+          <td class="num goods"><GoodsThumb :id="s.goods_id" />{{ s.goods_id }}</td>
           <td>{{ s.goods_name }}</td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td>
@@ -128,7 +133,7 @@ onMounted(load)
             <span v-else class="muted">未参加拼团</span>
           </td>
           <td class="muted">{{ s.source }} / {{ s.channel }}</td>
-          <td class="muted">{{ fmtTime(s.update_time) }}</td>
+          <td class="muted">{{ fmtShortTime(s.update_time) }}</td>
           <td>
             <button type="button" class="btn btn-link" @click="edit(s)">编辑</button>
             <button type="button" class="btn btn-link danger" @click="confirmDelete = s">删除</button>
