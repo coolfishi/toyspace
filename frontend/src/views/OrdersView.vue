@@ -393,7 +393,6 @@ onMounted(async () => {
 
 h1 {
   font-size: var(--t-3xl);
-  letter-spacing: -0.02em;
 }
 
 .who {
@@ -420,10 +419,10 @@ h1 {
 
 .list {
   display: grid;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 2px solid var(--ink);
 }
 
 .order {
@@ -431,14 +430,16 @@ h1 {
   grid-template-columns: 96px minmax(0, 1fr) auto;
   gap: 20px;
   align-items: center;
-  padding: 18px 0;
-  border-bottom: 1px solid var(--line);
+  padding: 16px 22px 16px 16px;
+  border-radius: var(--r-plinth);
+  background: var(--card);
+  box-shadow: var(--shadow-box);
 }
 
 .thumb {
   width: 96px;
-  height: 96px;
-  border-radius: 14px;
+  height: 120px;
+  border-radius: 10px;
   background: var(--plinth);
   overflow: hidden;
 }
@@ -451,8 +452,9 @@ h1 {
 }
 
 .name {
-  font-weight: 700;
-  font-size: var(--t-lg);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.25;
 }
 
 .name a {
@@ -481,9 +483,9 @@ h1 {
 
 .badge {
   padding: 2px 10px;
-  border-radius: 999px;
+  border-radius: 6px;
   font-size: var(--t-xs);
-  font-weight: 700;
+  font-weight: 900;
 }
 
 .note {
@@ -531,7 +533,7 @@ h1 {
 }
 
 .team {
-  grid-column: 2 / -1;
+  grid-column: 1 / -1;
 }
 
 .side {
@@ -567,16 +569,25 @@ h1 {
     grid-template-columns: 72px minmax(0, 1fr);
     gap: 12px 14px;
     align-items: start;
+    padding: 14px;
   }
   .thumb {
     width: 72px;
-    height: 72px;
+    height: 92px;
   }
-  .team {
-    grid-column: 1 / -1;
+  .name {
+    font-size: 1.3125rem;
+  }
+  .orders {
+    padding-top: 24px;
+  }
+  .head {
+    margin-bottom: 18px;
   }
   .side {
-    grid-column: 2;
+    grid-column: 1 / -1;
+    padding-top: 12px;
+    border-top: 2px dashed var(--line);
     display: flex;
     flex-wrap: wrap;
     gap: 8px;

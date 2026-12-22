@@ -12,11 +12,11 @@ const cover = computed(() => props.product.images[0])
 
 <template>
   <article class="exhibit">
-    <!-- 手办盒：顶部作品色条写系列名，中间开窗露出手办，侧边竖排作品名，拼团价做成贴纸 -->
+    <!-- 手办盒：顶部作品色条写系列名，中间开窗露出手办，侧边竖排作品名，拼团价贴纸压在窗口右下角，不挡手办的脸 -->
     <RouterLink :to="`/products/${product.id}`" class="box" :class="product.category">
       <p class="box-top">
         <span class="line">{{ product.line }}</span>
-        <span v-if="isDemo">{{ product.demoTarget }} 人团</span>
+        <span v-if="isDemo" class="target">{{ product.demoTarget }} 人团</span>
       </p>
       <div class="window">
         <img :src="cover.src" :alt="cover.alt" width="550" height="800" loading="lazy" />
@@ -24,7 +24,10 @@ const cover = computed(() => props.product.images[0])
       <p class="side" aria-hidden="true">{{ categoryName(product.category) }}</p>
       <div class="nameplate">
         <h3 class="name" :title="product.name">{{ characterName(product) }}</h3>
-        <p v-if="isDemo" class="was">单买 <s class="num">¥{{ product.demoPrice.original }}</s></p>
+        <p v-if="isDemo" class="was">
+          单买 <s class="num">¥{{ product.demoPrice.original }}</s>
+          <span class="save">省 ¥{{ product.demoPrice.original - product.demoPrice.group }}</span>
+        </p>
         <p v-else class="was">拼团价以商品页为准</p>
       </div>
       <p class="sticker">
@@ -37,19 +40,25 @@ const cover = computed(() => props.product.images[0])
 </template>
 
 <style scoped>
+/* 盒子大小由所在格子决定（主视觉三盒、货架、手机两列），所以按容器宽度适配 */
+.exhibit {
+  container-type: inline-size;
+  height: 100%;
+}
+
 .box {
   --series: var(--naruto);
   --series-fg: var(--ink);
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 30px;
+  grid-template-columns: minmax(0, 1fr) 32px;
   grid-template-rows: auto 1fr auto;
   height: 100%;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--card);
   box-shadow: var(--shadow-box);
   text-decoration: none;
-  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s;
 }
 
 .box.jjk {
@@ -57,22 +66,23 @@ const cover = computed(() => props.product.images[0])
   --series-fg: #fff;
 }
 
-.box:hover {
-  transform: translateY(-4px);
-}
-
 .box-top {
   grid-column: 1 / -1;
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 6px 12px;
-  border-radius: 10px 10px 0 0;
+  padding: 7px 14px;
+  border-radius: 12px 12px 0 0;
   background: var(--series);
   color: var(--series-fg);
   font-size: var(--t-xs);
   font-weight: 700;
   line-height: 1.5;
+}
+
+.target {
+  flex: none;
 }
 
 .line {
@@ -89,24 +99,29 @@ const cover = computed(() => props.product.images[0])
 .window {
   position: relative;
   margin: 10px 0 0 10px;
-  border-radius: 16px;
+  border-radius: 14px;
   overflow: hidden;
   background: var(--ink);
 }
 
 .window img {
   width: 100%;
+  height: 100%;
   aspect-ratio: 11 / 14;
   object-fit: cover;
   object-position: center 30%;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-/* 吸塑窗的两道反光 */
+/* 吸塑窗的反光，悬停时从左扫到右 */
 .window::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(120deg, rgba(255, 255, 255, 0.2) 0 14%, transparent 14% 70%, rgba(255, 255, 255, 0.1) 70% 76%, transparent 76%);
+  background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.2) 30% 42%, transparent 42% 46%, rgba(255, 255, 255, 0.12) 46% 50%, transparent 50%);
+  background-size: 250% 100%;
+  background-position: 88% 0;
+  transition: background-position 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
   pointer-events: none;
 }
 
@@ -114,26 +129,33 @@ const cover = computed(() => props.product.images[0])
   grid-row: 2 / 4;
   grid-column: 2;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  margin-top: 10px;
+  margin-top: 16px;
   writing-mode: vertical-rl;
   font-family: var(--font-display);
-  font-size: 1rem;
+  font-size: 1.0625rem;
   letter-spacing: 0.3em;
   color: var(--series);
 }
 
 .nameplate {
-  padding: 10px 6px 14px 14px;
+  grid-row: 3;
+  grid-column: 1;
+  padding: 12px 84px 16px 14px;
+  margin-right: -32px;
 }
 
 .name {
-  font-size: 1.5rem;
+  font-size: 1.625rem;
   line-height: 1.2;
 }
 
 .was {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
   margin-top: 2px;
   font-size: var(--t-xs);
   color: var(--graphite);
@@ -143,63 +165,116 @@ const cover = computed(() => props.product.images[0])
   font-size: 0.95rem;
 }
 
-/* 拼团价贴纸：黄色爆炸贴，斜贴在开窗右上角 */
+.save {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* 拼团价贴纸：黄色爆炸贴 */
 .sticker {
   position: absolute;
   z-index: 1;
-  top: 28px;
-  right: 14px;
+  right: 8px;
+  bottom: 28px;
   display: grid;
   place-content: center;
-  width: 80px;
-  height: 80px;
+  width: 92px;
+  height: 92px;
   background: var(--sticker);
   color: var(--ink);
   text-align: center;
   line-height: 1.05;
   transform: rotate(10deg);
+  transition: transform 0.3s cubic-bezier(0.3, 1.8, 0.5, 1);
   clip-path: polygon(50% 0, 61% 12%, 76% 6%, 79% 22%, 94% 25%, 89% 40%, 100% 50%, 89% 60%, 94% 75%, 79% 78%, 76% 94%, 61% 88%, 50% 100%, 39% 88%, 24% 94%, 21% 78%, 6% 75%, 11% 60%, 0 50%, 11% 40%, 6% 25%, 21% 22%, 24% 6%, 39% 12%);
 }
 
 .sticker span {
-  font-size: 11px;
+  font-size: 0.75rem;
   font-weight: 900;
 }
 
 .sticker b {
-  font-size: 1.5rem;
+  font-size: 1.75rem;
+  font-weight: 400;
 }
 
 .sticker .more {
-  font-size: 0.8125rem;
+  font-size: 0.875rem;
   font-weight: 900;
 }
 
-@media (max-width: 480px) {
+@media (hover: hover) {
+  .box:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 1px 0 rgba(22, 26, 58, 0.06), 0 26px 34px -18px rgba(22, 26, 58, 0.5);
+  }
+  .box:hover .window img {
+    transform: scale(1.04);
+  }
+  .box:hover .window::after {
+    background-position: 0 0;
+  }
+  .box:hover .sticker {
+    transform: rotate(-4deg) scale(1.08);
+  }
+}
+
+.box:active {
+  transform: translateY(-1px);
+}
+
+/* 手机两列、主视觉三盒 */
+@container (max-width: 240px) {
   .box {
-    grid-template-columns: minmax(0, 1fr) 20px;
+    grid-template-columns: minmax(0, 1fr) 8px;
+  }
+  .side {
+    display: none;
+  }
+  .target {
+    display: none;
+  }
+  .box-top {
+    padding: 5px 10px;
+  }
+  .line {
+    font-size: clamp(0.6875rem, 8.4cqi, 0.95rem);
   }
   .window {
     margin: 8px 0 0 8px;
-    border-radius: 12px;
+    border-radius: 10px;
   }
-  .side {
-    font-size: 0.75rem;
+  .nameplate {
+    margin-right: 0;
+    padding: 8px 4px 12px 10px;
   }
   .name {
-    font-size: 1.125rem;
+    font-size: clamp(0.9375rem, 12cqi, 1.375rem);
   }
-  .box-top > span:last-child:not(.line) {
+  .sticker {
+    right: 2px;
+    bottom: 54px;
+    width: clamp(54px, 42cqi, 76px);
+    height: clamp(54px, 42cqi, 76px);
+  }
+  .sticker span {
+    font-size: 0.625rem;
+  }
+  .sticker b {
+    font-size: clamp(1rem, 12cqi, 1.375rem);
+  }
+  .sticker .more {
+    font-size: 0.6875rem;
+  }
+}
+
+@container (max-width: 150px) {
+  .was {
     display: none;
   }
   .sticker {
-    top: 22px;
-    right: 6px;
-    width: 62px;
-    height: 62px;
-  }
-  .sticker b {
-    font-size: 1.125rem;
+    bottom: 26px;
   }
 }
 </style>

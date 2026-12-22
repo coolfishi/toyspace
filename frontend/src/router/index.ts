@@ -21,9 +21,13 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
       },
       { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
     ],
-    scrollBehavior(to, _from, saved) {
+    scrollBehavior(to, from, saved) {
       if (saved) return saved
-      if (to.hash) return { el: to.hash, top: 110 }
+      if (to.hash) {
+        // 同页锚点平滑滚动；跨页直接到位
+        const smooth = to.path === from.path && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+        return { el: to.hash, top: 80, behavior: smooth ? 'smooth' : 'auto' }
+      }
       return { top: 0 }
     },
   })

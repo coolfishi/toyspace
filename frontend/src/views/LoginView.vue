@@ -100,81 +100,95 @@ onMounted(() => {
 
 <template>
   <section class="container login">
-    <div class="art" aria-hidden="true">
-      <img :src="asset('art/JJ-01-3.jpg')" alt="" width="550" height="800" />
-    </div>
-
-    <div class="panel">
-      <h1>登录玩集</h1>
-      <p class="lead">
-        <template v-if="returningToProduct">登录后回到刚才的商品，确认后再下单。</template>
-        <template v-else>登录后可以开团、参团和查看订单。</template>
-      </p>
-
-      <div v-if="isDemo" class="method">
-        <div class="account">
-          <p class="acc-name">体验账号：体验玩家</p>
-          <p class="acc-note">演示专用账号，订单只保存在这台设备上，可随时在页面顶部重置。</p>
-        </div>
-        <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="demoLogin">
-          <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在登录' : '用体验账号登录' }}
-        </button>
+    <div class="card">
+      <div class="art" aria-hidden="true">
+        <img :src="asset('art/JJ-01-3.jpg')" alt="" width="550" height="800" />
       </div>
 
-      <div v-else-if="qrState === 'unavailable'" class="method">
-        <div class="account">
-          <p class="acc-name">微信登录暂未开通</p>
-          <p class="acc-note">商城正在接入微信公众号，开通后就可以扫码登录下单。现在可以先在演示站体验完整的拼团流程，演示站的订单不会真实扣款。</p>
-        </div>
-        <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
-      </div>
+      <div class="panel">
+        <h1>登录玩集</h1>
+        <p class="lead">
+          <template v-if="returningToProduct">登录后回到刚才的商品，确认后再下单。</template>
+          <template v-else>登录后可以开团、参团和查看订单。</template>
+        </p>
 
-      <div v-else class="method">
-        <div class="qr" :class="qrState">
-          <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" />
-          <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
-          <div v-if="qrState === 'expired'" class="qr-mask">
-            <p>二维码已过期</p>
-            <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
+        <div v-if="isDemo" class="method">
+          <div class="account">
+            <p class="acc-name">体验账号：体验玩家</p>
+            <p class="acc-note">演示专用账号，订单只保存在这台设备上，可随时在页面顶部重置。</p>
           </div>
+          <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="demoLogin">
+            <span v-if="busy" class="spinner" aria-hidden="true" />
+            {{ busy ? '正在登录' : '用体验账号登录' }}
+          </button>
         </div>
-        <p v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">用微信扫码并关注公众号，登录会自动完成。</p>
-        <button v-if="qrState === 'error'" type="button" class="btn btn-secondary" @click="loadQr">重新获取二维码</button>
-      </div>
 
-      <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <div v-else-if="qrState === 'unavailable'" class="method">
+          <div class="account">
+            <p class="acc-name">微信登录暂未开通</p>
+            <p class="acc-note">商城正在接入微信公众号，开通后就可以扫码登录下单。现在可以先在演示站体验完整的拼团流程，演示站的订单不会真实扣款。</p>
+          </div>
+          <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
+        </div>
+
+        <div v-else class="method">
+          <div class="qr" :class="qrState">
+            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" />
+            <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
+            <div v-if="qrState === 'expired'" class="qr-mask">
+              <p>二维码已过期</p>
+              <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
+            </div>
+          </div>
+          <p v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">用微信扫码并关注公众号，登录会自动完成。</p>
+          <button v-if="qrState === 'error'" type="button" class="btn btn-secondary" @click="loadQr">重新获取二维码</button>
+        </div>
+
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
+      </div>
     </div>
   </section>
 </template>
 
 <style scoped>
+/* 一张大卡片：左边手办特写，右边登录 */
 .login {
+  padding-top: clamp(16px, 4vw, 48px);
+}
+
+.card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
-  gap: clamp(24px, 6vw, 80px);
-  align-items: center;
-  padding-top: clamp(24px, 5vw, 64px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  max-width: 980px;
+  margin-inline: auto;
+  border-radius: var(--r-dialog);
+  background: var(--card);
+  box-shadow: var(--shadow-box);
+  overflow: hidden;
 }
 
 .art {
-  justify-self: center;
-  border-radius: var(--r-plinth);
-  background: var(--plinth);
-  overflow: hidden;
-  aspect-ratio: 11 / 16;
-  width: min(100%, 400px);
+  position: relative;
+  min-height: 560px;
+  background: var(--ink);
 }
 
 .art img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center 15%;
+}
+
+.panel {
+  align-self: center;
+  padding: clamp(28px, 5vw, 64px);
 }
 
 h1 {
-  font-size: var(--t-3xl);
-  letter-spacing: -0.02em;
+  font-size: clamp(2.75rem, 5vw, 4rem);
 }
 
 .lead {
@@ -234,7 +248,7 @@ h1 {
   justify-items: center;
   gap: 10px;
   border-radius: inherit;
-  background: rgba(250, 247, 242, 0.94);
+  background: rgba(255, 255, 255, 0.94);
   font-weight: 700;
 }
 
@@ -253,11 +267,27 @@ h1 {
 }
 
 @media (max-width: 760px) {
-  .login {
+  .card {
     grid-template-columns: 1fr;
   }
   .art {
-    max-width: 200px;
+    min-height: 0;
+    aspect-ratio: 16 / 11;
+  }
+  .art img {
+    object-position: center 8%;
+  }
+  .panel {
+    padding: 24px 20px 28px;
+  }
+  .method {
+    margin-top: 20px;
+  }
+  .qr {
+    justify-self: center;
+  }
+  .qr-tip {
+    text-align: center;
   }
 }
 </style>

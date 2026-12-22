@@ -79,7 +79,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   display: grid;
   gap: 12px;
   padding: 14px 16px;
-  border-radius: 16px;
+  border-radius: 12px;
   background: var(--violet-mist);
 }
 
@@ -107,8 +107,9 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   color: var(--graphite);
 }
 
-.countdown {
-  font-weight: 700;
+.headline .num {
+  font-weight: 400;
+  font-size: 1.05em;
 }
 
 .members {

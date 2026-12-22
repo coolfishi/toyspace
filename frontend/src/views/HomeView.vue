@@ -149,16 +149,16 @@ onMounted(loadTeams)
             class="team-card"
             :class="findProduct(t.productId)?.category"
           >
-            <img :src="findProduct(t.productId)?.images[0].src" alt="" width="96" height="96" loading="lazy" />
+            <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
               <span class="team-name">{{ characterName(findProduct(t.productId)!) }}</span>
               <span class="team-meta">
                 <span class="seats" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
-                还差 {{ t.targetCount - t.lockCount }} 人，剩余
-                <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span>
+                还差 {{ t.targetCount - t.lockCount }} 人
               </span>
+              <span class="team-time">剩余 <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
             <span class="team-go">去参团</span>
           </RouterLink>
@@ -187,21 +187,39 @@ onMounted(loadTeams)
 </template>
 
 <style scoped>
-/* 主视觉：左侧大字，右侧一块搁板上立着三盒 */
+/* 主视觉：贴纸黄海报，左侧大字，右侧三盒探出下沿，踩到货架上 */
 .hero {
-  padding: clamp(32px, 5vw, 64px) 0 clamp(40px, 6vw, 80px);
+  position: relative;
+  isolation: isolate;
+  background: var(--sticker);
+}
+
+/* 网点：漫画印刷的网纹，从右下角向左上淡出 */
+.hero::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: radial-gradient(circle, var(--naruto) 28%, transparent 30%) 0 0 / 16px 16px;
+  mask-image: linear-gradient(300deg, rgba(0, 0, 0, 0.75), transparent 62%);
 }
 
 .hero-grid {
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   align-items: end;
-  gap: clamp(24px, 5vw, 64px);
+  gap: clamp(24px, 4vw, 56px);
+}
+
+.hero-copy {
+  align-self: center;
+  padding-block: clamp(40px, 5vw, 72px);
 }
 
 .hero-copy h1 {
-  font-size: clamp(3rem, 6.6vw, 5.75rem);
-  line-height: 1;
+  font-size: clamp(4rem, 10.4vw, 9rem);
+  line-height: 0.96;
+  margin-left: -0.03em;
 }
 
 .hero-copy h1 span {
@@ -209,10 +227,10 @@ onMounted(loadTeams)
 }
 
 .hero-copy p {
-  margin-top: 18px;
-  max-width: 26em;
-  color: var(--graphite);
+  margin-top: 20px;
+  max-width: 25em;
   font-size: var(--t-lg);
+  text-wrap: pretty;
 }
 
 .hero-actions {
@@ -222,33 +240,44 @@ onMounted(loadTeams)
   margin-top: 28px;
 }
 
+.hero-actions .btn-secondary:hover {
+  background: var(--ink);
+  color: #fff;
+}
+
 .hero-shelf {
   position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: end;
-  gap: clamp(12px, 2vw, 24px);
-  padding: 0 clamp(4px, 1.5vw, 20px) 14px;
-  animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  gap: clamp(10px, 1.6vw, 20px);
+  margin-top: 56px;
+  margin-bottom: -48px;
+}
+
+.hero-slot {
+  animation: drop 0.7s cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
 }
 
 .hero-slot:nth-child(1) {
-  transform: rotate(-3deg);
+  transform: rotate(-4deg);
+  animation-delay: 0.08s;
 }
 
 .hero-slot:nth-child(2) {
   z-index: 1;
-  transform: translateY(-18px) scale(1.06);
+  transform: translateY(-22px) scale(1.08);
 }
 
 .hero-slot:nth-child(3) {
-  transform: rotate(3deg);
+  transform: rotate(4deg);
+  animation-delay: 0.16s;
 }
 
-@keyframes rise {
+@keyframes drop {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(-48px);
   }
 }
 
@@ -265,13 +294,13 @@ onMounted(loadTeams)
   z-index: -1;
   left: 6%;
   right: 6%;
-  bottom: -14px;
-  height: 28px;
-  background: radial-gradient(closest-side, rgba(22, 26, 58, 0.22), transparent);
+  bottom: -16px;
+  height: 32px;
+  background: radial-gradient(closest-side, rgba(22, 26, 58, 0.34), transparent);
 }
 
 .shelf {
-  padding-top: 40px;
+  padding-top: 128px;
   scroll-margin-top: 90px;
 }
 
@@ -284,7 +313,7 @@ onMounted(loadTeams)
 }
 
 h2 {
-  font-size: clamp(2rem, 3.4vw, 2.5rem);
+  font-size: clamp(2.25rem, 4vw, 3.25rem);
   line-height: 1;
 }
 
@@ -374,6 +403,10 @@ h2 {
   scroll-margin-top: 60px;
 }
 
+.teams :deep(.state) {
+  border: 0;
+}
+
 .teams-head {
   display: flex;
   flex-wrap: wrap;
@@ -401,58 +434,69 @@ h2 {
 .team-strip {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* 拼团票：左边票根是手办，右边副券撕线，上下各咬一个半圆缺口 */
 .team-card {
   --series: var(--naruto);
+  --stub: 112px;
   display: grid;
-  grid-template-columns: 64px 1fr auto;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 16px 10px 10px;
-  border-radius: 12px;
-  border-left: 8px solid var(--series);
+  grid-template-columns: 96px minmax(0, 1fr) var(--stub);
+  align-items: stretch;
+  min-height: 112px;
+  border-radius: 14px;
+  overflow: hidden;
   background: var(--card);
   color: var(--ink);
   text-decoration: none;
-  transition: transform 0.15s;
+  mask: radial-gradient(circle 9px at calc(100% - var(--stub)) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 9px at calc(100% - var(--stub)) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .team-card.jjk {
   --series: var(--jjk);
 }
 
-.team-card:hover {
-  transform: translateY(-2px);
+.team-art {
+  position: relative;
+  overflow: hidden;
+  background: var(--series);
 }
 
-.team-card img {
-  width: 64px;
-  height: 80px;
-  border-radius: 8px;
-  background: var(--plinth);
+.team-art img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
-  object-position: center 25%;
+  object-position: center 22%;
+  transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 .team-body {
   display: grid;
+  align-content: center;
+  gap: 2px;
   min-width: 0;
+  padding: 12px 16px;
 }
 
 .team-name {
   font-family: var(--font-display);
-  font-size: 1.125rem;
+  font-size: 1.5rem;
+  line-height: 1.2;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.team-meta {
+.team-meta,
+.team-time {
   font-size: var(--t-xs);
   color: var(--graphite);
 }
@@ -465,9 +509,9 @@ h2 {
 }
 
 .seats i {
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
   border: 2px solid var(--series);
 }
 
@@ -475,67 +519,80 @@ h2 {
   background: var(--series);
 }
 
-.team-meta .num {
+.team-time .num {
   color: var(--ink);
-  font-size: 0.95rem;
+  font-size: 1.0625rem;
 }
 
 .team-go {
-  padding: 6px 12px;
-  border-radius: 10px;
-  background: var(--ink);
-  color: #fff;
-  font-weight: 900;
-  font-size: var(--t-sm);
+  display: grid;
+  place-items: center;
+  border-left: 2px dashed var(--line);
+  font-family: var(--font-display);
+  font-size: 1.25rem;
   white-space: nowrap;
+  transition: background-color 0.15s;
+}
+
+@media (hover: hover) {
+  .team-card:hover {
+    transform: translateY(-3px);
+  }
+  .team-card:hover .team-art img {
+    transform: scale(1.07);
+  }
+  .team-card:hover .team-go {
+    background: var(--sticker);
+  }
 }
 
 .how {
-  padding-top: 72px;
+  padding-top: 88px;
 }
 
+/* 玩法说明：一张说明书，三步之间用折线隔开 */
 .steps {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
-  margin: 24px 0 0;
+  margin: 28px 0 0;
   padding: 0;
   list-style: none;
   counter-reset: step;
-}
-
-.steps li {
-  counter-increment: step;
-  position: relative;
-  padding: 22px 22px 22px 84px;
   border-radius: var(--r-plinth);
   background: var(--card);
   box-shadow: var(--shadow-box);
 }
 
-/* 玩法是真实的先后步骤，所以用序号，做成黄色贴纸 */
+.steps li {
+  counter-increment: step;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 20px;
+  align-content: start;
+  padding: 32px 28px;
+}
+
+.steps li + li {
+  border-left: 2px dashed var(--line);
+}
+
+/* 玩法是真实的先后步骤，所以用序号 */
 .steps li::before {
   content: counter(step);
-  position: absolute;
-  left: 20px;
-  top: 20px;
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 50%;
-  background: var(--sticker);
+  grid-row: 1 / 3;
   font-family: var(--font-num);
-  font-size: 1.5rem;
-  line-height: 1;
+  font-size: 4.5rem;
+  line-height: 0.95;
+  color: var(--ink);
+  text-shadow: 4px 4px 0 var(--sticker);
 }
 
 .steps h3 {
-  font-size: 1.375rem;
+  font-size: 1.625rem;
 }
 
 .steps p {
-  margin-top: 4px;
+  margin-top: 6px;
   color: var(--graphite);
   font-size: var(--t-sm);
 }
@@ -549,63 +606,114 @@ h2 {
   .steps {
     grid-template-columns: 1fr;
   }
+  .steps li {
+    padding: 22px 20px;
+  }
+  .steps li + li {
+    border-left: 0;
+    border-top: 2px dashed var(--line);
+  }
+  .steps li::before {
+    font-size: 3.75rem;
+    min-width: 0.62em;
+  }
 }
 
 @media (max-width: 860px) {
   .hero-grid {
     grid-template-columns: 1fr;
-    gap: 40px;
+    gap: 0;
+  }
+  /* 网点只留在盒子背后，不垫在正文下面 */
+  .hero::before {
+    mask-image: linear-gradient(0deg, rgba(0, 0, 0, 0.75), transparent 48%);
+  }
+  .hero-copy {
+    padding-block: 28px 0;
+  }
+  /* 四个字撑满屏宽，海报的读法 */
+  .hero-copy h1 {
+    font-size: min(29vw, 12rem);
+  }
+  .hero-copy p {
+    margin-top: 14px;
+    font-size: var(--t-md);
+    line-height: 1.55;
+  }
+  .hero-actions {
+    margin-top: 18px;
   }
   .hero-shelf {
     width: min(100%, 600px);
-    margin-inline: auto;
+    margin: 48px auto -40px;
+  }
+  .shelf {
+    padding-top: 96px;
   }
 }
 
 @media (max-width: 720px) {
   .team-strip {
     grid-template-columns: 1fr;
+    gap: 12px;
   }
   .hero-actions .btn {
     flex: 1 1 auto;
+    padding-inline: 14px;
+  }
+  .teams {
+    margin-top: 64px;
+    padding: 44px 0 48px;
+  }
+  .how {
+    padding-top: 56px;
+  }
+  .steps {
+    margin-top: 20px;
   }
 }
 
 @media (max-width: 480px) {
   .grid {
-    --shelf-gap: 14px;
-    gap: 32px var(--shelf-gap);
-    padding-inline: 4px;
-  }
-  .hero-shelf {
-    gap: 8px;
+    --shelf-gap: 12px;
+    gap: 28px var(--shelf-gap);
+    padding-inline: 0;
   }
   .hero-slot:nth-child(2) {
-    transform: translateY(-10px) scale(1.04);
+    transform: translateY(-14px) scale(1.06);
   }
   .shelf-head {
     align-items: stretch;
+    gap: 16px;
   }
   .filters {
     width: 100%;
   }
+  .search {
+    flex-basis: 100%;
+  }
+  /* 分类等分成一排，拇指好点 */
   .chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
     width: 100%;
-    padding-bottom: 4px;
-    scrollbar-width: none;
   }
   .chip {
-    flex: none;
+    padding: 0 4px;
   }
   .team-card {
-    grid-template-columns: 52px 1fr auto;
-    gap: 10px;
+    --stub: 82px;
+    grid-template-columns: 78px minmax(0, 1fr) var(--stub);
+    min-height: 104px;
   }
-  .team-card img {
-    width: 52px;
-    height: 66px;
+  .team-body {
+    padding: 10px 12px;
+  }
+  .team-name {
+    font-size: 1.25rem;
+  }
+  .team-go {
+    font-size: 1.0625rem;
   }
 }
 </style>

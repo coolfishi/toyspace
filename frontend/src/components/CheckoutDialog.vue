@@ -4,6 +4,7 @@ import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
+import { characterName } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import BaseModal from './BaseModal.vue'
 import PriceTag from './PriceTag.vue'
@@ -222,7 +223,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     <div class="summary">
       <img :src="product.images[0].src" alt="" width="72" height="72" />
       <div>
-        <p class="name">{{ product.name }}</p>
+        <p class="line num">{{ product.line }}</p>
+        <p class="name">{{ characterName(product) }}</p>
         <p class="sub">{{ product.size }}</p>
       </div>
       <PriceTag :value="amount" :tone="request?.type === 'single' ? 'ink' : 'violet'" />
@@ -296,25 +298,36 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 <style scoped>
 .summary {
   display: grid;
-  grid-template-columns: 72px 1fr auto;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
   align-items: center;
   gap: 14px;
-  padding: 10px 16px 10px 10px;
-  border-radius: 16px;
-  background: var(--plinth);
+  padding: 0 18px 0 0;
+  border-radius: 14px;
+  background: var(--paper);
+  overflow: hidden;
 }
 
 .summary img {
-  width: 72px;
-  height: 72px;
-  border-radius: 12px;
+  width: 76px;
+  height: 96px;
   background: var(--card);
   object-fit: cover;
   object-position: center 25%;
 }
 
+.line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-xs);
+  letter-spacing: 0.04em;
+  color: var(--graphite);
+}
+
 .name {
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1.2;
 }
 
 .sub {
@@ -356,6 +369,16 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 .result.closed {
   color: var(--graphite);
+}
+
+.result svg {
+  animation: pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1) both;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0) rotate(-40deg);
+  }
 }
 
 .result p {

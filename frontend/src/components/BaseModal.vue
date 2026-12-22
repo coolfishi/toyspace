@@ -117,16 +117,16 @@ onBeforeUnmount(() => {
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(22, 26, 58, 0.55);
+  background: rgba(5, 7, 28, 0.62);
 }
 
 .panel {
+  position: relative;
   width: min(460px, 100%);
   max-height: calc(100dvh - 32px);
   overflow: auto;
   background: var(--card);
   border-radius: var(--r-dialog);
-  border-top: 8px solid var(--ink);
   box-shadow: 0 24px 60px rgba(22, 26, 58, 0.35);
   padding: 24px;
 }
@@ -144,7 +144,7 @@ onBeforeUnmount(() => {
 }
 
 .head h2 {
-  font-size: 1.75rem;
+  font-size: 2rem;
 }
 
 .close {
@@ -183,17 +183,29 @@ onBeforeUnmount(() => {
   .panel {
     width: 100%;
     border-radius: var(--r-dialog) var(--r-dialog) 0 0;
-    padding-bottom: max(24px, env(safe-area-inset-bottom));
+    padding: 28px 20px max(20px, env(safe-area-inset-bottom));
+  }
+  /* 底部抽屉的提手 */
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: var(--plinth-deep);
   }
 }
 
 .modal-enter-active,
 .modal-leave-active {
-  transition: opacity 0.18s ease;
+  transition: opacity 0.24s ease;
 }
 .modal-enter-active .panel,
 .modal-leave-active .panel {
-  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .modal-enter-from,
 .modal-leave-to {
@@ -202,5 +214,12 @@ onBeforeUnmount(() => {
 .modal-enter-from .panel,
 .modal-leave-to .panel {
   transform: translateY(16px);
+}
+
+@media (max-width: 560px) {
+  .modal-enter-from .panel,
+  .modal-leave-to .panel {
+    transform: translateY(100%);
+  }
 }
 </style>

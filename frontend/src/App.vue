@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppHeader from '@/components/AppHeader.vue'
+import TabBar from '@/components/TabBar.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { appConfig } from '@/config/env'
 import { copyrightNotice } from '@/data/products'
@@ -17,16 +18,17 @@ const isLive = appConfig.mode === 'live'
   </main>
   <footer class="site-footer">
     <div class="container foot">
-      <p class="brand">玩集 TOYSPACE</p>
-      <p>
-        {{ copyrightNotice }}页面不展示销量与评价。
-      </p>
-      <p v-if="isLive">
-        <a :href="asset('demo/')">打开演示站</a>：不用登录和付款，先体验完整拼团流程；
-        <a :href="asset('demo/?xray=1')">带透视模式打开</a>，边操作边看后端处理链。
-      </p>
+      <p class="brand"><span>玩集</span> <span class="en">TOYSPACE</span></p>
+      <div class="foot-text">
+        <p>{{ copyrightNotice }}页面不展示销量与评价。</p>
+        <p v-if="isLive">
+          <a :href="asset('demo/')">打开演示站</a>：不用登录和付款，先体验完整拼团流程；
+          <a :href="asset('demo/?xray=1')">带透视模式打开</a>，边操作边看后端处理链。
+        </p>
+      </div>
     </div>
   </footer>
+  <TabBar />
   <ToastHost />
   <XrayPanel />
 </template>
@@ -48,7 +50,8 @@ const isLive = appConfig.mode === 'live'
 }
 
 main {
-  display: block;
+  flex: 1 0 auto;
+  width: 100%;
   min-height: 60vh;
 }
 
@@ -58,26 +61,56 @@ main:focus {
 
 .site-footer {
   margin-top: 96px;
-  border-top: 1px solid var(--line);
-  color: var(--graphite);
+  background: var(--ink);
+  color: rgba(255, 255, 255, 0.72);
   font-size: var(--t-xs);
 }
 
 .foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 32px;
-  padding-block: 28px 40px;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 48px;
+  padding-block: 44px;
 }
 
 .brand {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   font-family: var(--font-display);
-  font-size: 1.25rem;
-  line-height: 1.2;
-  color: var(--ink);
+  font-size: 3rem;
+  line-height: 1;
+  color: #fff;
 }
 
-.foot p:last-child {
+.brand .en {
+  font-family: var(--font-num);
+  font-size: 0.72em;
+  letter-spacing: 0.03em;
+  color: var(--sticker);
+}
+
+.foot-text {
+  display: grid;
+  gap: 6px;
   max-width: 44em;
+}
+
+.foot-text a {
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .site-footer {
+    margin-top: 64px;
+  }
+  .foot {
+    padding-block: 32px calc(28px + var(--tabbar-h) + 16px);
+  }
+  .brand {
+    font-size: 2.5rem;
+  }
 }
 </style>
