@@ -30,6 +30,9 @@ type Result = { tone: 'success' | 'closed' | 'error'; title: string; detail: str
 const phase = ref<Phase>('confirm')
 const busy = ref(false)
 const error = ref('')
+const errorLine = ref<HTMLElement | null>(null)
+// 弹窗矮的时候（手机横屏）原因可能在折线下面，滚出来给人看见
+watch(errorLine, (el) => el?.scrollIntoView?.({ block: 'nearest' }))
 const order = ref<Order | null>(null)
 const result = ref<Result | null>(null)
 const paidOrder = ref<Order | null>(null)
@@ -263,6 +266,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 <template>
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
     <GoodsStrip
+      class="goods"
+      :class="{ waiting: phase === 'waiting' }"
       :image="product.images[0]"
       :line="product.line"
       :name="characterName(product)"
@@ -327,7 +332,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </div>
     </template>
 
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error" ref="errorLine" class="error" role="alert">{{ error }}</p>
 
     <template #actions>
       <template v-if="phase === 'confirm'">
@@ -558,5 +563,15 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   background: var(--danger-bg);
   color: var(--danger);
   font-size: var(--t-sm);
+}
+
+/* 手机横屏：等付款时先看清状态，商品信息让位；出错的原因不压在按钮下面 */
+@media (min-width: 561px) and (max-height: 500px) {
+  .goods.waiting {
+    display: none;
+  }
+  .error {
+    scroll-margin-bottom: 84px;
+  }
 }
 </style>

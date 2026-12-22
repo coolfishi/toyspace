@@ -2,6 +2,7 @@ import { onScopeDispose } from 'vue'
 
 /**
  * 串行轮询：上一次完成后再计时下一次；离开页面（作用域销毁）自动停止。
+ * 从别的页面或应用（支付宝、微信）切回来时马上查一次，不等下一轮。
  * task 返回 true 表示结束轮询。
  */
 export function usePolling(task: () => Promise<boolean>, intervalMs: number, maxDurationMs = Infinity) {
@@ -42,6 +43,17 @@ export function usePolling(task: () => Promise<boolean>, intervalMs: number, max
     timer = null
   }
 
-  onScopeDispose(stop)
+  function onVisible() {
+    if (document.hidden || !active) return
+    if (timer) clearTimeout(timer)
+    round++
+    void tick()
+  }
+  document.addEventListener('visibilitychange', onVisible)
+
+  onScopeDispose(() => {
+    stop()
+    document.removeEventListener('visibilitychange', onVisible)
+  })
   return { start, stop, isActive: () => active }
 }

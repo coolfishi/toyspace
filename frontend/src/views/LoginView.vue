@@ -114,20 +114,10 @@ function onQrImageError() {
 // 横屏手机上二维码和文字左右排，用类名而不用 :has，旧系统也认识
 const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
 
-// 在同一台手机上要切到微信再切回来：一回来就查一次，不等下一轮
-function onVisible() {
-  if (!document.hidden && qrState.value === 'ready' && poller.isActive()) poller.start(true)
-}
-
 onMounted(() => {
-  if (isDemo) return
-  loadQr()
-  document.addEventListener('visibilitychange', onVisible)
+  if (!isDemo) loadQr()
 })
-onBeforeUnmount(() => {
-  clearTimeout(expireTimer)
-  document.removeEventListener('visibilitychange', onVisible)
-})
+onBeforeUnmount(() => clearTimeout(expireTimer))
 </script>
 
 <template>

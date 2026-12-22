@@ -305,9 +305,18 @@ onBeforeUnmount(() => {
 /* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
 @media (min-width: 561px) and (max-height: 500px) {
   .panel {
+    max-width: 600px;
+    width: 100%;
     padding-bottom: 0;
   }
+  .actions :deep(.btn) {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: var(--t-sm);
+  }
   .actions {
+    flex-wrap: nowrap;
     position: sticky;
     bottom: 0;
     z-index: 1;
