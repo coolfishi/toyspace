@@ -148,7 +148,9 @@ onMounted(loadTeams)
         kind="empty"
         title="现在没有可以加入的拼团"
         detail="挑一件喜欢的展品，自己发起一个吧。"
-      />
+      >
+        <a href="#shelf" class="btn btn-primary btn-small">去货架挑一件</a>
+      </StateBlock>
       <ul v-else class="team-strip">
         <li v-for="t in liveTeams" :key="t.teamId">
           <RouterLink
@@ -440,7 +442,8 @@ h2 {
   padding: 56px 0 64px;
   background: var(--ink);
   color: #fff;
-  scroll-margin-top: 60px;
+  /* 正好停在导航下沿，不露出上一段的底色 */
+  scroll-margin-top: calc(var(--header-h) - 1px);
 }
 
 .teams :deep(.state) {

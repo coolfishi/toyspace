@@ -228,6 +228,13 @@ function thumbOf(order: Order) {
   return order.productId ? findProduct(order.productId)?.images[0].src : undefined
 }
 
+// 微信用户的显示名里已经带了脱敏 ID，不再重复
+const accountLabel = computed(() => {
+  const u = session.user
+  if (!u) return ''
+  return u.displayName.includes('*') ? u.displayName : `${u.displayName}（${maskUserId(u.userId)}）`
+})
+
 /** 商品名拆成系列和角色两行；对不上本地商品资料时整行显示 */
 function titleOf(order: Order) {
   const p = order.productId ? findProduct(order.productId) : undefined
@@ -252,7 +259,7 @@ onMounted(async () => {
   <section class="container orders">
     <header class="head">
       <h1>我的订单</h1>
-      <p v-if="session.user" class="who">{{ session.user.displayName }}（{{ maskUserId(session.user.userId) }}）</p>
+      <p v-if="session.user" class="who">{{ accountLabel }}</p>
     </header>
 
     <div v-if="pendingPay" class="pending" role="status">

@@ -93,6 +93,13 @@ async function loadQr() {
   }
 }
 
+// 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
+function onQrImageError() {
+  poller.stop()
+  error.value = '二维码图片没有加载出来，请检查网络后重试。'
+  qrState.value = 'error'
+}
+
 onMounted(() => {
   if (!isDemo) loadQr()
 })
@@ -101,7 +108,7 @@ onMounted(() => {
 <template>
   <section class="container login">
     <div class="card">
-      <div class="art" aria-hidden="true">
+      <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
         <img :src="asset('art/JJ-01-3.jpg')" alt="" width="550" height="800" />
       </div>
 
@@ -131,20 +138,31 @@ onMounted(() => {
           <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
         </div>
 
+        <div v-else-if="qrState === 'error'" class="method">
+          <div class="qr-failed" role="alert">
+            <p class="acc-name">二维码没有加载出来</p>
+            <p class="acc-note">{{ error }}</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" @click="loadQr">重新获取二维码</button>
+        </div>
+
         <div v-else class="method">
-          <div class="qr" :class="qrState">
-            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" />
+          <div class="qr">
+            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" @error="onQrImageError" />
             <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
             <div v-if="qrState === 'expired'" class="qr-mask">
               <p>二维码已过期</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
           </div>
-          <p v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">用微信扫码并关注公众号，登录会自动完成。</p>
-          <button v-if="qrState === 'error'" type="button" class="btn btn-secondary" @click="loadQr">重新获取二维码</button>
+          <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
+            <p>用微信扫码并关注公众号，登录会自动完成。</p>
+            <!-- 手机上没法扫自己的屏幕 -->
+            <p class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
+          </div>
         </div>
 
-        <p v-if="error" class="error" role="alert">{{ error }}</p>
+        <p v-if="error && isDemo" class="error" role="alert">{{ error }}</p>
       </div>
     </div>
   </section>
@@ -257,6 +275,27 @@ h1 {
   color: var(--graphite);
 }
 
+.qr-phone {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .qr-phone {
+    display: block;
+    margin-top: 6px;
+  }
+}
+
+.qr-failed {
+  padding: 18px 20px;
+  border-radius: var(--r-plinth);
+  background: var(--danger-bg);
+}
+
+.qr-failed .acc-name {
+  color: var(--danger);
+}
+
 .error {
   margin-top: 16px;
   padding: 10px 14px;
@@ -274,8 +313,15 @@ h1 {
     min-height: 0;
     aspect-ratio: 16 / 11;
   }
+  /* 二维码要在第一屏里完整露出来 */
+  .art.short {
+    aspect-ratio: 16 / 6;
+  }
   .art img {
     object-position: center 8%;
+  }
+  .art.short img {
+    object-position: center 13%;
   }
   .panel {
     padding: 24px 20px 28px;

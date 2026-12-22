@@ -189,10 +189,14 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           {{ purchasability.reason }}
         </div>
 
-        <div v-else-if="state === 'login'" class="price-box">
-          <p>登录后查看拼团价和正在进行的拼团。</p>
-          <RouterLink :to="{ name: 'login', query: { redirect: route.path } }" class="btn btn-primary btn-small">
-            登录
+        <div v-else-if="state === 'login'" class="price-box locked">
+          <div class="price-main">
+            <span class="price-label">拼团价</span>
+            <span class="price-hidden num" aria-hidden="true">¥<i /><i /><i /></span>
+          </div>
+          <p class="rule">登录后查看拼团价和正在进行的拼团。</p>
+          <RouterLink :to="{ name: 'login', query: { redirect: route.path } }" class="btn btn-primary btn-block">
+            登录看价格
           </RouterLink>
         </div>
 
@@ -319,6 +323,9 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         class="btn btn-primary"
         >登录后购买</RouterLink
       >
+      <button v-else-if="state === 'error'" type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
+        {{ retryCooldown ? '稍等几秒' : '重新加载价格' }}
+      </button>
       <button v-else type="button" class="btn btn-primary" disabled>正在加载</button>
     </div>
 
@@ -473,6 +480,27 @@ h1 {
 
 .price-box {
   position: relative;
+}
+
+.price-hidden {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 5px;
+  color: var(--violet);
+  font-size: 2rem;
+  line-height: 1;
+}
+
+/* 还没揭晓的价格：三格贴纸 */
+.price-hidden i {
+  width: 30px;
+  height: 46px;
+  border-radius: 7px;
+  background: radial-gradient(circle, rgba(240, 106, 26, 0.5) 26%, transparent 28%) 0 0 / 9px 9px, var(--sticker);
+}
+
+.locked .btn {
+  margin-top: 16px;
 }
 
 .price-seats {
