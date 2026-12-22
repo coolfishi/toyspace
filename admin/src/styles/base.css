@@ -103,7 +103,11 @@ textarea {
   white-space: nowrap;
   background: transparent;
   text-decoration: none;
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 0.15s, color 0.15s, transform 0.12s;
+}
+
+.btn:not(:disabled):active {
+  transform: scale(0.96);
 }
 
 .btn:disabled {
@@ -543,5 +547,12 @@ small {
 @media (min-width: 1500px) {
   .readable {
     max-width: 1180px;
+  }
+}
+
+/* 手机上打开弹窗或菜单时，后面的页面不跟着滚 */
+@media (max-width: 860px) {
+  html:has(.overlay, .side.open) {
+    overflow: hidden;
   }
 }

@@ -80,7 +80,7 @@ onMounted(load)
       <option value="">全部状态</option>
       <option v-for="(s, k) in orderStatuses" :key="k" :value="k">{{ s.label }}</option>
     </select>
-    <input v-model="keyword" class="input search" placeholder="订单号、用户、商品或队伍 ID" aria-label="搜索订单" />
+    <input v-model="keyword" class="input search" placeholder="订单、用户、商品、队伍" aria-label="搜索订单" />
     <button type="submit" class="btn btn-secondary">查询</button>
     <span class="spacer" />
     <span class="muted">用户在商城里下的订单，拼团单与拼团队伍一一对应</span>

@@ -80,9 +80,14 @@ function logout() {
   </div>
   <RouterView v-else />
 
-  <div class="toasts" aria-live="polite">
-    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">{{ t.text }}</div>
-  </div>
+  <TransitionGroup name="toast" tag="div" class="toasts" aria-live="polite">
+    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path :d="t.tone === 'error' ? 'M12 6v7M12 17.5v.5' : 'M6 12.5l4 4 8-9'" />
+      </svg>
+      {{ t.text }}
+    </div>
+  </TransitionGroup>
 </template>
 
 <style scoped>
@@ -179,8 +184,22 @@ nav {
   stroke-linecap: round;
 }
 
+/* 导航区会滚动，框画在里面才不会被裁 */
 .side :focus-visible {
   outline-color: var(--sticker);
+  outline-offset: -3px;
+}
+
+.side .link.current:focus-visible {
+  outline-color: var(--violet);
+}
+
+.link:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.link.current:active {
+  background: var(--sticker);
 }
 
 .as-btn {
@@ -227,10 +246,41 @@ nav {
 }
 
 .toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
   padding: 12px 16px;
   border-radius: 12px;
   background: var(--ink);
   color: #fff;
+  box-shadow: 0 10px 28px rgba(5, 7, 28, 0.28);
+}
+
+.toast svg {
+  flex: none;
+  margin-top: 0.15em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.toast-enter-active,
+.toast-leave-active,
+.toast-move {
+  transition: opacity 0.2s, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.toast-leave-active {
+  position: absolute;
+  width: 100%;
+}
+
+.toast-enter-from,
+.toast-leave-to {
+  opacity: 0;
+  transform: translateY(-12px);
 }
 
 .toast.ok {
@@ -298,6 +348,13 @@ nav {
   }
   .content {
     padding: 16px 16px 40px;
+  }
+  /* 让开顶栏，菜单按钮一直点得到 */
+  .toasts {
+    top: 64px;
+    right: 16px;
+    left: 16px;
+    width: auto;
   }
 }
 </style>
