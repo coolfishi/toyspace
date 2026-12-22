@@ -451,7 +451,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
     <!-- 购买栏：手机固定在底部；电脑上滚过价格后出现在顶栏下面 -->
     <div v-if="purchasability.ok" class="buy-bar" :class="{ passed: buyPassed }" role="region" aria-label="购买">
       <div class="bar-goods">
-        <img :src="product.images[0].src" alt="" width="40" height="48" />
+        <img :src="product.images[0].src" :style="{ backgroundImage: product.images[0].preview }" alt="" width="40" height="48" />
         <p>
           <strong>{{ characterName(product) }}</strong>
           <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ saving }}</template></span>
@@ -1014,6 +1014,8 @@ h1 {
   border-radius: 6px;
   object-fit: cover;
   object-position: center 25%;
+  background-position: center 25%;
+  background-size: cover;
 }
 
 .bar-goods strong {

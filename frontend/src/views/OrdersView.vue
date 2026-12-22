@@ -256,7 +256,7 @@ async function doRefund() {
 const refundIsCancel = computed(() => refundTarget.value?.status === 'PAY_WAIT' || refundTarget.value?.status === 'CREATE')
 
 function thumbOf(order: Order) {
-  return order.productId ? findProduct(order.productId)?.images[0].src : undefined
+  return order.productId ? findProduct(order.productId)?.images[0] : undefined
 }
 
 // 微信用户的显示名里已经带了脱敏 ID，不再重复
@@ -347,7 +347,7 @@ onMounted(async () => {
       <ul class="list">
         <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o).tone}`">
           <RouterLink v-if="o.productId" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
-            <img v-if="thumbOf(o)" :src="thumbOf(o)" alt="" width="96" height="96" loading="lazy" />
+            <img v-if="thumbOf(o)" :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
           <div v-else class="thumb" aria-hidden="true" />
           <div class="main">
@@ -558,6 +558,8 @@ h1 {
   height: 100%;
   object-fit: cover;
   object-position: center 25%;
+  background-position: center 25%;
+  background-size: cover;
 }
 
 .name {

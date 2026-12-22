@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import PriceTag from '@/components/PriceTag.vue'
+import type { ProductImage } from '@/types'
 
 /** 弹窗里的商品条：图、系列、名字和金额 */
-defineProps<{ image?: string; line?: string; name: string; sub?: string; price: number; tone?: 'ink' | 'violet' }>()
+defineProps<{ image?: ProductImage; line?: string; name: string; sub?: string; price: number; tone?: 'ink' | 'violet' }>()
 </script>
 
 <template>
   <div class="strip">
-    <img v-if="image" :src="image" alt="" width="76" height="96" />
+    <img v-if="image" :src="image.src" :style="{ backgroundImage: image.preview }" alt="" width="76" height="96" />
     <div class="about">
       <p v-if="line" class="line num">{{ line }}</p>
       <p class="name">{{ name }}</p>
@@ -33,7 +34,7 @@ img {
   flex: none;
   width: 76px;
   height: 96px;
-  background: var(--card);
+  background: var(--card) center 25% / cover;
   object-fit: cover;
   object-position: center 25%;
 }

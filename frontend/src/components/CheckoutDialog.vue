@@ -257,7 +257,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 <template>
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
     <GoodsStrip
-      :image="product.images[0].src"
+      :image="product.images[0]"
       :line="product.line"
       :name="characterName(product)"
       :sub="product.size.replace(/（.*?）/g, '')"

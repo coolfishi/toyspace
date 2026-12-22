@@ -41,11 +41,28 @@ const teams = ref<ActiveTeam[] | null>(null)
 const teamsState = ref<'loading' | 'ready' | 'error'>('loading')
 const teamsError = ref('')
 
+// 占位张数用上次看到的团数，多数时候加载完高度不变，下面的内容不跳
+const COUNT_KEY = 'toyspace.home.teams'
+function lastCount() {
+  try {
+    const n = Number(localStorage.getItem(COUNT_KEY) ?? 4)
+    return Math.min(4, Math.max(1, Math.round(n) || 1))
+  } catch {
+    return 4
+  }
+}
+const skeletonCount = lastCount()
+
 async function loadTeams() {
   teamsState.value = 'loading'
   try {
     teams.value = await api.listActiveTeams(4)
     teamsState.value = 'ready'
+    try {
+      localStorage.setItem(COUNT_KEY, String(teams.value?.length ?? 1))
+    } catch {
+      // 存不了就用默认张数
+    }
   } catch (e) {
     teamsError.value = errorMessage(e)
     teamsState.value = 'error'
@@ -132,7 +149,7 @@ onMounted(loadTeams)
         <h2 id="teams-title">正在拼团</h2>
         <p>补上最后一个名额，马上成团。</p>
       </div>
-      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="4" label="正在加载拼团" />
+      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock
         v-else-if="teamsState === 'error'"
         kind="error"
