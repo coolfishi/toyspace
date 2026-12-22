@@ -366,27 +366,29 @@ onMounted(async () => {
           </div>
           <div class="side">
             <PriceTag :value="o.payAmount" />
-            <button
-              v-if="isUnpaid(o) && !isConfirming(o)"
-              type="button"
-              class="btn btn-primary btn-small"
-              :disabled="!!paying"
-              @click="payOrder(o)"
-            >
-              <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
-              {{ paying === o.orderId ? '正在打开' : '去付款' }}
-            </button>
-            <button
-              v-if="canRefund(o) && !isConfirming(o)"
-              type="button"
-              class="btn btn-secondary btn-small"
-              @click="askRefund(o)"
-            >
-              {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
-            </button>
-            <RouterLink v-if="o.status === 'CLOSE' && o.productId" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
-              重新下单
-            </RouterLink>
+            <div class="acts">
+              <button
+                v-if="isUnpaid(o) && !isConfirming(o)"
+                type="button"
+                class="btn btn-primary btn-small"
+                :disabled="!!paying"
+                @click="payOrder(o)"
+              >
+                <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
+                {{ paying === o.orderId ? '正在打开' : '去付款' }}
+              </button>
+              <button
+                v-if="canRefund(o) && !isConfirming(o)"
+                type="button"
+                class="btn btn-secondary btn-small"
+                @click="askRefund(o)"
+              >
+                {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
+              </button>
+              <RouterLink v-if="o.status === 'CLOSE' && o.productId" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+                重新下单
+              </RouterLink>
+            </div>
           </div>
           <OrderTeamPanel
             v-if="o.team && isTeamShown(o)"
@@ -662,6 +664,22 @@ h1 {
   gap: 12px;
 }
 
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 去付款是主按钮，放在最右 */
+.acts .btn-primary {
+  order: 1;
+}
+
+.acts:empty {
+  display: none;
+}
+
 .more {
   display: grid;
   justify-items: center;
@@ -693,7 +711,20 @@ h1 {
     grid-template-columns: 72px minmax(0, 1fr);
     gap: 12px 14px;
     align-items: start;
+    position: relative;
     padding: 14px;
+  }
+  /* 状态放到右上角，往下滑时一眼能扫到 */
+  .badge {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+  }
+  .name {
+    padding-right: 92px;
+  }
+  .status {
+    margin-top: 4px;
   }
   .shelf {
     margin-top: 40px;
