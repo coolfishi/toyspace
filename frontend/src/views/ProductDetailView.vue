@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
 import PriceTag from '@/components/PriceTag.vue'
@@ -167,6 +167,28 @@ watch(
   { immediate: true },
 )
 
+// 电脑上：价格和下单按钮滚出屏幕后，在顶栏下面补一条购买栏
+const buySection = ref<HTMLElement | null>(null)
+const buyPassed = ref(false)
+let buyWatcher: IntersectionObserver | undefined
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return
+  buyWatcher = new IntersectionObserver(
+    ([e]) => (buyPassed.value = !e.isIntersecting && e.boundingClientRect.bottom < window.innerHeight / 2),
+    { rootMargin: '-64px 0px 0px' },
+  )
+  watch(
+    buySection,
+    (el) => {
+      buyWatcher?.disconnect()
+      buyPassed.value = false
+      if (el) buyWatcher?.observe(el)
+    },
+    { immediate: true },
+  )
+})
+onBeforeUnmount(() => buyWatcher?.disconnect())
+
 const saving = computed(() => (market.value ? market.value.originalPrice - market.value.payPrice : 0))
 const targetCount = computed(() => market.value?.teams[0]?.targetCount ?? (isLive ? null : product.value?.demoTarget) ?? null)
 const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人成团` : '人齐成团'))
@@ -197,7 +219,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </div>
 
       <div class="info">
-      <section class="buy" aria-labelledby="product-name">
+      <section ref="buySection" class="buy" aria-labelledby="product-name">
         <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span>{{ product.maker }}</p>
         <h1 id="product-name">
           <span v-if="linePrefix" class="line-name num">{{ linePrefix }}</span>
@@ -338,8 +360,15 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <ProductShelf :products="others" />
     </section>
 
-    <!-- 手机底部购买栏 -->
-    <div v-if="purchasability.ok" class="buy-bar" role="region" aria-label="购买">
+    <!-- 购买栏：手机固定在底部；电脑上滚过价格后出现在顶栏下面 -->
+    <div v-if="purchasability.ok" class="buy-bar" :class="{ passed: buyPassed }" role="region" aria-label="购买">
+      <div class="bar-goods">
+        <img :src="product.images[0].src" alt="" width="40" height="48" />
+        <p>
+          <strong>{{ characterName(product) }}</strong>
+          <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ saving }}</template></span>
+        </p>
+      </div>
       <template v-if="state === 'ready' && market">
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ market.originalPrice }}
@@ -758,6 +787,75 @@ h1 {
   display: none;
 }
 
+/* 横屏手机太矮，不再多占一条 */
+@media (min-width: 721px) and (min-height: 561px) {
+  .buy-bar {
+    position: fixed;
+    z-index: 40;
+    top: var(--header-h);
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    height: 68px;
+    padding-inline: max(var(--gutter), calc((100% - var(--maxw)) / 2 + var(--gutter)));
+    background: var(--card);
+    box-shadow: 0 10px 24px -16px rgba(22, 26, 58, 0.45);
+    visibility: hidden;
+    transform: translateY(-100%);
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s 0.25s;
+  }
+  .buy-bar.passed {
+    visibility: visible;
+    transform: none;
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .buy-bar .btn {
+    height: 44px;
+    min-height: 0;
+  }
+}
+
+/* 透视面板占掉右侧时让开 */
+@media (min-width: 1100px) {
+  :global(html.xray-open .buy-bar) {
+    right: var(--xray-w);
+    /* 固定定位的百分比按整个窗口算，要减去面板 */
+    padding-inline: max(var(--gutter), calc((100% - var(--xray-w) - var(--maxw)) / 2 + var(--gutter)));
+  }
+}
+
+.bar-goods {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  margin-right: auto;
+}
+
+.bar-goods img {
+  flex: none;
+  width: 40px;
+  height: 48px;
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: center 25%;
+}
+
+.bar-goods strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.bar-goods span {
+  color: var(--graphite);
+  font-size: var(--t-xs);
+}
+
 .xray-line {
   margin-top: 10px;
 }
@@ -818,7 +916,11 @@ h1 {
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }
-  .buy-bar > :only-child {
+  .buy-bar > .bar-goods {
+    display: none;
+  }
+  /* 只有一个按钮时占满 */
+  .buy-bar > .bar-goods + :last-child {
     grid-column: 1 / -1;
   }
   .buy-bar .btn {

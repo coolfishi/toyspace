@@ -24,7 +24,8 @@ async function place() {
   const bars = [...document.querySelectorAll('.xray, .buy-bar, .tabbar')]
     .filter((el) => getComputedStyle(el).position === 'fixed')
     .map((el) => el.getBoundingClientRect())
-    .filter((r) => r.height > 0 && r.top > 0)
+    // 只算底部的；电脑上的购买栏在顶部
+    .filter((r) => r.height > 0 && r.top > window.innerHeight / 3)
   const bottom = Math.min(window.innerHeight, ...bars.map((r) => r.top))
   const header = document.querySelector('header.bar')?.getBoundingClientRect().bottom ?? 0
   above.value = box.bottom > bottom && root.value.getBoundingClientRect().top - box.height - 6 > header
