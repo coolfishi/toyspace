@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import WechatTip from '@/components/WechatTip.vue'
+import { isWechat } from '@/utils/wechat'
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
@@ -24,12 +26,16 @@ watch(
 )
 
 const isLive = appConfig.mode === 'live'
+
+// 邀请链接多半在微信里打开：一进来就提醒换浏览器，别等到付款才发现
+const showWechatTip = isLive && isWechat()
 </script>
 
 <template>
   <a class="skip" href="#main">跳到主要内容</a>
   <AppHeader />
   <main id="main" ref="main" tabindex="-1">
+    <WechatTip v-if="showWechatTip" />
     <RouterView />
   </main>
   <footer class="site-footer">

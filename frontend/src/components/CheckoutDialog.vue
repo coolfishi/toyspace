@@ -8,6 +8,7 @@ import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
 import { characterName } from '@/utils/format'
 import { savePendingPayment } from '@/utils/pendingPayment'
+import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
 import SeatRow from './SeatRow.vue'
 import GoodsStrip from './GoodsStrip.vue'
@@ -35,6 +36,7 @@ const paidOrder = ref<Order | null>(null)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
+const inWechat = isWechat()
 /** 点了“查询结果”但还没到账：不是出错，平静地告诉对方再等等 */
 const notYet = ref(false)
 
@@ -271,7 +273,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <p v-if="request?.type !== 'single'" class="refund">到期没凑齐，付的钱原路退回。</p>
         </div>
       </div>
-      <p v-if="api.mode === 'live'" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
+      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
+      <p v-else-if="api.mode === 'live'" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">
@@ -414,6 +417,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   color: var(--ink);
   font-size: var(--t-sm);
   font-weight: 400;
+}
+
+.hint.warn {
+  color: var(--warn);
 }
 
 .help {

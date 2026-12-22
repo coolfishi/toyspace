@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isWechat } from '@/utils/wechat'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePolling } from '@/composables/usePolling'
@@ -46,7 +47,8 @@ async function demoLogin() {
   }
 }
 
-// 真实模式：微信扫码
+// 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
+const inWechat = isWechat() && !!window.matchMedia?.('(pointer: coarse)').matches
 const QR_TTL_MS = 5 * 60_000
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
@@ -162,9 +164,10 @@ onMounted(() => {
             </div>
           </div>
           <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
-            <p>用微信扫码并关注公众号，登录会自动完成。</p>
+            <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
+            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
             <!-- 手机上没法扫自己的屏幕 -->
-            <p class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
+            <p v-if="!inWechat" class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
           </div>
         </div>
 
