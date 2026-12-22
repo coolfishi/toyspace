@@ -162,6 +162,6 @@ pre {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-all;
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 </style>

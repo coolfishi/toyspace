@@ -82,7 +82,7 @@ async function submit() {
 }
 .brand .cn {
   font-family: var(--font-title);
-  font-size: 26px;
+  font-size: 1.625rem;
   line-height: 1.2;
 }
 .brand .en {

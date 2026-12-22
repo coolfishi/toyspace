@@ -188,13 +188,13 @@ onMounted(load)
   color: #fff;
 }
 .label {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 700;
 }
 .value {
   margin-top: 4px;
   font-family: var(--font-figure);
-  font-size: 44px;
+  font-size: 2.75rem;
   line-height: 1.15;
   letter-spacing: 0.01em;
 }
@@ -203,7 +203,7 @@ onMounted(load)
 }
 .sub {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   opacity: 0.8;
 }
 .columns {
@@ -282,7 +282,7 @@ onMounted(load)
   font-weight: 700;
 }
 code {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 @media (max-width: 860px) {
   .figures {

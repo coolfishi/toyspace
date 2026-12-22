@@ -143,7 +143,7 @@ onMounted(load)
 }
 code {
   margin-left: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 400;
   color: var(--graphite);
 }
@@ -194,7 +194,7 @@ code {
 }
 .state {
   width: 2.5em;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 @media (max-width: 700px) {
   .list li {

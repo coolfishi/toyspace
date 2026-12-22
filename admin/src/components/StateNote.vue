@@ -60,7 +60,7 @@ withDefaults(defineProps<{ kind?: 'empty' | 'error'; title: string; detail?: str
 .copy .title {
   margin-bottom: 4px;
   font-family: var(--font-title);
-  font-size: 24px;
+  font-size: 1.5rem;
   line-height: 1.2;
 }
 

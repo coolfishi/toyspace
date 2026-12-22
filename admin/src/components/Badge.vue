@@ -11,7 +11,7 @@ defineProps<{ tone: 'ok' | 'warn' | 'danger' | 'violet' | 'muted'; label: string
   display: inline-block;
   padding: 2px 9px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 .ok {

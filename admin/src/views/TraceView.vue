@@ -174,7 +174,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: 14px;
+  font-size: 0.875rem;
   color: var(--graphite);
 }
 
@@ -236,7 +236,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   background: var(--ok);
   color: #fff;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 .timeline li:not(:last-child)::after {
@@ -270,11 +270,11 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 
 .head h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 1rem;
 }
 
 .source {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: var(--graphite);
 }
 
@@ -282,7 +282,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   grid-column: 1;
   margin-top: 4px;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 0.875rem;
 }
 
 .at {
@@ -291,7 +291,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   align-self: start;
   padding-top: 2px;
   color: var(--graphite);
-  font-size: 13px;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 

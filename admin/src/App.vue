@@ -113,21 +113,21 @@ function logout() {
 
 .cn {
   font-family: var(--font-title);
-  font-size: 28px;
+  font-size: 1.75rem;
   line-height: 1.1;
   color: #fff;
 }
 
 .en {
   font-family: var(--font-figure);
-  font-size: 16px;
+  font-size: 1rem;
   letter-spacing: 0.04em;
   color: var(--sticker);
 }
 
 .tag {
   width: 100%;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: rgba(255, 255, 255, 0.62);
 }
 
@@ -142,7 +142,7 @@ nav {
 
 .group-label {
   padding: 0 10px 6px;
-  font-size: 12px;
+  font-size: 0.75rem;
   color: rgba(255, 255, 255, 0.55);
 }
 
@@ -267,7 +267,7 @@ nav {
   }
   .side .link {
     min-height: 44px;
-    font-size: 15px;
+    font-size: 0.9375rem;
   }
   .scrim {
     display: block;
