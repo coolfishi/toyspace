@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api, fmtMoney, fmtTime, type Page } from '@/api'
+import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 
@@ -100,7 +101,7 @@ onMounted(load)
     <button type="submit" class="btn btn-secondary">查询</button>
   </form>
 
-  <p v-if="loading && !data" class="muted">正在加载…</p>
+  <Loading v-if="loading && !data" />
   <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
   <div v-else-if="data && !data.list.length" class="empty">没有符合条件的拼团队伍。</div>
   <template v-else-if="data">

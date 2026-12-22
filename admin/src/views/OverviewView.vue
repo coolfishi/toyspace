@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, fmtMoney } from '@/api'
+import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 
 interface Overview {
@@ -45,7 +46,7 @@ onMounted(load)
 </script>
 
 <template>
-  <p v-if="loading" class="muted">正在加载…</p>
+  <Loading v-if="loading" />
   <div v-else-if="error" class="error-line" role="alert">
     {{ error }} <button type="button" class="btn btn-link" @click="load">重试</button>
   </div>

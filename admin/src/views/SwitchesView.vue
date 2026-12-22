@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { api } from '@/api'
+import Loading from '@/components/Loading.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { toast } from '@/toast'
 
@@ -61,7 +62,7 @@ onMounted(load)
 
 <template>
   <p class="muted intro">改动通过拼团服务的动态配置中心下发，所有实例立即生效，不需要重启。</p>
-  <p v-if="loading && !items.length" class="muted">正在加载…</p>
+  <Loading v-if="loading && !items.length" />
   <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
   <ul v-else class="list">
     <li v-for="item in items" :key="item.key">

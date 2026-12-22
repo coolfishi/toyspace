@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtTime } from '@/api'
+import Loading from '@/components/Loading.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { toast } from '@/toast'
 
@@ -102,7 +103,7 @@ onMounted(load)
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
-  <p v-if="loading" class="muted">正在加载…</p>
+  <Loading v-if="loading" />
   <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
   <div v-else-if="!rows.length" class="empty">还没有商品，先新增一件。</div>
   <div v-else class="table-wrap">

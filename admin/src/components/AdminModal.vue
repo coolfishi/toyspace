@@ -91,8 +91,9 @@ header {
 .x {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
+  margin: -6px -10px -6px 0;
   border: 0;
   border-radius: 50%;
   background: transparent;

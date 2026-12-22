@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtTime, type Page } from '@/api'
+import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import { toast } from '@/toast'
@@ -84,7 +85,7 @@ onMounted(load)
     <span class="muted">成团和退单结果会通知给商城（HTTP）或消息队列（MQ）</span>
   </div>
 
-  <p v-if="loading && !data" class="muted">正在加载…</p>
+  <Loading v-if="loading && !data" />
   <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
   <div v-else-if="data && !data.list.length" class="empty">没有符合条件的通知任务。</div>
   <template v-else-if="data">

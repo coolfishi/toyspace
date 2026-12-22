@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtTime, type Page } from '@/api'
+import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 
@@ -77,7 +78,7 @@ onMounted(load)
     <span class="muted">用户在商城里下的订单，拼团单与拼团队伍一一对应</span>
   </form>
 
-  <p v-if="loading && !data" class="muted">正在加载…</p>
+  <Loading v-if="loading && !data" />
   <div v-else-if="error" class="error-line" role="alert">{{ error }} <button type="button" class="btn btn-link" @click="load">重试</button></div>
   <div v-else-if="data && !data.list.length" class="empty">没有符合条件的订单。</div>
   <template v-else-if="data">
