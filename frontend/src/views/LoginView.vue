@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isWechat } from '@/utils/wechat'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
@@ -48,12 +48,14 @@ async function demoLogin() {
 }
 
 // 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
-const inWechat = isWechat() && !!window.matchMedia?.('(pointer: coarse)').matches
+const touch = !!window.matchMedia?.('(pointer: coarse)').matches
+const inWechat = isWechat() && touch
 const QR_TTL_MS = 5 * 60_000
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
 let ticket = ''
 let sceneStr = ''
+let expireTimer: ReturnType<typeof setTimeout> | undefined
 
 function newScene() {
   const bytes = new Uint8Array(12)
@@ -76,6 +78,7 @@ const poller = usePolling(
 
 async function loadQr() {
   poller.stop()
+  clearTimeout(expireTimer)
   qrState.value = 'loading'
   error.value = ''
   try {
@@ -84,7 +87,7 @@ async function loadQr() {
     qrSrc.value = `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${encodeURIComponent(ticket)}`
     qrState.value = 'ready'
     poller.start()
-    setTimeout(() => {
+    expireTimer = setTimeout(() => {
       if (qrState.value === 'ready' && !session.isLoggedIn) {
         poller.stop()
         qrState.value = 'expired'
@@ -111,8 +114,19 @@ function onQrImageError() {
 // 横屏手机上二维码和文字左右排，用类名而不用 :has，旧系统也认识
 const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
 
+// 在同一台手机上要切到微信再切回来：一回来就查一次，不等下一轮
+function onVisible() {
+  if (!document.hidden && qrState.value === 'ready' && poller.isActive()) poller.start(true)
+}
+
 onMounted(() => {
-  if (!isDemo) loadQr()
+  if (isDemo) return
+  loadQr()
+  document.addEventListener('visibilitychange', onVisible)
+})
+onBeforeUnmount(() => {
+  clearTimeout(expireTimer)
+  document.removeEventListener('visibilitychange', onVisible)
 })
 </script>
 
@@ -168,9 +182,16 @@ onMounted(() => {
           </div>
           <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
             <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
-            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
             <!-- 手机上没法扫自己的屏幕 -->
-            <p v-if="!inWechat" class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
+            <template v-else-if="touch">
+              <ol class="steps">
+                <li>截屏，存下这个二维码</li>
+                <li>打开微信“扫一扫”，从相册选这张截图</li>
+                <li>关注公众号，再回到这里，会自动登录</li>
+              </ol>
+              <p class="other">用另一台手机时，直接扫码就行。</p>
+            </template>
+            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
           </div>
         </div>
 
@@ -289,15 +310,41 @@ h1 {
   color: var(--graphite);
 }
 
-.qr-phone {
-  display: none;
+.steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  color: var(--ink);
+  text-align: left;
 }
 
-@media (hover: none) and (pointer: coarse) {
-  .qr-phone {
-    display: block;
-    margin-top: 6px;
-  }
+.steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sticker);
+  color: var(--ink);
+  font-family: var(--font-num);
+  font-size: 0.8125rem;
+}
+
+.other {
+  margin-top: 8px;
+  text-align: left;
 }
 
 .qr-failed {
@@ -352,6 +399,13 @@ h1 {
     text-align: center;
   }
 }
+/* 矮一些的手机不放照片，二维码和步骤都在第一屏 */
+@media (max-width: 760px) and (max-height: 760px) {
+  .art.short {
+    display: none;
+  }
+}
+
 /* 手机横屏：压掉上下留白，登录按钮留在第一屏 */
 @media (max-height: 500px) and (orientation: landscape) {
   .login {

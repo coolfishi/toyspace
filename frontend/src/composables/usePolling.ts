@@ -8,16 +8,19 @@ export function usePolling(task: () => Promise<boolean>, intervalMs: number, max
   let timer: ReturnType<typeof setTimeout> | null = null
   let active = false
   let startedAt = 0
+  // 重新开始后，上一轮还没回来的请求不再接着排下一次
+  let round = 0
 
   async function tick() {
     if (!active) return
+    const mine = round
     let done = false
     try {
       done = await task()
     } catch {
       done = false
     }
-    if (!active) return
+    if (!active || mine !== round) return
     if (done || Date.now() - startedAt >= maxDurationMs) {
       stop()
       return
@@ -28,6 +31,7 @@ export function usePolling(task: () => Promise<boolean>, intervalMs: number, max
   function start(immediate = false) {
     stop()
     active = true
+    round++
     startedAt = Date.now()
     timer = setTimeout(tick, immediate ? 0 : intervalMs)
   }

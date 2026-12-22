@@ -128,7 +128,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 .members {
   display: grid;
   /* 每个座位一样宽，窄屏两列，宽屏排成一行 */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -136,6 +136,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 }
 
 .member {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
@@ -216,8 +217,11 @@ button.vacant .who {
 }
 
 .tag {
+  /* 贴在座位右上角，不和付款状态挤一行 */
+  position: absolute;
+  top: -6px;
+  right: 8px;
   white-space: nowrap;
-  margin-left: 2px;
   padding: 0 6px;
   border-radius: 4px;
   background: var(--violet);
@@ -290,7 +294,6 @@ button.vacant .who {
   }
   .member,
   button.vacant {
-    position: relative;
     grid-template-columns: 52px;
     justify-items: center;
     gap: 4px;
@@ -322,10 +325,8 @@ button.vacant .who {
     align-self: start;
   }
   .tag {
-    position: absolute;
     top: -5px;
     right: 0;
-    margin: 0;
     padding: 0 4px;
     font-size: 10px;
     line-height: 1.5;
