@@ -37,6 +37,14 @@ const groups = [
 
 watch(() => route.fullPath, () => (navOpen.value = false))
 
+// 窗口矮或字号大时侧栏要滚动，保证当前页的菜单项完整露出来
+const nav = ref<HTMLElement | null>(null)
+watch(
+  [() => route.path, nav, navOpen],
+  () => nav.value?.querySelector('.current')?.scrollIntoView({ block: 'nearest' }),
+  { flush: 'post' },
+)
+
 function logout() {
   clearToken()
   router.push('/login')
@@ -52,7 +60,7 @@ function logout() {
         <span class="en">TOYSPACE</span>
         <span class="tag">管理台</span>
       </div>
-      <nav aria-label="管理导航">
+      <nav ref="nav" aria-label="管理导航">
         <div v-for="g in groups" :key="g.label" class="group">
           <p class="group-label">{{ g.label }}</p>
           <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current">

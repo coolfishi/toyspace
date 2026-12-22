@@ -207,9 +207,9 @@ onMounted(load)
 </template>
 
 <style scoped>
-/* 文字自己换行，按钮始终留在右边 */
+/* 文字自己换行，按钮留在右边；字号调大放不下时按钮才换行 */
 .intro {
-  flex: 1 1 0;
+  flex: 1 1 12em;
   min-width: 0;
 }
 .blank {

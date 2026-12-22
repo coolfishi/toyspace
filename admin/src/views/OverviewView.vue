@@ -291,6 +291,7 @@ onMounted(load)
 }
 .qty,
 .sum {
+  white-space: nowrap;
   text-align: right;
 }
 .sum {
