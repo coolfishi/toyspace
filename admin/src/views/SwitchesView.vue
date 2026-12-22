@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -21,14 +21,23 @@ const drafts = ref<Record<string, string>>({})
 const loading = ref(true)
 const error = ref('')
 const saving = ref<string | null>(null)
+const failed = ref('')
 const pending = ref<{ item: Item; value: string } | null>(null)
+
+const dirty = (item: Item) => drafts.value[item.key] !== (item.value ?? '')
+
+/** 换上新读到的值；还没保存的输入留着 */
+function take(list: Item[]) {
+  const kept = items.value.filter(dirty).map((i) => [i.key, drafts.value[i.key]])
+  items.value = list
+  drafts.value = { ...Object.fromEntries(list.map((i) => [i.key, i.value ?? ''])), ...Object.fromEntries(kept) }
+}
 
 async function load() {
   loading.value = true
   error.value = ''
   try {
-    items.value = await api<Item[]>('/dcc')
-    drafts.value = Object.fromEntries(items.value.map((i) => [i.key, i.value ?? '']))
+    take(await api<Item[]>('/dcc'))
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
@@ -36,8 +45,42 @@ async function load() {
   }
 }
 
+let timer = 0
+/** 保存后在后台核对一次；读不到就保持刚保存的样子，不把整页换成错误提示 */
+function recheck() {
+  clearTimeout(timer)
+  timer = window.setTimeout(async () => {
+    try {
+      const list = await api<Item[]>('/dcc')
+      if (!saving.value) take(list)
+    } catch {
+      /* 下次进入页面会重新读 */
+    }
+  }, 600)
+}
+onBeforeUnmount(() => clearTimeout(timer))
+
+/** 正在影响用户的设置，写在那一行里，也汇总到最上面 */
+function impact(item: Item) {
+  if (item.key === 'downgradeSwitch' && item.value === item.on) return '所有用户都不能参与拼团'
+  if (item.key === 'cutRange' && item.value && Number(item.value) < 100) return Number(item.value) <= 0 ? '所有用户都不能参与拼团' : `只有 ${item.value}% 的用户能参与拼团`
+  if (item.key === 'rateLimiterSwitch' && item.value === item.off) return '拼团查询没有限速'
+  return ''
+}
+const impacts = computed(() => items.value.filter(impact))
+
+/** 弹窗的标题和按钮直接写会发生什么 */
+const ask = computed(() => {
+  const p = pending.value
+  if (!p) return { title: '', action: '' }
+  if (p.item.key === 'downgradeSwitch') return { title: '开启降级？', action: '开启降级' }
+  if (p.item.key === 'cutRange') return { title: `切量比例改为 ${p.value}%？`, action: `改为 ${p.value}%` }
+  return { title: '关闭限流？', action: '关闭限流' }
+})
+
 /** 降级开启、切量调低这类会直接影响用户的改动，先确认 */
 function request(item: Item, value: string) {
+  failed.value = ''
   const risky = (item.key === 'downgradeSwitch' && value === item.on) || (item.key === 'cutRange' && Number(value) < 100) || (item.key === 'rateLimiterSwitch' && value === item.off)
   if (risky) pending.value = { item, value }
   else apply(item, value)
@@ -45,14 +88,20 @@ function request(item: Item, value: string) {
 
 async function apply(item: Item, value: string) {
   saving.value = item.key
+  failed.value = ''
   try {
     await api(`/dcc/${item.key}`, { method: 'PUT', body: { value } })
     toast(`${item.label}已更新，立即生效`)
     pending.value = null
-    // 配置通过消息下发，稍等再读取
-    setTimeout(load, 600)
+    // 配置通过消息下发，先显示新值，稍等再核对
+    item.value = value
+    drafts.value[item.key] = value
+    recheck()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '更新失败', 'error')
+    const why = e instanceof Error ? e.message : '更新失败'
+    // 弹窗开着就写在弹窗里，离按钮近，可以直接重试
+    if (pending.value) failed.value = `没有改成：${why}`
+    else toast(`${item.label}没有改成：${why}`, 'error')
   } finally {
     saving.value = null
   }
@@ -67,13 +116,18 @@ onMounted(load)
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <ul v-else class="list">
-    <li v-for="item in items" :key="item.key">
+  <template v-else>
+  <p class="now" :class="{ alert: impacts.length }" role="status">
+    <template v-if="impacts.length"><b>拼团受影响</b><span v-for="i in impacts" :key="i.key">{{ i.label }}：{{ impact(i) }}</span></template>
+    <template v-else><b>拼团正常开放</b><span>所有用户都能参与，限流已开启</span></template>
+  </p>
+  <ul class="list">
+    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item) }">
       <div class="text">
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
         <p class="muted">{{ item.hint }}</p>
       </div>
-      <div class="control" :class="{ wide: item.kind !== 'switch' }">
+      <div class="control" :class="{ wide: item.kind !== 'switch' }" :aria-busy="saving === item.key">
         <template v-if="item.kind === 'switch'">
           <button
             type="button"
@@ -86,7 +140,7 @@ onMounted(load)
           >
             <span class="knob" />
           </button>
-          <span class="state">{{ item.value === item.on ? '开启' : '关闭' }}</span>
+          <span class="state">{{ saving === item.key ? '保存中' : item.value === item.on ? '开启' : '关闭' }}</span>
         </template>
         <form v-else class="inline" @submit.prevent="request(item, drafts[item.key])">
           <template v-if="item.kind === 'range'">
@@ -103,19 +157,28 @@ onMounted(load)
             <output class="percent num">{{ drafts[item.key] === '' ? '未设置' : `${drafts[item.key]}%` }}</output>
           </template>
           <input v-else v-model="drafts[item.key]" class="input" type="text" :aria-label="item.label" />
-          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || drafts[item.key] === (item.value ?? '')">保存</button>
+          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)">{{ saving === item.key ? '保存中' : '保存' }}</button>
+          <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
+            <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
+          </div>
+          <p v-if="dirty(item) && saving !== item.key" class="unsaved">
+            还没保存，现在是 {{ item.value ? `${item.value}${item.kind === 'range' ? '%' : ''}` : '空' }}
+            <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
+          </p>
         </form>
       </div>
     </li>
   </ul>
+  </template>
 
-  <AdminModal :open="!!pending" :title="`确认修改${pending?.item.label}？`" :busy="!!saving" @close="pending = null">
+  <AdminModal :open="!!pending" :title="ask.title" :busy="!!saving" @close="pending = null">
     <p v-if="pending?.item.key === 'downgradeSwitch'">开启降级后，所有用户都无法查看拼团价和参与拼团，直到手动关闭。</p>
-    <p v-else-if="pending?.item.key === 'cutRange'">切量比例改为 {{ pending?.value }}% 后，其余用户将无法参与拼团。</p>
+    <p v-else-if="pending?.item.key === 'cutRange'">切量比例现在是 {{ pending?.item.value || '未设置' }}{{ pending?.item.value ? '%' : '' }}。改为 {{ pending?.value }}% 后，{{ Number(pending?.value) <= 0 ? '所有用户都无法参与拼团' : '其余用户将无法参与拼团' }}。</p>
     <p v-else>关闭限流后，拼团查询接口不再按用户限速。</p>
+    <p v-if="failed" class="error-line failed" role="alert">{{ failed }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="!!saving" @click="pending = null">取消</button>
-      <button type="button" class="btn btn-danger" :disabled="!!saving" @click="pending && apply(pending.item, pending.value)">确认修改</button>
+      <button type="button" class="btn btn-danger" :disabled="!!saving" @click="pending && apply(pending.item, pending.value)">{{ saving ? '保存中' : ask.action }}</button>
     </template>
   </AdminModal>
 </template>
@@ -144,6 +207,35 @@ onMounted(load)
 .list li:last-child {
   border-bottom: 0;
 }
+/* 一句话说清现在拼团是不是正常 */
+.now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  max-width: 820px;
+  margin-bottom: 12px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 0.875rem;
+}
+.now.alert {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.list li.hot {
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+.list li.hot:first-child {
+  border-top-left-radius: 14px;
+}
+.list li.hot:last-child {
+  border-bottom-left-radius: 14px;
+}
+.failed {
+  margin-top: 12px;
+}
 .name {
   font-weight: 700;
 }
@@ -160,12 +252,49 @@ code {
   flex: none;
 }
 .inline {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 8px;
+  justify-content: end;
+  gap: 4px 8px;
+}
+.inline > .input {
+  grid-column: 1 / 3;
+}
+.presets {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 6px;
+}
+.presets button {
+  position: relative;
+  min-width: 48px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--plinth);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.presets button[aria-pressed='true'] {
+  background: var(--violet-mist);
+  color: var(--violet);
+  font-weight: 700;
+}
+.unsaved {
+  grid-column: 1 / -1;
+  color: var(--warn);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.inline .btn-secondary {
+  min-width: 68px;
 }
 .slider {
-  width: 160px;
+  width: 200px;
   height: 32px;
   margin: 0;
   appearance: none;
@@ -203,7 +332,7 @@ code {
   text-align: right;
 }
 .inline .input {
-  width: 160px;
+  width: 260px;
 }
 .switch {
   position: relative;
@@ -238,7 +367,7 @@ code {
   transform: translateX(20px);
 }
 .state {
-  width: 2.5em;
+  width: 3em;
   font-size: 0.8125rem;
 }
 @media (max-width: 700px) {
@@ -259,6 +388,17 @@ code {
   }
   .slider {
     height: 44px;
+  }
+  .presets button {
+    flex: 1;
+    height: 40px;
+  }
+  .unsaved .btn-link {
+    min-height: 40px;
+    padding-inline: 8px;
+  }
+  .now {
+    padding: 12px 16px;
   }
   .slider,
   .inline .input {

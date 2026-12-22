@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, setToken } from '@/api'
 
@@ -9,6 +9,13 @@ const username = ref('admin')
 const password = ref('')
 const busy = ref(false)
 const error = ref('')
+const shown = ref(false)
+const field = ref<HTMLInputElement | null>(null)
+
+// 电脑上用户名已填好，直接输密码；手机不自动弹键盘
+onMounted(() => {
+  if (window.matchMedia('(hover: hover)').matches) field.value?.focus()
+})
 
 async function submit() {
   if (busy.value) return
@@ -24,6 +31,8 @@ async function submit() {
     router.replace(redirect ? (route.query.redirect as string) : '/')
   } catch (e) {
     error.value = e instanceof Error ? e.message : '登录失败'
+    await nextTick()
+    field.value?.select()
   } finally {
     busy.value = false
   }
@@ -37,11 +46,14 @@ async function submit() {
       <h1>管理台登录</h1>
       <label class="field">
         <span>用户名</span>
-        <input v-model="username" class="input" autocomplete="username" required />
+        <input v-model="username" class="input" autocomplete="username" autocapitalize="off" spellcheck="false" required />
       </label>
       <label class="field">
         <span>密码</span>
-        <input v-model="password" class="input" type="password" autocomplete="current-password" required />
+        <span class="secret">
+          <input ref="field" v-model="password" class="input" :type="shown ? 'text' : 'password'" autocomplete="current-password" autocapitalize="off" spellcheck="false" required @input="error = ''" />
+          <button type="button" class="peek" :aria-pressed="shown" aria-label="显示密码" @click="shown = !shown">{{ shown ? '隐藏' : '显示' }}</button>
+        </span>
       </label>
       <p v-if="error" class="error-line" role="alert">{{ error }}</p>
       <button type="submit" class="btn btn-primary" :disabled="busy">
@@ -57,7 +69,7 @@ async function submit() {
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: 16px;
+  padding: 16px var(--page-x);
   /* 与商城首页同款：贴纸黄 + 网点 */
   background: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
 }
@@ -90,7 +102,49 @@ async function submit() {
   letter-spacing: 0.04em;
   color: var(--sticker);
 }
+.secret {
+  position: relative;
+  display: block;
+}
+.secret .input {
+  width: 100%;
+  padding-right: 60px;
+}
+.peek {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  min-width: 56px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
 .btn {
   height: 46px;
+}
+/* 手机横屏：两个输入框并排，登录按钮不用滚动就能点到 */
+@media (max-height: 500px) and (min-width: 560px) {
+  .card {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px 16px;
+    width: min(560px, 100%);
+    padding: 20px 30px;
+  }
+  .brand {
+    margin: -20px -30px 0;
+    padding-block: 8px;
+  }
+  .brand,
+  h1,
+  .error-line,
+  .btn {
+    grid-column: 1 / -1;
+  }
 }
 </style>
