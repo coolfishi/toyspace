@@ -33,7 +33,6 @@ const picks = products
 <style scoped>
 .nf {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 40px clamp(40px, 7vw, 96px);
@@ -64,10 +63,17 @@ h1 {
   line-height: 1;
 }
 
+/* 平板：仍然左右并排，盒子小一号 */
+@media (min-width: 601px) and (max-width: 900px) {
+  .nf :deep(.box) {
+    flex: none;
+    width: 180px;
+  }
+}
+
 /* 手机上盒子和文字并排，货架能露进第一屏 */
 @media (max-width: 600px) {
   .nf {
-    flex-wrap: nowrap;
     gap: 20px;
   }
   .nf :deep(.box) {
@@ -75,7 +81,7 @@ h1 {
     width: 112px;
   }
   h1 {
-    font-size: 2rem;
+    font-size: clamp(1.625rem, 8.2vw, 2rem);
     line-height: 1.1;
   }
   .copy {

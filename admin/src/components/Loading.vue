@@ -144,7 +144,7 @@ i {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 720px) {
   .overview {
     grid-template-columns: 1fr 1fr;
   }

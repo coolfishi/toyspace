@@ -378,7 +378,13 @@ code {
     grid-area: setup;
   }
 }
-@media (max-width: 860px) {
+/* 手机和平板：有待办就排到今日订单前面 */
+@media (max-width: 1000px) {
+  .todo.urgent {
+    order: -1;
+  }
+}
+@media (max-width: 720px) {
   .figures {
     grid-template-columns: 1fr 1fr;
   }
@@ -390,10 +396,6 @@ code {
   }
   .columns {
     grid-template-columns: 1fr;
-  }
-  /* 有待办就排到今日订单前面 */
-  .todo.urgent {
-    order: -1;
   }
 }
 @media (max-width: 480px) {
