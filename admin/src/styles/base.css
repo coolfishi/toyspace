@@ -1232,3 +1232,49 @@ small {
 .content:focus {
   outline: none;
 }
+
+/* 打印和存成 PDF：只留内容，不印导航、筛选和按钮 */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    box-shadow: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .side,
+  .scrim,
+  .tabbar,
+  .menu,
+  .fresh svg,
+  .toolbar,
+  .btn,
+  .pager button,
+  .copy,
+  .toasts {
+    display: none !important;
+  }
+  .shell {
+    display: block !important;
+  }
+  .top {
+    position: static !important;
+    background: none !important;
+  }
+  .top,
+  .top * {
+    color: var(--ink) !important;
+  }
+  .content {
+    padding: 0 !important;
+  }
+  tr,
+  li {
+    break-inside: avoid;
+  }
+}

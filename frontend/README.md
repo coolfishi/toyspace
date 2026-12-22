@@ -90,7 +90,8 @@ npm run build:live                     # 演示站用 npm run build
 
 把 `dist/` 拷贝到 Nginx 的站点目录，参考 [`deploy/nginx.conf`](deploy/nginx.conf) 配置：
 
-- `try_files $uri $uri/ /index.html`：SPA 路由回退，`/products/...`、`/orders` 刷新不会 404。
+- `try_files $uri $uri.html $uri/ /index.html`：SPA 路由回退，`/products/...`、`/orders` 刷新不会 404；`$uri.html` 让商品链接用上构建时生成的 `products/<编号>.html`，分享出去显示这件商品的卡片。
+- 商品名、图片或系列变了，重跑 `node scripts/build-share-cards.mjs` 更新 `public/share/` 里的卡片图。
 - `/api/v1/gbm/` 代理到拼团服务，`/api/v1/alipay/`、`/api/v1/login/` 代理到支付商城。
 - `/assets/` 带哈希的产物长期缓存，`index.html` 不缓存。
 

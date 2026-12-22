@@ -495,3 +495,79 @@ small {
 html {
   scroll-padding: calc(var(--header-h) + 12px) 0 calc(var(--tabbar-h) + 12px);
 }
+
+/* 打印和存成 PDF：只留内容，不印导航、按钮和推荐货架 */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    box-shadow: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  [role='region'][aria-label='运行模式'],
+  .bar nav,
+  .tabbar,
+  .buy-bar,
+  .crumbs,
+  .shelf,
+  .others,
+  .team-block,
+  .btn,
+  .full,
+  .counter,
+  .toasts,
+  .xray,
+  .thumbs {
+    display: none !important;
+  }
+  .bar {
+    position: static !important;
+    background: none !important;
+  }
+  .bar .brand,
+  .bar .brand * {
+    color: var(--ink) !important;
+  }
+  .site-footer {
+    margin-top: 24px !important;
+    padding: 0 !important;
+    background: none !important;
+    color: var(--graphite) !important;
+  }
+  .site-footer .foot > :first-child:not(:last-child) {
+    display: none;
+  }
+  .order,
+  .box {
+    break-inside: avoid;
+  }
+  .order {
+    border: 1px solid #d5dae1;
+  }
+  .gallery {
+    display: block !important;
+  }
+  .gallery .main {
+    height: 380px !important;
+  }
+  main {
+    min-height: 0 !important;
+  }
+  .block {
+    margin-top: 24px !important;
+  }
+  /* 页脚已有同一段说明 */
+  .disclaimer {
+    display: none;
+  }
+  .box-back,
+  .about-body > * {
+    break-inside: avoid;
+  }
+}
