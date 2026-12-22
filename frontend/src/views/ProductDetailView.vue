@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
+import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
@@ -135,9 +136,9 @@ async function withTeams(info: MarketInfo, ids: (string | null | undefined)[]): 
 const PUBLIC_LIMIT = 20
 const publicTeams = ref<ActiveTeam[] | null>(null)
 
-async function loadPublicTeams() {
+async function loadPublicTeams(quiet = false) {
   const id = props.goodsId
-  publicTeams.value = null
+  if (!quiet) publicTeams.value = null
   try {
     const all = await api.listActiveTeams(PUBLIC_LIMIT)
     if (id !== props.goodsId || !all) return
@@ -153,7 +154,7 @@ async function loadPublicTeams() {
 async function refreshMarket() {
   try {
     const info = await api.getMarket(props.goodsId, session.user)
-    market.value = await withTeams(info, [wantedId.value])
+    market.value = await withTeams(info, [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null])
   } catch {
     /* 保留旧数据 */
   }
@@ -212,6 +213,12 @@ function resumeIntent(intent: PurchaseIntent | null) {
   }
 }
 
+/** 想加入的团在确认前满员或结束了：不关弹窗，直接改成自己开一团 */
+function openOwnTeam() {
+  if (!pending.value || !market.value) return
+  pending.value = { productId: pending.value.productId, type: 'open', activityId: market.value.activityId, teamId: undefined }
+}
+
 function onCheckoutChanged() {
   // 已经加入朋友的团，邀请条用不上了；团满后也不会误报“没找到”
   if (pending.value?.teamId && pending.value.teamId === wantedId.value) joinedId.value = pending.value.teamId
@@ -221,6 +228,10 @@ function onCheckoutChanged() {
 watch([() => props.goodsId, wantedId], loadMarket, { immediate: true })
 useBackOnline(() => {
   if (state.value === 'error') loadMarket()
+})
+useFreshOnReturn(() => {
+  if (state.value === 'ready') refreshMarket()
+  else if (state.value === 'login') loadPublicTeams(true)
 })
 watch(
   () => product.value?.name,
@@ -508,6 +519,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       :user="session.user"
       @close="checkoutOpen = false"
       @changed="onCheckoutChanged"
+      @stale="refreshMarket"
+      @open-own="openOwnTeam"
       @unauthorized="
         checkoutOpen = false;
         onCheckoutUnauthorized()

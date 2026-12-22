@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
+import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
@@ -93,6 +94,23 @@ onMounted(loadTeams)
 useBackOnline(() => {
   if (teamsState.value === 'error') loadTeams()
 })
+
+/** 悄悄换成最新的拼团：离开一阵子回来，或看着看着有团到点了 */
+async function refreshTeams() {
+  if (teamsState.value !== 'ready') return
+  try {
+    teams.value = await api.listActiveTeams(4)
+  } catch {
+    // 没换成就留着原来的，到点的团会自己收起来
+  }
+}
+useFreshOnReturn(refreshTeams)
+watch(
+  () => liveTeams.value.length,
+  (n, before) => {
+    if (n < before && n < (teams.value?.length ?? 0)) refreshTeams()
+  },
+)
 </script>
 
 <template>
