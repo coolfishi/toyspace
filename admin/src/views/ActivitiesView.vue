@@ -249,7 +249,7 @@ onMounted(load)
               <th class="num">每人限参</th>
               <th>有效期</th>
               <th class="num">商品 / 队伍</th>
-              <th />
+              <th><span class="visually-hidden">操作</span></th>
             </tr>
           </thead>
           <tbody>
@@ -299,7 +299,7 @@ onMounted(load)
               <th>规则</th>
               <th>说明</th>
               <th class="num">使用中的活动</th>
-              <th />
+              <th><span class="visually-hidden">操作</span></th>
             </tr>
           </thead>
           <tbody>

@@ -27,7 +27,7 @@ function resetDemo() {
 </script>
 
 <template>
-  <div v-if="isDemo || issues.length">
+  <div v-if="isDemo || issues.length" role="region" aria-label="运行模式">
     <div v-if="isDemo" class="mode demo" role="note">
       <div class="container mode-inner">
         <p><strong>演示模式</strong>：<span class="wide">商品、拼团和订单都是</span>本机模拟数据，不会真实扣款</p>

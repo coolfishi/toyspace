@@ -35,7 +35,7 @@ const blockedLabel = computed(() => {
 
 <template>
   <li class="team" :class="{ inactive: expired || full }">
-    <div class="seats" :aria-label="`${team.lockCount} / ${team.targetCount} 人`">
+    <div class="seats" role="img" :aria-label="`${team.lockCount} / ${team.targetCount} 人`">
       <span
         v-for="i in team.targetCount"
         :key="i"

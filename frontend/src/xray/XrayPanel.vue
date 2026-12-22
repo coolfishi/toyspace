@@ -106,7 +106,7 @@ onBeforeUnmount(() => {
     v-if="xrayEnabled && minimized"
     type="button"
     class="tab"
-    aria-label="展开透视面板"
+    :aria-label="entries.length ? `展开透视面板，${entries.length} 条记录` : '展开透视面板'"
     title="展开透视面板"
     @click="minimized = false"
   >

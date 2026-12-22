@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
           tabindex="-1"
           @keydown="onKeydown"
         >
-          <header
+          <div
             class="head"
             @pointerdown="onDragStart"
             @pointermove="onDragMove"
@@ -164,13 +164,13 @@ onBeforeUnmount(() => {
                 <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
               </svg>
             </button>
-          </header>
+          </div>
           <div class="body">
             <slot />
           </div>
-          <footer v-if="$slots.actions" class="actions">
+          <div v-if="$slots.actions" class="actions">
             <slot name="actions" />
-          </footer>
+          </div>
         </div>
       </div>
     </Transition>

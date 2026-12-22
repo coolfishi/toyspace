@@ -120,7 +120,7 @@ useQueryChange(() => {
             <th class="num">发送次数</th>
             <th>创建</th>
             <th>最近更新</th>
-            <th />
+            <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
         <tbody>

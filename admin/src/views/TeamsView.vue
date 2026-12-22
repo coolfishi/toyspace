@@ -150,7 +150,7 @@ useQueryChange(() => {
             <th class="num">拼团价</th>
             <th>开始</th>
             <th>截止</th>
-            <th />
+            <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
         <tbody>
@@ -160,7 +160,7 @@ useQueryChange(() => {
               <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
               <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
               <td class="num">
-                <span class="progress" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
+                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
                   <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>

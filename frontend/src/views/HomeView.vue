@@ -89,6 +89,8 @@ onMounted(loadTeams)
         </div>
       </div>
 
+      <!-- 下面盒子里的名字是三级标题，给读屏补上中间一级 -->
+      <h2 class="visually-hidden">主打手办</h2>
       <div class="hero-shelf">
         <div v-for="p in heroProducts" :key="p.id" class="hero-slot">
           <ProductCard :product="p" />
