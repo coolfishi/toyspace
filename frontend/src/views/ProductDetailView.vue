@@ -10,6 +10,7 @@ import { xrayEnabled } from '@/xray/trace'
 import StateBlock from '@/components/StateBlock.vue'
 import NotFoundView from './NotFoundView.vue'
 import SizeCompare from '@/components/SizeCompare.vue'
+import SkeletonCards from '@/components/SkeletonCards.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
@@ -314,8 +315,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </RouterLink>
         </div>
 
-        <div v-else-if="state === 'loading' || state === 'idle'" class="price-box skeleton" aria-busy="true">
+        <!-- 占位和加载后的内容一样高，数据到了下面不会被往下推 -->
+        <div v-else-if="state === 'loading' || state === 'idle'" class="ghost" role="status">
           <span class="visually-hidden">正在加载价格</span>
+          <div class="price-box" aria-hidden="true"><i class="g-price" /><i class="g-sub" /><i class="g-rule" /></div>
+          <p class="stats" aria-hidden="true"><i class="g-stats" /></p>
+          <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
         </div>
 
         <StateBlock v-else-if="state === 'closed'" kind="empty" title="现在还不能拼团" :detail="loadError">
@@ -408,6 +413,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </p>
           <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
           <p v-else-if="state === 'closed'" class="empty-teams">有活动时，正在进行的拼团会显示在这里。</p>
+          <SkeletonCards v-else-if="state === 'loading' || state === 'idle'" kind="team" :count="2" label="正在加载拼团" />
           <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
         </section>
       </div>
@@ -725,16 +731,55 @@ h1 {
   margin-bottom: 12px;
 }
 
-.skeleton {
-  height: 152px;
-  background: linear-gradient(90deg, var(--plinth) 0%, var(--card) 50%, var(--plinth) 100%);
-  background-size: 200% 100%;
-  animation: shimmer 1.2s linear infinite;
+.ghost i {
+  display: block;
+  border-radius: 6px;
+  background: var(--plinth);
+  animation: breathe 1.4s ease-in-out infinite alternate;
 }
 
-@keyframes shimmer {
+.ghost .g-price {
+  width: 150px;
+  height: 41px;
+  margin-block: 6px 8px;
+}
+
+@media (min-width: 721px) {
+  .ghost .g-price {
+    height: 55px;
+  }
+}
+
+.ghost .g-sub {
+  width: 170px;
+  height: 14px;
+  margin-top: 16px;
+}
+
+.ghost .g-rule {
+  width: 230px;
+  max-width: 100%;
+  height: 14px;
+  margin-block: 20px 6px;
+}
+
+.ghost .g-stats {
+  display: inline-block;
+  width: 130px;
+  height: 14px;
+  vertical-align: middle;
+  background: var(--plinth-deep);
+}
+
+.ghost .g-btn {
+  height: 48px;
+  border-radius: 12px;
+  background: var(--plinth-deep);
+}
+
+@keyframes breathe {
   to {
-    background-position: -200% 0;
+    opacity: 0.6;
   }
 }
 
