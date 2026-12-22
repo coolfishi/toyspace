@@ -678,6 +678,181 @@ td.goods .goods-thumb {
   }
 }
 
+/* 手机上的订单、队伍、通知：一条一行，只留关键信息，整行可点 */
+.feed {
+  display: grid;
+  gap: 18px;
+}
+
+.feed[aria-busy='true'] {
+  opacity: 0.55;
+  transition: opacity 0.15s 0.15s;
+}
+
+.feed ul {
+  margin: 0;
+  padding: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  list-style: none;
+  overflow: hidden;
+}
+
+.feed li + li {
+  border-top: 1px solid var(--line);
+}
+
+.feed-day {
+  margin-bottom: 8px;
+  color: var(--graphite);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.feed-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 13px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.feed-row:active {
+  background: var(--row-hover);
+}
+
+.feed-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.feed-row.with-thumb {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+}
+
+.feed .feed-row .goods-thumb {
+  grid-row: 1 / span 3;
+  align-self: start;
+  width: 52px;
+  height: 64px;
+  border-radius: 8px;
+}
+
+.feed-title {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.feed-end {
+  justify-self: end;
+  align-self: start;
+}
+
+b.feed-end {
+  font-size: 1rem;
+  line-height: 1.35;
+}
+
+.feed-state {
+  justify-self: end;
+}
+
+.feed-sub,
+.feed-line {
+  min-width: 0;
+  font-size: 0.8125rem;
+}
+
+.feed-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
+}
+
+.feed-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  grid-column: 1 / -1;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+
+.with-thumb .feed-meta {
+  grid-column: 2 / -1;
+}
+
+/* 能展开的行：右下角一个朝下的箭头，展开后朝上 */
+.feed-row.foldable {
+  position: relative;
+}
+
+.feed-row.foldable .feed-meta {
+  padding-right: 24px;
+}
+
+.feed-row.foldable::after {
+  content: '';
+  position: absolute;
+  right: 18px;
+  bottom: 21px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--graphite);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+
+.feed-row.foldable[aria-expanded='true']::after {
+  transform: translateY(4px) rotate(225deg);
+}
+
+.feed-detail {
+  display: grid;
+  gap: 12px;
+  padding: 4px 14px 14px;
+}
+
+.feed-detail a:not(.btn) {
+  color: var(--violet);
+}
+
+.feed .members {
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: none;
+}
+
+.feed-detail.slim {
+  padding-top: 0;
+}
+
+.feed-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.feed-actions .btn {
+  flex: 1;
+}
+
+.btn-soft {
+  background: var(--violet-mist);
+  color: var(--violet);
+}
+
 /* 启动画面（index.html 里的静态外壳），页面挂载时整体换掉 */
 .boot {
   display: grid;

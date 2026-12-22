@@ -38,7 +38,29 @@ const groups = [
   },
 ]
 
+// 手机底部标签栏放最常用的四个，其余在“更多”里
+const tabs = ['/', '/orders', '/teams', '/activities'].map((to) => groups.flatMap((g) => g.items).find((i) => i.to === to)!)
+const shortName: Record<string, string> = { '/orders': '订单', '/teams': '队伍', '/activities': '活动' }
+const inTabs = (path: string) => tabs.some((t) => t.to === path)
+
 watch(() => route.fullPath, () => (navOpen.value = false))
+
+// 打开导航后键盘从第一个菜单项开始；关掉时焦点回到原来的按钮
+let opener: HTMLElement | null = null
+watch(
+  navOpen,
+  (open) => {
+    if (open) {
+      opener = document.activeElement as HTMLElement | null
+      const links = Array.from(document.querySelectorAll<HTMLElement>('#side-nav .link'))
+      links.find((l) => l.offsetParent !== null)?.focus({ preventScroll: true })
+    } else {
+      opener?.focus({ preventScroll: true })
+      opener = null
+    }
+  },
+  { flush: 'post' },
+)
 
 // 窗口矮或字号大时侧栏要滚动，保证当前页的菜单项完整露出来
 const nav = ref<HTMLElement | null>(null)
@@ -64,9 +86,9 @@ function logout() {
         <span class="tag">管理台</span>
       </div>
       <nav ref="nav" aria-label="管理导航">
-        <div v-for="g in groups" :key="g.label" class="group">
+        <div v-for="g in groups" :key="g.label" class="group" :class="{ 'in-tabs': g.items.every((i) => inTabs(i.to)) }">
           <p class="group-label">{{ g.label }}</p>
-          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current">
+          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current" :class="{ 'in-tabs': inTabs(item.to) }">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
           </RouterLink>
@@ -91,6 +113,16 @@ function logout() {
         <RouterView />
       </main>
     </div>
+    <nav class="tabbar" aria-label="常用页面">
+      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" exact-active-class="on">
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg></span>
+        {{ shortName[t.to] ?? t.name }}
+      </RouterLink>
+      <button type="button" class="tab" :class="{ on: navOpen || !inTabs(route.path) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg></span>
+        更多
+      </button>
+    </nav>
   </div>
   <RouterView v-else-if="!firstPageFailed" />
   <main v-else class="content">
@@ -312,7 +344,8 @@ nav {
   background: var(--danger);
 }
 
-.scrim {
+.scrim,
+.tabbar {
   display: none;
 }
 
@@ -336,6 +369,8 @@ nav {
   .side.open {
     transform: none;
     visibility: visible;
+    /* 立刻可见，焦点才移得进来 */
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .side .link {
     min-height: 44px;
@@ -377,6 +412,128 @@ nav {
     right: 16px;
     left: 16px;
     width: auto;
+  }
+}
+
+/* 手机：底部标签栏，“更多”从底部升起 */
+@media (max-width: 720px) {
+  .menu {
+    display: none;
+  }
+  .top {
+    padding-left: 16px;
+  }
+  .content {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .tabbar {
+    position: fixed;
+    z-index: 65;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--panel);
+    box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
+  }
+  .tab {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    height: 58px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--graphite);
+    font: inherit;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .tab-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 27px;
+    border-radius: 9px;
+    transition: background 0.2s;
+  }
+  .tab svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tab.on {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .tab.on .tab-icon {
+    background: var(--sticker);
+  }
+  .tab:active .tab-icon {
+    transform: scale(0.92);
+  }
+  .tab:focus-visible {
+    outline-offset: -3px;
+  }
+  .side {
+    top: auto;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    height: auto;
+    max-height: 80vh;
+    padding: 20px 16px calc(74px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    background: var(--panel);
+    color: var(--ink);
+    transform: translateY(100%);
+  }
+  .brand,
+  .side .in-tabs,
+  .group-label {
+    display: none;
+  }
+  .side nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .side .group {
+    display: contents;
+  }
+  .side .group.in-tabs {
+    display: none;
+  }
+  .side nav .link {
+    min-height: 56px;
+    padding-inline: 16px;
+    border-radius: 14px;
+    background: var(--paper);
+    font-weight: 700;
+  }
+  .side nav .link.current {
+    background: var(--sticker);
+  }
+  .side-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+    border-top-color: var(--line);
+  }
+  .side-foot .link {
+    justify-content: center;
+    color: var(--graphite);
+  }
+  .side :focus-visible {
+    outline-color: var(--violet);
   }
 }
 </style>

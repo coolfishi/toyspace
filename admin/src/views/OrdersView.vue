@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -8,6 +8,9 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import FilterChips from '@/components/FilterChips.vue'
+import { groupByDay } from '@/days'
+import { usePhone } from '@/media'
 import { orderStatuses } from '@/orderStatus'
 
 interface Order {
@@ -37,6 +40,9 @@ const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Order> | null>(null)
 const loading = ref(true)
 const error = ref('')
+const phone = usePhone()
+const days = computed(() => groupByDay(data.value?.list ?? [], (o) => o.order_time))
+const options = [{ value: '', label: '全部' }, ...Object.entries(orderStatuses).map(([value, s]) => ({ value, label: s.label }))]
 
 async function load() {
   memo.save()
@@ -86,14 +92,10 @@ useQueryChange(() => {
 
 <template>
   <form class="toolbar" @submit.prevent="search">
-    <select v-model="status" class="input narrow" aria-label="订单状态" @change="search">
-      <option value="">全部状态</option>
-      <option v-for="(s, k) in orderStatuses" :key="k" :value="k">{{ s.label }}</option>
-    </select>
+    <FilterChips v-model="status" :options="options" label="订单状态" @change="search" />
+    <span class="spacer" />
     <input v-model="keyword" class="input search" placeholder="订单、用户、商品、队伍" aria-label="搜索订单" />
     <button type="submit" class="btn btn-secondary">查询</button>
-    <span class="spacer" />
-    <span class="muted">用户在商城里下的订单，拼团单与拼团队伍一一对应</span>
   </form>
 
   <Loading v-if="loading && !data" />
@@ -104,7 +106,25 @@ useQueryChange(() => {
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap" :aria-busy="loading">
+    <!-- 手机：一单一行，整行点进链路 -->
+    <div v-if="phone" class="feed" :aria-busy="loading">
+      <section v-for="g in days" :key="g.day" :aria-label="g.day">
+        <h2 class="feed-day">{{ g.day }}</h2>
+        <ul>
+          <li v-for="{ row: o, time } in g.items" :key="o.order_id">
+            <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="feed-row with-thumb">
+              <GoodsThumb :id="o.product_id" />
+              <strong class="feed-title">{{ o.product_name }}</strong>
+              <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
+              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="o.settle_status !== 1 && stateNote(o)">，{{ stateNote(o) }}</template></span>
+              <Badge class="feed-state" :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+              <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -155,9 +175,6 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
-.narrow {
-  width: 160px;
-}
 .search {
   width: 260px;
 }

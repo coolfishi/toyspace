@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtShortTime, type Page } from '@/api'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
@@ -7,7 +7,10 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
-import { paramRows } from '@/notifyParams'
+import NotifyParams from '@/components/NotifyParams.vue'
+import FilterChips from '@/components/FilterChips.vue'
+import { groupByDay } from '@/days'
+import { usePhone } from '@/media'
 import { toast } from '@/toast'
 
 interface Task {
@@ -45,6 +48,9 @@ const memo = rememberList({ status, page })
 const data = ref<Page<Task> | null>(null)
 const loading = ref(true)
 const error = ref('')
+const phone = usePhone()
+const days = computed(() => groupByDay(data.value?.list ?? [], (t) => t.create_time))
+const options = [{ value: '', label: '全部' }, ...Object.entries(statusView).map(([value, s]) => ({ value, label: s.label }))]
 const retrying = ref<number | null>(null)
 const shown = ref<number | null>(null)
 
@@ -95,12 +101,9 @@ useQueryChange(() => {
 
 <template>
   <div class="toolbar">
-    <select v-model="status" class="input narrow" aria-label="通知状态" @change="((page = 1), load())">
-      <option value="">全部状态</option>
-      <option v-for="(s, k) in statusView" :key="k" :value="k">{{ s.label }}</option>
-    </select>
+    <FilterChips v-model="status" :options="options" label="通知状态" @change="((page = 1), load())" />
     <span class="spacer" />
-    <span class="muted">成团和退单结果会通知给商城（HTTP）或消息队列（MQ）</span>
+    <span v-if="!phone" class="muted">成团和退单结果会通知给商城（HTTP）或消息队列（MQ）</span>
   </div>
 
   <Loading v-if="loading && !data" />
@@ -111,7 +114,35 @@ useQueryChange(() => {
     <button v-if="status" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap" :aria-busy="loading">
+    <!-- 手机：一条一行，点开看参数；没送达的把“重新发送”露在外面 -->
+    <div v-if="phone" class="feed" :aria-busy="loading">
+      <section v-for="g in days" :key="g.day" :aria-label="g.day">
+        <h2 class="feed-day">{{ g.day }}</h2>
+        <ul>
+          <li v-for="{ row: t, time } in g.items" :key="t.id">
+            <button type="button" class="feed-row foldable" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
+              <strong class="feed-title">{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '通知' }}</strong>
+              <Badge class="feed-end" :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" />
+              <span class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，发送 {{ t.notify_count }} 次</span>
+              <span class="feed-meta num"><time>{{ time }}</time>队伍 {{ t.team_id }}</span>
+            </button>
+            <div v-if="shown === t.id || t.notify_status !== 1" class="feed-detail" :class="{ slim: shown !== t.id }">
+              <template v-if="shown === t.id">
+                <NotifyParams :json="t.parameter_json" />
+                <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}</p>
+              </template>
+              <div class="feed-actions">
+                <RouterLink v-if="shown === t.id" :to="{ path: '/teams', query: { keyword: t.team_id } }" class="btn btn-soft">查看队伍</RouterLink>
+                <button v-if="t.notify_status !== 1" type="button" class="btn btn-soft" :disabled="retrying === t.id" @click="retry(t)">
+                  {{ retrying === t.id ? '发送中' : '重新发送' }}
+                </button>
+              </div>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -154,16 +185,7 @@ useQueryChange(() => {
             </tr>
             <tr v-if="shown === t.id" class="detail">
               <td colspan="9">
-                <dl v-if="paramRows(t.parameter_json)" class="params">
-                  <div v-for="r in paramRows(t.parameter_json)" :key="r.label">
-                    <dt>{{ r.label }}</dt>
-                    <dd v-for="v in r.values" :key="v" class="num">
-                      <RouterLink v-if="r.order && /^\d{12}$/.test(v)" :to="{ path: '/trace', query: { orderId: v } }">{{ v }}</RouterLink>
-                      <template v-else>{{ v }}</template>
-                    </dd>
-                  </div>
-                </dl>
-                <pre v-else>{{ t.parameter_json }}</pre>
+                <NotifyParams :json="t.parameter_json" />
               </td>
             </tr>
           </template>
@@ -175,35 +197,7 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
-.narrow {
-  width: 160px;
-}
 .detail > td {
   background: var(--row-hover);
-}
-.params {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 32px;
-  margin: 0;
-  white-space: normal;
-}
-.params > div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-}
-.params dt {
-  color: var(--graphite);
-}
-.params dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-pre {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-all;
-  font-size: 0.75rem;
 }
 </style>

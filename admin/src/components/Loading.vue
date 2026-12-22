@@ -135,26 +135,15 @@ i {
   }
 }
 
-/* 手机上表格会变成卡片，占位也一张张分开 */
+/* 手机上是一条一行的列表 */
 @media (max-width: 720px) {
   .list {
-    display: grid;
-    gap: 12px;
-    padding: 0;
-    background: none;
-    box-shadow: none;
+    padding: 0 14px;
   }
   .list .line {
-    grid-template-columns: 1fr 1.4fr;
-    gap: 18px 28px;
-    padding: 22px 16px;
-    border: 0;
-    border-radius: 14px;
-    background: var(--panel);
-    box-shadow: var(--shadow-panel);
-  }
-  .list .line:nth-of-type(n + 5) {
-    display: none;
+    grid-template-columns: 1.6fr 0.6fr;
+    gap: 14px 40px;
+    padding: 18px 0;
   }
 }
 </style>

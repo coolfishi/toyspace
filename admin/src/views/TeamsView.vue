@@ -7,6 +7,9 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
+import FilterChips from '@/components/FilterChips.vue'
+import { usePhone } from '@/media'
 
 interface Team {
   team_id: string
@@ -20,16 +23,6 @@ interface Team {
   valid_start_time: string
   valid_end_time: string
 }
-interface Member {
-  user_id: string
-  order_id: string
-  goods_id: string
-  pay_price: number
-  status: number
-  out_trade_no: string
-  out_trade_time: string | null
-  create_time: string
-}
 
 const teamStatus: Record<string, { label: string; tone: 'violet' | 'ok' | 'danger' | 'muted' }> = {
   0: { label: '拼团中', tone: 'violet' },
@@ -38,7 +31,6 @@ const teamStatus: Record<string, { label: string; tone: 'violet' | 'ok' | 'dange
   2: { label: '已失败', tone: 'danger' },
   3: { label: '已成团（含退单）', tone: 'ok' },
 }
-const memberStatus: Record<number, string> = { 0: '已锁单，待付款', 1: '已付款', 2: '已退单' }
 
 const route = useRoute()
 const status = ref(queryText(route.query.status))
@@ -48,6 +40,8 @@ const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Team> | null>(null)
 const loading = ref(true)
 const error = ref('')
+const phone = usePhone()
+const options = [{ value: '', label: '全部' }, ...Object.entries(teamStatus).map(([value, s]) => ({ value, label: s.label }))]
 const expanded = ref<string | null>(null)
 const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
@@ -95,10 +89,6 @@ function statusKey(t: Team): string {
   return t.status === 0 && new Date(t.valid_end_time).getTime() <= Date.now() ? 'timeout' : String(t.status)
 }
 
-function mask(id: string) {
-  return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
-}
-
 /** 清掉筛选条件，回到全部 */
 function reset() {
   status.value = ''
@@ -126,10 +116,8 @@ useQueryChange(() => {
 
 <template>
   <form class="toolbar" @submit.prevent="search">
-    <select v-model="status" class="input narrow" aria-label="队伍状态" @change="search">
-      <option value="">全部状态</option>
-      <option v-for="(s, k) in teamStatus" :key="k" :value="k">{{ s.label }}</option>
-    </select>
+    <FilterChips v-model="status" :options="options" label="队伍状态" @change="search" />
+    <span class="spacer" />
     <input v-model="keyword" class="input search" placeholder="队伍 ID 或活动 ID" aria-label="搜索队伍" />
     <button type="submit" class="btn btn-secondary">查询</button>
   </form>
@@ -142,7 +130,29 @@ useQueryChange(() => {
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap" :aria-busy="loading">
+    <!-- 手机：一队一行，点开看成员 -->
+    <div v-if="phone" class="feed" :aria-busy="loading">
+      <ul>
+        <li v-for="t in data.list" :key="t.team_id">
+          <button type="button" class="feed-row foldable" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+            <strong class="feed-title">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</strong>
+            <Badge class="feed-end" :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" />
+            <span class="feed-line">
+              <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
+                <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
+              </span>
+              <span aria-hidden="true"><b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款<template v-if="statusKey(t) === '0' && t.lock_count > t.complete_count">，{{ t.lock_count - t.complete_count }} 人待付</template></span>
+            </span>
+            <span class="feed-meta num">{{ t.team_id }}<span>截止 {{ fmtShortTime(t.valid_end_time) }}</span></span>
+          </button>
+          <div v-if="expanded === t.team_id" class="feed-detail">
+            <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+          </div>
+        </li>
+      </ul>
+    </div>
+    <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -180,39 +190,7 @@ useQueryChange(() => {
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
-                <p v-if="memberError[t.team_id]" class="hint" role="alert">
-                  成员没有加载出来：{{ memberError[t.team_id] }}
-                  <button type="button" class="btn btn-link" @click="loadMembers(t.team_id)">重试</button>
-                </p>
-                <p v-else-if="!members[t.team_id]" class="hint muted">正在加载成员…</p>
-                <p v-else-if="!members[t.team_id].length" class="hint muted">这个队伍没有成员记录。</p>
-                <table v-else v-cards class="inner">
-                  <thead>
-                    <tr>
-                      <th>用户</th>
-                      <th>订单号</th>
-                      <th>商品</th>
-                      <th class="num">金额</th>
-                      <th>状态</th>
-                      <th>付款时间</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="m in members[t.team_id]" :key="m.order_id">
-                      <td class="num">{{ mask(m.user_id) }}</td>
-                      <td class="num">
-                        <RouterLink v-if="/^\d{12}$/.test(m.out_trade_no)" :to="{ path: '/trace', query: { orderId: m.out_trade_no } }">{{
-                          m.out_trade_no
-                        }}</RouterLink>
-                        <template v-else>{{ m.out_trade_no }}</template>
-                      </td>
-                      <td>{{ m.goods_id }}</td>
-                      <td class="num">{{ fmtMoney(m.pay_price) }}</td>
-                      <td>{{ memberStatus[m.status] ?? m.status }}</td>
-                      <td class="muted">{{ fmtShortTime(m.out_trade_time) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
               </td>
             </tr>
           </template>
@@ -224,9 +202,6 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
-.narrow {
-  width: 160px;
-}
 .search {
   width: 220px;
 }
@@ -240,6 +215,11 @@ useQueryChange(() => {
   border-radius: 999px;
   background: var(--plinth);
   overflow: hidden;
+}
+.feed .progress {
+  flex: 1;
+  max-width: 120px;
+  margin: 0;
 }
 .bar {
   position: absolute;
@@ -255,12 +235,5 @@ useQueryChange(() => {
 .detail > td {
   background: var(--row-hover);
   padding: 8px 14px 14px 36px;
-}
-.hint {
-  padding: 6px 0;
-}
-.inner th,
-.inner td {
-  padding: 6px 10px;
 }
 </style>
