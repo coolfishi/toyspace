@@ -2,19 +2,21 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
+import EmptyBox from '@/components/EmptyBox.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
 import PriceTag from '@/components/PriceTag.vue'
+import ProductShelf from '@/components/ProductShelf.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { usePolling } from '@/composables/usePolling'
-import { findProduct } from '@/data/products'
+import { findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
 import { maskUserId } from '@/services/demo/demoApi'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import type { Order } from '@/types'
-import { canRefund, formatDateTime, orderStatusView } from '@/utils/format'
+import { canRefund, characterName, formatDateTime, orderStatusView } from '@/utils/format'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
 const PAGE_SIZE = 5
@@ -226,6 +228,20 @@ function thumbOf(order: Order) {
   return order.productId ? findProduct(order.productId)?.images[0].src : undefined
 }
 
+/** 商品名拆成系列和角色两行；对不上本地商品资料时整行显示 */
+function titleOf(order: Order) {
+  const p = order.productId ? findProduct(order.productId) : undefined
+  const name = p && characterName(p)
+  if (!name || !order.productName.endsWith(name)) return { line: '', name: order.productName }
+  return { line: order.productName.slice(0, -name.length).trim(), name }
+}
+
+// 还没买过的排前面
+const suggestions = computed(() => {
+  const bought = new Set(orders.value.map((o) => o.productId))
+  return [...products].sort((a, b) => Number(bought.has(a.id)) - Number(bought.has(b.id))).slice(0, 4)
+})
+
 onMounted(async () => {
   await loadFirst()
   if (needsWatching.value) watcher.start()
@@ -257,14 +273,14 @@ onMounted(async () => {
       action-label="重新加载"
       @action="loadFirst"
     />
-    <StateBlock
-      v-else-if="orders.length === 0"
-      kind="empty"
-      title="还没有订单"
-      detail="挑一件喜欢的展品，发起拼团或者单独购买。"
-    >
-      <RouterLink to="/" class="btn btn-primary btn-small">去逛逛</RouterLink>
-    </StateBlock>
+    <div v-else-if="orders.length === 0" class="none" role="status">
+      <EmptyBox label="0" class="none-box" />
+      <div class="none-copy">
+        <h2>还没有订单</h2>
+        <p>挑一件喜欢的展品，发起拼团或者单独购买。</p>
+        <RouterLink to="/" class="btn btn-primary">去逛逛</RouterLink>
+      </div>
+    </div>
 
     <template v-else>
       <ul class="list">
@@ -275,7 +291,9 @@ onMounted(async () => {
           <div v-else class="thumb" aria-hidden="true" />
           <div class="main">
             <p class="name">
-              <RouterLink v-if="o.productId" :to="`/products/${o.productId}`">{{ o.productName }}</RouterLink>
+              <RouterLink v-if="o.productId" :to="`/products/${o.productId}`">
+                <span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}
+              </RouterLink>
               <template v-else>{{ o.productName }}</template>
             </p>
             <p class="meta">
@@ -337,6 +355,11 @@ onMounted(async () => {
         <p v-else class="end">已显示全部订单</p>
       </div>
     </template>
+
+    <section v-if="state === 'ready'" class="shelf" aria-labelledby="shelf-title">
+      <h2 id="shelf-title">{{ orders.length ? '再逛逛货架' : '从这几件挑起' }}</h2>
+      <ProductShelf :products="suggestions" />
+    </section>
 
     <BaseModal :open="!!cashier" title="模拟收银台" :locked="cashierBusy" @close="cashier = null">
       <p v-if="cashier">
@@ -466,6 +489,61 @@ h1 {
   color: var(--violet);
 }
 
+.name .line {
+  display: block;
+  font-family: var(--font-num);
+  font-size: 0.875rem;
+  color: var(--graphite);
+}
+
+.none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px clamp(24px, 6vw, 72px);
+  padding: 36px 24px;
+  border-radius: var(--r-plinth);
+  background: radial-gradient(circle, rgba(240, 106, 26, 0.4) 22%, transparent 24%) 0 0 / 16px 16px, var(--sticker);
+}
+
+.none-box {
+  flex: none;
+  width: clamp(104px, 28vw, 168px);
+}
+
+.none-box :deep(.box-top) {
+  background: var(--violet);
+  color: #fff;
+}
+
+.none-copy {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 20px 24px;
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.none h2 {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.none-copy p {
+  color: var(--graphite);
+}
+
+.shelf {
+  margin-top: 56px;
+}
+
+.shelf h2 {
+  margin-bottom: 18px;
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1;
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -582,6 +660,19 @@ h1 {
     gap: 12px 14px;
     align-items: start;
     padding: 14px;
+  }
+  .none {
+    gap: 16px;
+    padding: 22px 14px;
+  }
+  .none-copy {
+    padding: 16px;
+  }
+  .none h2 {
+    font-size: 1.625rem;
+  }
+  .shelf {
+    margin-top: 40px;
   }
   .thumb {
     width: 72px;

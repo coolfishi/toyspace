@@ -3,8 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
 import PriceTag from '@/components/PriceTag.vue'
-import ProductCard from '@/components/ProductCard.vue'
 import ProductGallery from '@/components/ProductGallery.vue'
+import ProductShelf from '@/components/ProductShelf.vue'
 import SeatRow from '@/components/SeatRow.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import TeamItem from '@/components/TeamItem.vue'
@@ -300,9 +300,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
     <section class="block others" aria-labelledby="others-title">
       <h2 id="others-title">货架上还有</h2>
-      <ul class="others-row">
-        <li v-for="p in others" :key="p.id"><ProductCard :product="p" /></li>
-      </ul>
+      <ProductShelf :products="others" />
     </section>
 
     <!-- 手机底部购买栏 -->
@@ -649,15 +647,6 @@ h1 {
   font-size: 1.625rem;
 }
 
-.others-row {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 24px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .block h2 {
   font-size: clamp(1.75rem, 3vw, 2.25rem);
   line-height: 1;
@@ -712,22 +701,6 @@ h1 {
   }
   .about {
     grid-template-columns: 1fr;
-  }
-  /* 横滑一排，露出半盒提示后面还有 */
-  .others-row {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: min(42%, 220px);
-    gap: 12px;
-    margin-inline: calc(var(--gutter) * -1);
-    padding: 4px var(--gutter) 28px;
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: var(--gutter);
-    scrollbar-width: none;
-  }
-  .others-row > li {
-    scroll-snap-align: start;
   }
 }
 
