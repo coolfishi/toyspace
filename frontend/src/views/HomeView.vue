@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ProductCard from '@/components/ProductCard.vue'
+import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { useNow } from '@/composables/useNow'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
@@ -124,7 +125,7 @@ onMounted(loadTeams)
         <h2 id="teams-title">正在拼团</h2>
         <p>补上最后一个名额，马上成团。</p>
       </div>
-      <StateBlock v-if="teamsState === 'loading'" kind="loading" title="正在加载拼团" />
+      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="4" label="正在加载拼团" />
       <StateBlock
         v-else-if="teamsState === 'error'"
         kind="error"

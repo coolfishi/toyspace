@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
 import PriceTag from '@/components/PriceTag.vue'
+import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { usePolling } from '@/composables/usePolling'
 import { findProduct } from '@/data/products'
@@ -247,7 +248,7 @@ onMounted(async () => {
       <button type="button" class="btn btn-quiet" @click="clearPendingPayment(); pendingPay = null">不再等待</button>
     </div>
 
-    <StateBlock v-if="state === 'loading'" kind="loading" title="正在加载订单" />
+    <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
     <StateBlock
       v-else-if="state === 'error'"
       kind="error"

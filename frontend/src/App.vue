@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import TabBar from '@/components/TabBar.vue'
 import ToastHost from '@/components/ToastHost.vue'
@@ -7,13 +9,25 @@ import { copyrightNotice } from '@/data/products'
 import { asset } from '@/utils/asset'
 import XrayPanel from '@/xray/XrayPanel.vue'
 
+// 换页时淡入；只动透明度，不影响吸顶导航和底部购买栏的定位
+const main = ref<HTMLElement | null>(null)
+const route = useRoute()
+watch(
+  () => route.path,
+  () => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    main.value?.animate?.({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' })
+  },
+  { flush: 'post' },
+)
+
 const isLive = appConfig.mode === 'live'
 </script>
 
 <template>
   <a class="skip" href="#main">跳到主要内容</a>
   <AppHeader />
-  <main id="main" tabindex="-1">
+  <main id="main" ref="main" tabindex="-1">
     <RouterView />
   </main>
   <footer class="site-footer">
