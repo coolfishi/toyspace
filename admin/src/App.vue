@@ -415,6 +415,41 @@ nav {
   }
 }
 
+/* 矮窗口：收紧间距，导航尽量一屏放完 */
+@media (min-width: 721px) and (max-height: 720px) {
+  .side {
+    padding-block: 14px 10px;
+  }
+  .brand {
+    padding-bottom: 12px;
+  }
+  .group + .group {
+    margin-top: 8px;
+  }
+  .group-label {
+    padding-bottom: 2px;
+  }
+  .side-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding-top: 8px;
+  }
+}
+@media (min-width: 861px) and (max-height: 720px) {
+  .link {
+    padding-block: 6px;
+  }
+}
+
+/* 还能往下滚时底边有一道浅色渐变，滚到底就被同色块盖住 */
+@media (min-width: 721px) {
+  .side nav {
+    background:
+      linear-gradient(var(--ink), var(--ink)) bottom / 100% 28px no-repeat local,
+      linear-gradient(transparent, rgba(255, 255, 255, 0.16)) bottom / 100% 28px no-repeat scroll;
+  }
+}
+
 /* 手机：底部标签栏，“更多”从底部升起 */
 @media (max-width: 720px) {
   .menu {
