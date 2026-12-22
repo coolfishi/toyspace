@@ -787,11 +787,13 @@ h1 {
 
 .price-main {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 12px;
 }
 
 .price-label {
+  white-space: nowrap;
   font-family: var(--font-display);
   font-size: 1.25rem;
   color: var(--ink);

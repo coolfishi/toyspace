@@ -288,6 +288,10 @@ input {
   html.xray-open body {
     padding-right: var(--xray-w);
   }
+  /* 弹窗在剩下的区域里居中，不贴着面板 */
+  html.xray-open .overlay {
+    padding-right: calc(var(--xray-w) + 16px);
+  }
 }
 
 /* 窄屏时面板是底部抽屉：页面底部留出抽屉高度，商品页底部购买栏移到抽屉上方 */

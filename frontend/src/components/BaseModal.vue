@@ -179,10 +179,6 @@ onBeforeUnmount(() => {
   background: rgba(5, 7, 28, 0.62);
 }
 
-.panel:focus {
-  outline: none;
-}
-
 .panel {
   position: relative;
   width: min(460px, 100%);

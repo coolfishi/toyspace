@@ -267,6 +267,7 @@ onBeforeUnmount(() => {
 }
 
 .sub {
+  margin-top: 6px;
   margin-top: 2px;
   font-size: var(--t-xs);
   color: rgba(255, 255, 255, 0.7);
