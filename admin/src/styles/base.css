@@ -322,7 +322,7 @@ td a:not(.btn) {
 }
 
 /* 表格放不下时操作列固定在右侧，不用滚到头才能点 */
-@media (min-width: 721px) {
+@media (min-width: 1261px) {
   /* 单元格里的次要信息放第二行，列就不会太宽 */
   td .sub {
     display: block;
@@ -340,8 +340,8 @@ td a:not(.btn) {
   }
 }
 
-/* 手机：每行变成一张卡片，列名由 v-cards 指令写到 data-label */
-@media (min-width: 721px) {
+/* 手机和平板：每行变成一张卡片（平板并排两列），列名由 v-cards 指令写到 data-label */
+@media (min-width: 1261px) {
   .on-card {
     display: none !important;
   }
@@ -382,7 +382,9 @@ td a:not(.btn) {
   .toolbar h2 {
     margin-right: auto;
   }
+}
 
+@media (max-width: 1260px) {
   .table-wrap {
     overflow: visible;
     border-radius: 0;
@@ -503,6 +505,22 @@ td a:not(.btn) {
     border-radius: 10px;
     background: var(--paper);
     box-shadow: none;
+  }
+}
+
+/* 平板和窄窗口：卡片排两列 */
+@media (min-width: 721px) and (max-width: 1260px) {
+  .cards > tbody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* 展开的卡片独占一行，后面的往前补空位 */
+    grid-auto-flow: dense;
+  }
+  .cards:not(.inner) > tbody > tr {
+    align-content: start;
+  }
+  .cards > tbody > tr.detail,
+  .cards > tbody > tr:has(+ tr.detail) {
+    grid-column: 1 / -1;
   }
 }
 
