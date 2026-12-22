@@ -242,4 +242,15 @@ nav {
     padding: 1px 10px;
   }
 }
+
+/* 小屏手机：提示条保持一行 */
+@media (max-width: 350px) {
+  .mode-inner {
+    gap: 6px;
+  }
+  .mode.demo p {
+    white-space: nowrap;
+    font-size: 0.6875rem;
+  }
+}
 </style>

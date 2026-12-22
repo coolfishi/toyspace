@@ -46,7 +46,9 @@
   /* 手机底部标签栏高度；电脑上没有标签栏，为 0 */
   --tabbar-h: 0px;
   --xray-w: 400px;
-  --xray-h: min(58vh, 520px);
+  --xray-max: min(58vh, 520px);
+  /* 实际高度由面板写入 */
+  --xray-h: var(--xray-max);
 
   color-scheme: light;
 }

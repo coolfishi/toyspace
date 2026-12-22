@@ -74,7 +74,30 @@ watch(
   (open) => document.documentElement.classList.toggle('xray-open', open),
   { immediate: true },
 )
-onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
+
+// 手机抽屉按内容伸缩，把实际高度告诉页面，底部购买栏跟着停在抽屉上沿
+const panel = ref<HTMLElement | null>(null)
+const root = document.documentElement
+const observer =
+  typeof ResizeObserver === 'undefined'
+    ? null
+    : new ResizeObserver(() => {
+        if (panel.value) root.style.setProperty('--xray-h', `${panel.value.offsetHeight}px`)
+      })
+watch(
+  panel,
+  (el) => {
+    observer?.disconnect()
+    if (el) observer?.observe(el)
+    else root.style.removeProperty('--xray-h')
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  root.style.removeProperty('--xray-h')
+  root.classList.remove('xray-open')
+})
 </script>
 
 <template>
@@ -93,7 +116,7 @@ onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
     </svg>
     <span v-if="entries.length" class="count num">{{ entries.length }}</span>
   </button>
-  <aside v-if="xrayEnabled && !minimized" class="xray" aria-labelledby="xray-title">
+  <aside v-if="xrayEnabled && !minimized" ref="panel" class="xray" aria-labelledby="xray-title">
     <header class="head">
       <div>
         <h2 id="xray-title">透视</h2>
@@ -564,13 +587,30 @@ pre {
     top: auto;
     left: 0;
     width: auto;
-    height: var(--xray-h);
+    max-height: var(--xray-max);
+    padding-bottom: env(safe-area-inset-bottom);
     --from: translateY(100%);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 30px -12px rgba(0, 0, 0, 0.5);
   }
   .tab {
     z-index: 90;
+  }
+  .list {
+    flex: 0 1 auto;
+    min-height: 0;
+  }
+  /* 说明单独占一行，不和按钮挤 */
+  .head {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .head > div:first-child {
+    display: contents;
+  }
+  .sub {
+    order: 1;
+    flex: 1 0 100%;
   }
 }
 </style>
