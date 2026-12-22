@@ -44,13 +44,17 @@ function watchFit(table: HTMLTableElement) {
   observers.set(table, observer)
 }
 
-export const vCards: ObjectDirective<HTMLTableElement> = {
-  mounted(el) {
+export const vCards: ObjectDirective<HTMLTableElement, boolean | undefined> = {
+  mounted(el, { value }) {
+    // v-cards="false"：这张表在窄处也保持表格
+    if (value === false) return
     el.classList.add('cards')
     label(el)
     watchFit(el)
   },
-  updated: label,
+  updated(el, { value }) {
+    if (value !== false) label(el)
+  },
   unmounted(el) {
     observers.get(el)?.disconnect()
   },

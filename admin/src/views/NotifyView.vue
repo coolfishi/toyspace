@@ -10,7 +10,7 @@ import Pager from '@/components/Pager.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
-import { usePhone } from '@/media'
+import { usePhone, useTablet } from '@/media'
 import { toast } from '@/toast'
 
 interface Task {
@@ -49,6 +49,7 @@ const data = ref<Page<Task> | null>(null)
 const loading = ref(true)
 const error = ref('')
 const phone = usePhone()
+const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (t) => t.create_time))
 const options = [{ value: '', label: '全部' }, ...Object.entries(statusView).map(([value, s]) => ({ value, label: s.label }))]
 const retrying = ref<number | null>(null)
@@ -141,6 +142,55 @@ useQueryChange(() => {
           </li>
         </ul>
       </section>
+    </div>
+    <!-- 平板：相关的两项叠成一格，一屏能看到更多任务 -->
+    <div v-else-if="tablet" class="table-wrap mid" :aria-busy="loading">
+      <table>
+        <thead>
+          <tr>
+            <th>类型和队伍</th>
+            <th>方式</th>
+            <th>状态</th>
+            <th>创建和更新</th>
+            <th><span class="visually-hidden">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template v-for="t in data.list" :key="t.id">
+            <tr>
+              <td class="name">
+                <b>{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '—' }}</b> <span class="muted num">#{{ t.id }}</span>
+                <small>队伍 <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍" class="num">{{ t.team_id }}</RouterLink></small>
+              </td>
+              <td class="name">
+                {{ t.notify_type }}
+                <small v-if="t.notify_type === 'MQ' && t.notify_mq">{{ t.notify_mq }}</small>
+              </td>
+              <td>
+                <Badge :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" />
+                <small>发送 {{ t.notify_count }} 次</small>
+              </td>
+              <td>
+                {{ fmtShortTime(t.create_time) }}
+                <small>{{ fmtShortTime(t.update_time) }} 更新</small>
+              </td>
+              <td>
+                <button v-if="t.notify_status !== 1" type="button" class="btn btn-link" :disabled="retrying === t.id" @click="retry(t)">
+                  {{ retrying === t.id ? '发送中' : '重新发送' }}
+                </button>
+                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
+                  {{ shown === t.id ? '收起' : '参数' }}
+                </button>
+              </td>
+            </tr>
+            <tr v-if="shown === t.id" class="detail">
+              <td colspan="5">
+                <NotifyParams :json="t.parameter_json" />
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
     </div>
     <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>

@@ -9,7 +9,7 @@ import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
 import FilterChips from '@/components/FilterChips.vue'
-import { usePhone } from '@/media'
+import { usePhone, useTablet } from '@/media'
 
 interface Team {
   team_id: string
@@ -41,6 +41,7 @@ const data = ref<Page<Team> | null>(null)
 const loading = ref(true)
 const error = ref('')
 const phone = usePhone()
+const tablet = useTablet()
 const options = [{ value: '', label: '全部' }, ...Object.entries(teamStatus).map(([value, s]) => ({ value, label: s.label }))]
 const expanded = ref<string | null>(null)
 const members = ref<Record<string, Member[]>>({})
@@ -118,8 +119,10 @@ useQueryChange(() => {
   <form class="toolbar" @submit.prevent="search">
     <FilterChips v-model="status" :options="options" label="队伍状态" @change="search" />
     <span class="spacer" />
-    <input v-model="keyword" class="input search" placeholder="队伍 ID 或活动 ID" aria-label="搜索队伍" />
-    <button type="submit" class="btn btn-secondary">查询</button>
+    <div class="find">
+      <input v-model="keyword" class="input search" placeholder="队伍 ID 或活动 ID" aria-label="搜索队伍" />
+      <button type="submit" class="btn btn-secondary">查询</button>
+    </div>
   </form>
 
   <Loading v-if="loading && !data" />
@@ -151,6 +154,55 @@ useQueryChange(() => {
           </div>
         </li>
       </ul>
+    </div>
+    <!-- 平板：相关的两项叠成一格，一屏能看到更多队伍 -->
+    <div v-else-if="tablet" class="table-wrap mid" :aria-busy="loading">
+      <table>
+        <thead>
+          <tr>
+            <th>活动和队伍</th>
+            <th>状态</th>
+            <th>进度</th>
+            <th class="num">拼团价</th>
+            <th>开始和截止</th>
+            <th><span class="visually-hidden">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template v-for="t in data.list" :key="t.team_id">
+            <tr>
+              <td class="name">
+                <b>{{ t.activity_name ?? '—' }}</b> <span class="muted num">#{{ t.activity_id }}</span>
+                <small class="num">{{ t.team_id }}</small>
+              </td>
+              <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
+              <td>
+                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
+                  <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                  <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
+                </span>
+                <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b>
+                <small>{{ t.lock_count }} 人锁单</small>
+              </td>
+              <td class="num">{{ fmtMoney(t.pay_price) }}</td>
+              <td>
+                {{ fmtShortTime(t.valid_start_time) }}
+                <small>{{ fmtShortTime(t.valid_end_time) }} 截止</small>
+              </td>
+              <td>
+                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+                  {{ expanded === t.team_id ? '收起' : '成员' }}
+                </button>
+              </td>
+            </tr>
+            <tr v-if="expanded === t.team_id" class="detail">
+              <td colspan="6">
+                <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
     </div>
     <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>
@@ -235,5 +287,8 @@ useQueryChange(() => {
 .detail > td {
   background: var(--row-hover);
   padding: 8px 14px 14px 36px;
+}
+.mid .detail > td {
+  padding: 4px 6px 12px;
 }
 </style>

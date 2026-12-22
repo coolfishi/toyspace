@@ -10,7 +10,7 @@ import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
-import { usePhone } from '@/media'
+import { usePhone, useTablet } from '@/media'
 import { orderStatuses } from '@/orderStatus'
 
 interface Order {
@@ -41,6 +41,7 @@ const data = ref<Page<Order> | null>(null)
 const loading = ref(true)
 const error = ref('')
 const phone = usePhone()
+const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (o) => o.order_time))
 const options = [{ value: '', label: '全部' }, ...Object.entries(orderStatuses).map(([value, s]) => ({ value, label: s.label }))]
 
@@ -94,8 +95,10 @@ useQueryChange(() => {
   <form class="toolbar" @submit.prevent="search">
     <FilterChips v-model="status" :options="options" label="订单状态" @change="search" />
     <span class="spacer" />
-    <input v-model="keyword" class="input search" placeholder="订单、用户、商品、队伍" aria-label="搜索订单" />
-    <button type="submit" class="btn btn-secondary">查询</button>
+    <div class="find">
+      <input v-model="keyword" class="input search" placeholder="订单、用户、商品、队伍" aria-label="搜索订单" />
+      <button type="submit" class="btn btn-secondary">查询</button>
+    </div>
   </form>
 
   <Loading v-if="loading && !data" />
@@ -123,6 +126,52 @@ useQueryChange(() => {
           </li>
         </ul>
       </section>
+    </div>
+    <!-- 平板：相关的两项叠成一格，一屏能看到更多单 -->
+    <div v-else-if="tablet" class="table-wrap mid" :aria-busy="loading">
+      <table>
+        <thead>
+          <tr>
+            <th>商品和订单号</th>
+            <th>方式和用户</th>
+            <th class="num">实付</th>
+            <th>状态</th>
+            <th>下单和付款</th>
+            <th><span class="visually-hidden">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="o in data.list" :key="o.order_id">
+            <td class="with-pic">
+              <GoodsThumb :id="o.product_id" />
+              <b>{{ o.product_name }}</b>
+              <small class="num">{{ o.order_id }}</small>
+            </td>
+            <td>
+              <template v-if="o.market_type === 1"
+                >拼团 <RouterLink v-if="o.team_id" :to="{ path: '/teams', query: { keyword: o.team_id } }" title="查看这个队伍" class="num">{{ o.team_id }}</RouterLink></template
+              >
+              <template v-else>单独购买</template>
+              <small class="num">{{ mask(o.user_id) }}</small>
+            </td>
+            <td class="num">
+              <b>{{ fmtMoney(o.pay_amount) }}</b>
+              <small v-if="Number(o.total_amount) !== Number(o.pay_amount)">原价 {{ fmtMoney(o.total_amount) }}</small>
+            </td>
+            <td>
+              <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+              <small v-if="stateNote(o)">{{ stateNote(o) }}</small>
+            </td>
+            <td>
+              {{ fmtShortTime(o.order_time) }}
+              <small>{{ o.pay_time ? `${fmtShortTime(o.pay_time)} 付款` : '未付款' }}</small>
+            </td>
+            <td>
+              <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
+            </td>
+          </tr>
+        </tbody>
+      </table>
     </div>
     <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>

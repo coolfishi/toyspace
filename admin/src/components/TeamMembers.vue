@@ -13,13 +13,14 @@ export interface Member {
 
 <script setup lang="ts">
 import { fmtMoney, fmtShortTime } from '@/api'
-import { usePhone } from '@/media'
+import { usePhone, useTablet } from '@/media'
 
 /** 一个队伍的成员和各自的订单 */
 defineProps<{ rows?: Member[]; error?: string }>()
 defineEmits<{ retry: [] }>()
 
 const phone = usePhone()
+const tablet = useTablet()
 const memberStatus: Record<number, string> = { 0: '已锁单，待付款', 1: '已付款', 2: '已退单' }
 
 function mask(id: string) {
@@ -43,7 +44,7 @@ function mask(id: string) {
       <span class="muted">{{ [memberStatus[m.status] ?? m.status, m.out_trade_time && fmtShortTime(m.out_trade_time)].filter(Boolean).join('，') }}</span>
     </li>
   </ul>
-  <table v-else v-cards class="inner">
+  <table v-else :key="String(tablet)" v-cards="!tablet" class="inner">
     <thead>
       <tr>
         <th>用户</th>

@@ -52,6 +52,14 @@ i {
   }
 }
 
+/* 平板的列表是两行一格，占位也一样高 */
+@media (min-width: 721px) and (max-width: 1260px) {
+  .list .line {
+    align-items: center;
+    min-height: 64px;
+  }
+}
+
 /* 运行开关：左边名称和说明，右边控件 */
 .settings {
   max-width: 820px;
