@@ -765,3 +765,63 @@ small {
     overflow: hidden;
   }
 }
+
+/* Windows 高对比度模式：底色和阴影会被系统去掉，靠底色区分的地方改用边框和系统高亮色 */
+@media (forced-colors: active) {
+  .panel,
+  .figure,
+  .list,
+  .table-wrap {
+    border: 1px solid CanvasText;
+  }
+  .side {
+    border-right: 1px solid CanvasText;
+  }
+  .badge {
+    border: 1px solid CanvasText;
+  }
+  .switch {
+    border: 1px solid CanvasText !important;
+  }
+  .switch .knob {
+    forced-color-adjust: none;
+    margin: -1px;
+    background: CanvasText !important;
+  }
+  .switch[aria-checked='true'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .switch[aria-checked='true'] .knob {
+    background: HighlightText !important;
+  }
+  .link.current {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .slider {
+    forced-color-adjust: none;
+    background-image: linear-gradient(90deg, Highlight var(--at), GrayText var(--at)) !important;
+  }
+  .progress,
+  .track {
+    outline: 1px solid CanvasText;
+  }
+  .progress .bar,
+  .track .fill,
+  .seats i:first-child {
+    forced-color-adjust: none;
+    background: Highlight !important;
+  }
+  .progress .bar.lock {
+    background: GrayText !important;
+  }
+}
+@media (forced-colors: active) and (max-width: 1260px) {
+  .table-wrap {
+    border: 0;
+  }
+  .cards > tbody > tr {
+    border: 1px solid CanvasText;
+  }
+}

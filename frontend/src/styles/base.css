@@ -394,3 +394,45 @@ dd,
 small {
   text-wrap: pretty;
 }
+
+/* Windows 高对比度模式：底色和阴影会被系统去掉，靠底色区分的地方改用边框和系统高亮色 */
+@media (forced-colors: active) {
+  .card,
+  .box,
+  .order,
+  .price-box,
+  .team,
+  .team-card,
+  .overlay .panel {
+    border: 1px solid CanvasText;
+  }
+  /* 有人的座位填满，空位只有边框 */
+  .seats .seat.taken,
+  .seats i.on {
+    forced-color-adjust: none;
+    border-color: CanvasText !important;
+    background: Highlight !important;
+  }
+  svg.seat {
+    stroke: CanvasText !important;
+  }
+  svg.seat.on {
+    fill: Highlight !important;
+  }
+  .thumb[aria-current='true'],
+  .thumb[aria-pressed='true'] {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+  .chip[aria-pressed='true'] {
+    forced-color-adjust: none;
+    border-color: Highlight !important;
+    background: Highlight !important;
+    color: HighlightText !important;
+  }
+  /* 价格贴纸保留黄底墨字，本来就够清楚 */
+  .sticker {
+    forced-color-adjust: none;
+    color: var(--ink);
+  }
+}
