@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -21,6 +22,8 @@ interface Activity {
   activity_id: number
   activity_name: string
   status: number
+  market_plan?: string | null
+  market_expr?: string | null
 }
 
 const rows = ref<Sku[]>([])
@@ -33,6 +36,16 @@ const open = ref(false)
 const busy = ref(false)
 const formError = ref('')
 const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityId: '' as string | number })
+
+const preview = computed(() => {
+  const price = Number(form.originalPrice)
+  const activity = activities.value.find((a) => a.activity_id === form.activityId)
+  return {
+    single: price > 0 ? fmtMoney(price) : '—',
+    group: activity ? groupPrice(price, activity.market_plan ?? null, activity.market_expr ?? null) : null,
+    note: !activity ? '不参加拼团' : activity.status === 1 ? '' : '活动未生效，暂时不能拼团',
+  }
+})
 
 const confirmDelete = ref<Sku | null>(null)
 
@@ -167,6 +180,16 @@ onMounted(load)
           </option>
         </select>
       </label>
+      <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
+      <div class="preview" aria-live="polite">
+        <GoodsThumb v-if="form.goodsId.trim()" :id="form.goodsId.trim()" />
+        <span v-else class="blank" aria-hidden="true" />
+        <p>
+          <strong>{{ form.goodsName || '商品名称' }}</strong><br />
+          单买 {{ preview.single }}<template v-if="preview.group !== null">，拼团价 <b>{{ fmtMoney(preview.group) }}</b></template>
+          <span v-if="preview.note" class="muted">（{{ preview.note }}）</span>
+        </p>
+      </div>
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions>
@@ -184,3 +207,12 @@ onMounted(load)
   </AdminModal>
 </template>
 
+<style scoped>
+.blank {
+  flex: none;
+  width: 36px;
+  height: 44px;
+  border: 1.5px dashed var(--field-line);
+  border-radius: 6px;
+}
+</style>

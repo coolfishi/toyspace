@@ -224,6 +224,23 @@ select.input {
   grid-column: 1 / -1;
 }
 
+/* 表单底部的预览：填的内容合起来是什么样 */
+.preview {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--violet-mist);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.preview b {
+  color: var(--violet);
+  font-size: 1.125rem;
+}
+
 .stack {
   display: grid;
   /* 允许宽表格在自己的面板里滚动，不把整页撑宽 */

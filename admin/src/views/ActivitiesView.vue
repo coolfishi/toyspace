@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { api, fmtShortTime, toLocalInput } from '@/api'
+import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
+import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
 interface Activity {
@@ -168,6 +169,9 @@ const disOpen = ref(false)
 const disEditing = ref<string | null>(null)
 const disError = ref('')
 const dis = reactive({ discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
+/** 拿常见的原价举例 */
+const SAMPLE = 199
+const samplePrice = computed(() => groupPrice(SAMPLE, dis.marketPlan, dis.marketExpr))
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
@@ -400,6 +404,10 @@ onMounted(load)
         <span>说明（选填）</span>
         <input v-model="dis.discountDesc" class="input" maxlength="256" />
       </label>
+      <div class="preview" aria-live="polite">
+        <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>
+        <p v-else class="muted">填好规则后，这里会算出拼团价。</p>
+      </div>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions>
@@ -421,17 +429,6 @@ onMounted(load)
 <style scoped>
 .sections {
   gap: 36px;
-}
-
-.preview {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 16px;
-  border-radius: 12px;
-  background: var(--violet-mist);
-  font-size: 0.875rem;
-  line-height: 1.6;
 }
 
 .seats {
