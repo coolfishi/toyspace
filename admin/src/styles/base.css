@@ -372,6 +372,10 @@ tbody tr:hover {
   }
   .cards > tbody > tr {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    /* 长内容独占一行后，后面的短内容往前补空位 */
+    grid-auto-flow: dense;
     padding: 10px 16px 14px;
     border-radius: 14px;
     background: var(--panel);
@@ -380,30 +384,38 @@ tbody tr:hover {
   .cards > tbody > tr > td {
     display: flex;
     flex-wrap: wrap;
+    align-content: flex-start;
     align-items: center;
-    justify-content: flex-end;
-    gap: 2px 8px;
-    padding: 4px 0;
+    gap: 0 8px;
+    padding: 5px 0;
     border-bottom: 0;
-    text-align: right;
+    text-align: left;
     overflow-wrap: anywhere;
   }
   .cards > tbody > tr > td[data-label]:not([data-label=''])::before {
     content: attr(data-label);
     flex: none;
-    margin-right: auto;
-    padding-right: 12px;
     font-family: var(--font-body);
     font-size: 13px;
+    font-weight: 400;
     color: var(--graphite);
+  }
+  .cards > tbody > tr > td[data-wide],
+  .cards > tbody > tr > td[data-label=''],
+  .cards > tbody > tr > td[colspan] {
+    grid-column: 1 / -1;
   }
   /* 第一列是编号或名称，当卡片标题 */
   .cards > tbody > tr:not(.detail) > td:first-child {
+    grid-column: 1 / -1;
     margin-bottom: 4px;
     padding-bottom: 10px;
     border-bottom: 1px solid var(--line);
     font-size: 15px;
     font-weight: 700;
+  }
+  .cards > tbody > tr > td[data-label='']:not([data-empty]) {
+    order: 1;
   }
   /* 空的备注之类不占一行 */
   .cards > tbody > tr > td[data-empty] {

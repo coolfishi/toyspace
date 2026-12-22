@@ -5,6 +5,7 @@ import { api, fmtMoney, fmtTime, type Page } from '@/api'
 import Loading from '@/components/Loading.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import { orderStatuses } from '@/orderStatus'
 
 interface Order {
   order_id: string
@@ -23,14 +24,6 @@ interface Order {
   close_reason: string | null
 }
 
-const statuses: Record<string, { label: string; tone: 'warn' | 'violet' | 'ok' | 'danger' | 'muted' }> = {
-  CREATE: { label: '已创建', tone: 'muted' },
-  PAY_WAIT: { label: '待支付', tone: 'warn' },
-  PAY_SUCCESS: { label: '支付完成', tone: 'violet' },
-  DEAL_DONE: { label: '拼团成功', tone: 'ok' },
-  WAIT_REFUND: { label: '退款处理中', tone: 'danger' },
-  CLOSE: { label: '已关闭', tone: 'muted' },
-}
 const settle: Record<number, string> = { 0: '未结算', 1: '已结算', 2: '被拒' }
 
 const route = useRoute()
@@ -70,7 +63,7 @@ onMounted(load)
   <form class="toolbar" @submit.prevent="search">
     <select v-model="status" class="input narrow" aria-label="订单状态" @change="search">
       <option value="">全部状态</option>
-      <option v-for="(s, k) in statuses" :key="k" :value="k">{{ s.label }}</option>
+      <option v-for="(s, k) in orderStatuses" :key="k" :value="k">{{ s.label }}</option>
     </select>
     <input v-model="keyword" class="input search" placeholder="订单号、用户、商品或队伍 ID" aria-label="搜索订单" />
     <button type="submit" class="btn btn-secondary">查询</button>
@@ -110,7 +103,7 @@ onMounted(load)
             </td>
             <td class="num">{{ fmtMoney(o.total_amount) }}</td>
             <td class="num">{{ fmtMoney(o.pay_amount) }}</td>
-            <td><Badge :tone="statuses[o.status]?.tone ?? 'muted'" :label="statuses[o.status]?.label ?? o.status" /></td>
+            <td><Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" /></td>
             <td class="muted">{{ fmtTime(o.order_time) }}</td>
             <td class="muted">{{ fmtTime(o.pay_time) }}</td>
             <td class="muted">

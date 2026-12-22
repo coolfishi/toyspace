@@ -1,5 +1,14 @@
 import type { ObjectDirective } from 'vue'
 
+/** 粗估一行文字的宽度（px）：中文约 14，其余约 8 */
+function textWidth(s: string) {
+  return Array.from(s).reduce((w, c) => w + (c > '\u2e80' ? 14 : 8), 0)
+}
+
+/** 手机卡片里半行的宽度，放不下就独占一行；嵌在卡片里的明细表更窄 */
+const HALF = 150
+const HALF_INNER = 115
+
 /** 把表头文字写到每个单元格的 data-label，手机上表格变卡片时当列名用（样式在 base.css 的 .cards） */
 function label(table: HTMLTableElement) {
   const heads = Array.from(table.tHead?.rows[0]?.cells ?? []).map((th) =>
@@ -7,12 +16,14 @@ function label(table: HTMLTableElement) {
     th.querySelector('.visually-hidden') ? '' : (th.textContent ?? '').trim(),
   )
   const numeric = Array.from(table.tHead?.rows[0]?.cells ?? []).map((th) => th.classList.contains('num'))
+  const half = table.classList.contains('inner') ? HALF_INNER : HALF
   for (const body of Array.from(table.tBodies)) {
     for (const row of Array.from(body.rows)) {
       if (row.classList.contains('detail')) continue
       Array.from(row.cells).forEach((cell, i) => {
         cell.dataset.label = heads[i] ?? ''
         cell.toggleAttribute('data-start', !numeric[i])
+        cell.toggleAttribute('data-wide', textWidth(`${heads[i] ?? ''} ${(cell.textContent ?? '').trim()}`) > half)
         cell.toggleAttribute('data-empty', !cell.textContent?.trim())
       })
     }
