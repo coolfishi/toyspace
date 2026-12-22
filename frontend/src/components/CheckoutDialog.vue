@@ -194,6 +194,7 @@ async function checkPayment(): Promise<boolean> {
   try {
     const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
     if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
+      error.value = ''
       result.value = describe(found)
       phase.value = 'result'
       emit('changed')
@@ -244,12 +245,15 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     </template>
 
     <template v-else-if="phase === 'waiting'">
-      <p class="note">请在新打开的页面完成付款。付款结果以订单查询为准，这里会自动刷新。</p>
-      <p class="hint">暂时不付也可以，稍后在“我的订单”里点“去付款”继续；超时未付的订单会自动关闭。</p>
-      <p class="hint">支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
       <p class="checking" aria-live="polite">
         <span class="spinner" aria-hidden="true" /> {{ checking ? '正在查询订单…' : '等待付款中' }}
       </p>
+      <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
+      <details class="help">
+        <summary>不想现在付，或支付页打不开？</summary>
+        <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；超时未付的订单会自动关闭。</p>
+        <p>支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
+      </details>
     </template>
 
     <template v-else-if="result">
@@ -357,10 +361,30 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 .checking {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 12px;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--violet-mist);
   color: var(--violet);
-  font-weight: 500;
+  font-weight: 700;
+}
+
+.help {
+  margin-top: 10px;
+  font-size: var(--t-sm);
+  color: var(--graphite);
+}
+
+.help summary {
+  padding: 8px 0;
+  color: var(--violet);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.help p + p {
+  margin-top: 6px;
 }
 
 .result {

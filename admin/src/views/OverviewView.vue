@@ -234,8 +234,10 @@ onMounted(load)
   text-align: center;
   text-decoration: none;
 }
-.attention .count:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .attention .count:hover {
+    text-decoration: underline;
+  }
 }
 .attention .count.zero {
   background: var(--ok-bg);

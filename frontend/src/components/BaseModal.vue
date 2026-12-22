@@ -17,7 +17,7 @@ const panel = ref<HTMLElement | null>(null)
 let restoreTarget: HTMLElement | null = null
 
 const focusableSelector =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 function focusables(): HTMLElement[] {
   return panel.value ? Array.from(panel.value.querySelectorAll<HTMLElement>(focusableSelector)) : []
@@ -160,8 +160,10 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.close:not(:disabled):hover {
-  background: var(--plinth);
+@media (hover: hover) {
+  .close:not(:disabled):hover {
+    background: var(--plinth);
+  }
 }
 
 .actions {
@@ -173,6 +175,13 @@ onBeforeUnmount(() => {
 
 .actions :deep(.btn) {
   flex: 1 1 160px;
+}
+
+/* 按钮竖着排时，主按钮放最上面，不用往下翻 */
+@media (max-width: 371px) {
+  .actions :deep(.btn-primary) {
+    order: -1;
+  }
 }
 
 @media (max-width: 560px) {

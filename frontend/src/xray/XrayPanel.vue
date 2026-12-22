@@ -270,8 +270,10 @@ onBeforeUnmount(() => document.documentElement.classList.remove('xray-open'))
   cursor: pointer;
 }
 
-.tool:hover {
-  background: rgba(255, 255, 255, 0.2);
+@media (hover: hover) {
+  .tool:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
 }
 
 .tool.close {

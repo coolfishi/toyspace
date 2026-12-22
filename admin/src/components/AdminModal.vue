@@ -99,8 +99,10 @@ header {
   background: transparent;
   cursor: pointer;
 }
-.x:hover {
-  background: var(--plinth);
+@media (hover: hover) {
+  .x:hover {
+    background: var(--plinth);
+  }
 }
 footer {
   display: flex;

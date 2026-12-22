@@ -487,8 +487,10 @@ h1 {
   text-decoration: none;
 }
 
-.name a:hover {
-  color: var(--violet);
+@media (hover: hover) {
+  .name a:hover {
+    color: var(--violet);
+  }
 }
 
 .name .line {
@@ -571,8 +573,10 @@ h1 {
   cursor: pointer;
 }
 
-.team-toggle:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .team-toggle:hover {
+    text-decoration: underline;
+  }
 }
 
 /* 点击区域外扩，视觉大小不变 */

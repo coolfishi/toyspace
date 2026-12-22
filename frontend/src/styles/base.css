@@ -184,8 +184,10 @@ input {
   box-shadow: 0 4px 0 var(--ink-deep);
 }
 
-.btn-primary:not(:disabled):hover {
-  background: var(--violet-press);
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover {
+    background: var(--violet-press);
+  }
 }
 
 .btn-primary:not(:disabled):active {
@@ -198,11 +200,14 @@ input {
   color: var(--ink);
 }
 
-.btn-secondary:not(:disabled):hover {
-  background: var(--sticker);
+@media (hover: hover) {
+  .btn-secondary:not(:disabled):hover {
+    background: var(--sticker);
+  }
 }
 
 .btn-secondary:not(:disabled):active {
+  background: var(--sticker);
   transform: translateY(2px);
 }
 
@@ -218,8 +223,10 @@ input {
   text-decoration-thickness: 1px;
 }
 
-.btn-quiet:not(:disabled):hover {
-  color: var(--violet);
+@media (hover: hover) {
+  .btn-quiet:not(:disabled):hover {
+    color: var(--violet);
+  }
 }
 
 .btn-small {

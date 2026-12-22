@@ -158,8 +158,10 @@ nav {
   text-align: left;
 }
 
-.link:hover {
-  background: rgba(255, 255, 255, 0.07);
+@media (hover: hover) {
+  .link:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
 }
 
 .link.current {

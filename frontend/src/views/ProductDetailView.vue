@@ -368,8 +368,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   text-decoration: none;
 }
 
-.crumbs a:hover {
-  color: var(--violet);
+@media (hover: hover) {
+  .crumbs a:hover {
+    color: var(--violet);
+  }
 }
 
 /* 点击区域外扩，视觉大小不变 */

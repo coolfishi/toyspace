@@ -249,9 +249,11 @@ onMounted(loadTeams)
   margin-top: 28px;
 }
 
-.hero-actions .btn-secondary:hover {
-  background: var(--ink);
-  color: #fff;
+@media (hover: hover) {
+  .hero-actions .btn-secondary:hover {
+    background: var(--ink);
+    color: #fff;
+  }
 }
 
 .hero-shelf {
@@ -384,8 +386,10 @@ h2 {
   opacity: 0.75;
 }
 
-.chip:hover {
-  background: var(--sticker);
+@media (hover: hover) {
+  .chip:hover {
+    background: var(--sticker);
+  }
 }
 
 .chip[aria-pressed='true'] {

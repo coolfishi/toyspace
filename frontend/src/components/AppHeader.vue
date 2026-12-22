@@ -106,8 +106,10 @@ function resetDemo() {
   cursor: pointer;
 }
 
-.mode-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+@media (hover: hover) {
+  .mode-btn:hover {
+    background: rgba(255, 255, 255, 0.16);
+  }
 }
 
 /* 点击区域外扩，视觉大小不变 */
@@ -175,9 +177,11 @@ nav {
   font-weight: 500;
 }
 
-.nav-link:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
+@media (hover: hover) {
+  .nav-link:hover {
+    color: #fff;
+    background: rgba(255, 255, 255, 0.1);
+  }
 }
 
 .nav-link.current {

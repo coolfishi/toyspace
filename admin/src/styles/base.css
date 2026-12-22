@@ -116,8 +116,10 @@ textarea {
   color: #fff;
 }
 
-.btn-primary:not(:disabled):hover {
-  background: var(--violet-press);
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover {
+    background: var(--violet-press);
+  }
 }
 
 .btn-secondary {
@@ -125,8 +127,10 @@ textarea {
   background: var(--panel);
 }
 
-.btn-secondary:not(:disabled):hover {
-  background: var(--sticker);
+@media (hover: hover) {
+  .btn-secondary:not(:disabled):hover {
+    background: var(--sticker);
+  }
 }
 
 .btn-danger {
@@ -134,9 +138,11 @@ textarea {
   color: var(--danger);
 }
 
-.btn-danger:not(:disabled):hover {
-  background: var(--danger);
-  color: #fff;
+@media (hover: hover) {
+  .btn-danger:not(:disabled):hover {
+    background: var(--danger);
+    color: #fff;
+  }
 }
 
 .btn-link {
@@ -147,8 +153,10 @@ textarea {
   font-weight: 500;
 }
 
-.btn-link:not(:disabled):hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .btn-link:not(:disabled):hover {
+    text-decoration: underline;
+  }
 }
 
 .btn-link.danger {
@@ -252,8 +260,10 @@ td a:not(.btn) {
   color: var(--violet);
 }
 
-tbody tr:hover {
-  background: var(--row-hover);
+@media (hover: hover) {
+  tbody tr:hover {
+    background: var(--row-hover);
+  }
 }
 
 .toolbar {
