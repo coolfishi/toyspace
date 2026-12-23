@@ -7,6 +7,7 @@ import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
+import { activityAlerts, type ActivityLike } from '@/activityStatus'
 import { buyerImpact } from '@/switches'
 import { usePhone } from '@/media'
 import { orderStatuses, type Tone } from '@/orderStatus'
@@ -25,12 +26,16 @@ interface Overview {
 const phone = usePhone()
 const data = ref<Overview | null>(null)
 
+/** 活动这边要提醒的；没查到就不提，不影响别的数字 */
+const plan = ref<ReturnType<typeof activityAlerts> | null>(null)
+
 const recent = ref<InstanceType<typeof OverviewRecent> | null>(null)
 // 概览常开着看，每分钟更新一次
 const { loading, error, load } = useLoader(
-  () => api<Overview>('/overview'),
-  (d) => {
+  () => Promise.all([api<Overview>('/overview'), api<(ActivityLike & { sku_count: number })[]>('/activities').catch(() => null)]),
+  ([d, activities]) => {
     data.value = d
+    plan.value = activities && activityAlerts(activities, Date.now())
     recent.value?.refresh()
   },
   { every: 60_000, cacheKey: () => 'overview' },
@@ -110,6 +115,15 @@ onMounted(load)
       在服务器的 <code>/opt/toyspace-backend/mall.env</code> 中填写后重启商城服务即可。
     </div>
 
+    <div v-if="!data.skuCount" class="alert warn" role="note">
+      还没有商品，商城里现在买不了东西。
+      <RouterLink to="/products">去新增商品</RouterLink>
+    </div>
+    <div v-else-if="plan?.none" class="alert warn" role="note">
+      现在没有生效中的活动，买家只能单独购买{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
+      <RouterLink to="/activities">去拼团活动看看</RouterLink>
+    </div>
+
     <section class="figures" aria-label="今日经营">
       <div class="figure main">
         <p class="label">今日已付款</p>
@@ -145,7 +159,7 @@ onMounted(load)
           <p v-else class="none">今天还没有订单。</p>
         </section>
 
-        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies }" aria-labelledby="att-title">
+        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies || plan?.blocked }" aria-labelledby="att-title">
           <h2 id="att-title">需要处理</h2>
           <ul>
             <li>
@@ -158,6 +172,18 @@ onMounted(load)
               <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="row">
                 <span>发送失败的通知</span>
                 <span class="num count" :class="{ zero: !data.failedNotifies }">{{ fmtCount(data.failedNotifies) }}</span>
+              </RouterLink>
+            </li>
+            <li v-if="plan?.blocked">
+              <RouterLink to="/products" class="row">
+                <span>活动停了、不能拼团的商品</span>
+                <span class="num count">{{ fmtCount(plan.blocked) }}</span>
+              </RouterLink>
+            </li>
+            <li v-if="plan?.soon">
+              <RouterLink to="/activities" class="row">
+                <span>快到期的活动，<span class="keep">最早还剩 {{ plan.left }}</span></span>
+                <span class="num count soon">{{ fmtCount(plan.soon) }}</span>
               </RouterLink>
             </li>
           </ul>
@@ -346,6 +372,10 @@ onMounted(load)
   .row:hover {
     background: var(--row-hover);
   }
+}
+.attention .count.soon {
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .attention .count.zero {
   background: var(--ok-bg);

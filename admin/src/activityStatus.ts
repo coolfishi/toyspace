@@ -49,3 +49,19 @@ export function whyNoTeam(a: ActivityLike | undefined, now: number): string {
   if (v.live) return ''
   return v.when && !v.over ? `活动 ${v.when}` : `活动${v.label}，不能拼团`
 }
+
+/** 概览上要提醒的：买家拼不了的商品有几件、哪些活动快到期、是不是一个能用的都没有 */
+export function activityAlerts(list: (ActivityLike & { sku_count: number })[], now: number) {
+  const views = list.map((a) => ({ a, v: activityView(a, now) }))
+  const soon = views.filter(({ a, v }) => v.live && v.soon && a.sku_count)
+  const first = soon.reduce((min, { a }) => Math.min(min, new Date(a.end_time!).getTime()), Infinity)
+  return {
+    blocked: views.reduce((sum, { a, v }) => sum + (v.live || (v.when && !v.over) ? 0 : a.sku_count), 0),
+    soon: soon.length,
+    /** 最早到期的那个还剩多久 */
+    left: soon.length ? remainText(first - now) : '',
+    none: !views.some(({ v }) => v.live),
+    /** 一个能用的都没有时，最近要开始的那个 */
+    next: views.filter(({ v }) => v.when && !v.live && !v.over).sort((x, y) => new Date(x.a.start_time!).getTime() - new Date(y.a.start_time!).getTime())[0]?.v.when ?? '',
+  }
+}
