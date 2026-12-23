@@ -11,7 +11,7 @@ import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityView, hasPrice, whyNoTeam } from '@/activityStatus'
+import { activityView, hasPrice, sellRank, troubleFirst, whyNoTeam } from '@/activityStatus'
 import { groupPrice, priceDoubt } from '@/price'
 import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
@@ -140,11 +140,27 @@ function askDelete() {
   open.value = false
 }
 
+/** 保存、删除后的重新加载 */
+let stay = false
+async function reload() {
+  stay = true
+  await load()
+  stay = false
+}
+/** 买不了的、只能单独买的各几件，没有就不说 */
+const trouble = computed(() => {
+  const count = (r: number) => rows.value.filter((s) => sellRank(activityOf(s), now.value) === r).length
+  return [count(0) && `${count(0)} 件买家买不了`, count(1) && `${count(1)} 件只能单独买`].filter(Boolean).join('，')
+})
+
 const { loading, error, load } = useLoader(
   () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
   (d) => {
-    ;[rows.value, activities.value] = d
     now.value = Date.now()
+    activities.value = d[1]
+    // 刚改完的留在原位，不从手指底下挪走；下次打开或刷新再重排
+    const at = new Map(stay ? rows.value.map((s, i) => [s.goods_id, i]) : [])
+    rows.value = at.size ? [...d[0]].sort((a, b) => (at.get(a.goods_id) ?? -1) - (at.get(b.goods_id) ?? -1)) : troubleFirst(d[0], activityOf, now.value)
   },
   { cacheKey: () => 'products' },
 )
@@ -177,7 +193,7 @@ async function save(ev: Event) {
     const id = form.goodsId.trim()
     toast(editing.value ? savedText() : unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
-    await load()
+    await reload()
     flash(id)
   } catch (e) {
     keepDraft('sku', e, editing.value, form)
@@ -197,7 +213,7 @@ async function remove() {
     await api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' })
     toast('商品已删除')
     confirmDelete.value = null
-    await load()
+    await reload()
   } catch (e) {
     deleteError.value = e instanceof Error ? e.message : '删除失败'
   } finally {
@@ -221,6 +237,8 @@ useDrafts(load, () => {
     <p class="muted intro">这里管价格和拼团活动。图片和介绍在前端商品配置里，两边的商品 ID 要一致。</p>
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
+
+  <p v-if="trouble && !error" class="trouble" role="status"><b>{{ trouble }}</b><span>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</span></p>
 
   <Loading v-if="loading && !rows.length" pic />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
@@ -266,7 +284,7 @@ useDrafts(load, () => {
           <td class="name">
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
               <small v-if="blocked(s)" class="blocked">{{ blocked(s) }}</small>
-              <small v-else-if="teamPrice(s) !== null">拼团价 {{ fmtMoney(teamPrice(s)) }}</small></template>
+              <small v-else-if="teamPrice(s) !== null" class="team-price">拼团价 {{ fmtMoney(teamPrice(s)) }}</small></template>
             <span v-else class="blocked">{{ blocked(s) }}</span>
           </td>
           <td>
@@ -302,7 +320,7 @@ useDrafts(load, () => {
           <td class="long">
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
               <span v-if="blocked(s)" class="sub blocked">{{ blocked(s) }}</span>
-              <span v-else-if="teamPrice(s) !== null" class="sub muted">拼团价 {{ fmtMoney(teamPrice(s)) }}</span></template>
+              <span v-else-if="teamPrice(s) !== null" class="sub team-price">拼团价 {{ fmtMoney(teamPrice(s)) }}</span></template>
             <span v-else class="blocked">{{ blocked(s) }}</span>
           </td>
           <td class="muted">{{ s.source }} / {{ s.channel }}</td>
@@ -401,7 +419,18 @@ useDrafts(load, () => {
     background-image: none;
   }
 }
-.team-price {
+.trouble {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.875rem;
+}
+.team-price.team-price {
   color: var(--violet);
   font-size: 0.8125rem;
   font-weight: 700;

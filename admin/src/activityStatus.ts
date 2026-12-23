@@ -57,6 +57,16 @@ export function whyNoTeam(a: ActivityLike | undefined, now: number): string {
   return v.when && !v.over ? `活动 ${v.when}` : `活动${v.label}，${hasPrice(a) ? '只能单独买' : '买家买不了'}`
 }
 
+/** 0 买家买不了，1 活动过了只能单独买，2 正常（包括等着开始的） */
+export function sellRank(a: ActivityLike | undefined, now: number): 0 | 1 | 2 {
+  if (!hasPrice(a)) return 0
+  return activityView(a!, now).over ? 1 : 2
+}
+
+/** 要处理的排前面，其余保持原来的顺序 */
+export const troubleFirst = <T>(list: T[], activityOf: (x: T) => ActivityLike | undefined, now: number): T[] =>
+  [0, 1, 2].flatMap((r) => list.filter((x) => sellRank(activityOf(x), now) === r))
+
 /** 概览上要提醒的：买家买不了、只能单独买的商品各有几件、哪些活动快到期、是不是一个能用的都没有 */
 export function activityAlerts(list: (ActivityLike & { sku_count: number })[], skuCount: number, now: number) {
   const views = list.map((a) => ({ a, v: activityView(a, now) }))
