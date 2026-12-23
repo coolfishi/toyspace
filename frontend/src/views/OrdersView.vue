@@ -24,6 +24,7 @@ import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, orderStatusView, teamEnded } from '@/utils/format'
+import { payOutcome } from '@/utils/payOutcome'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
 const PAGE_SIZE = 5
@@ -60,7 +61,16 @@ const pendingPay = ref(readPendingPayment())
 const returned = String(route.query.out_trade_no ?? '')
 const justPaid = ref(/^[\w-]{6,64}$/.test(returned))
 const invite = useInvite()
+/** 判断队伍到没到期用的时间，到点才更新 */
+const clock = ref(Date.now())
 const paidOrder = ref<Order | null>(null)
+/** 顶上的付款结果跟着订单走：朋友陆续加入、凑齐或到期都会变 */
+const paid = computed(() => {
+  if (!paidOrder.value) return null
+  const o = orders.value.find((x) => x.orderId === paidOrder.value?.orderId) ?? paidOrder.value
+  const r = payOutcome(o, clock.value)
+  return { ...r, title: r.title === '支付完成' ? '付款成功' : r.title, order: o }
+})
 // 支付页是新开的窗口，付完可以直接关掉
 const inPayWindow = window.name === PAY_WINDOW
 if (justPaid.value) {
@@ -262,7 +272,6 @@ const watcher = usePolling(refreshLoaded, api.mode === 'demo' || justPaid.value 
 watch(needsWatching, (v) => (v ? watcher.start() : watcher.stop()))
 
 // 停在页面上时队伍到期了：当场换掉“去付款”，再问一次服务器
-const clock = ref(Date.now())
 let deadline: ReturnType<typeof setTimeout> | undefined
 watch(
   [orders, clock],
@@ -383,21 +392,21 @@ onMounted(async () => {
       <button type="button" class="btn btn-quiet" @click="stopWaiting">不再等待</button>
     </div>
 
-    <div v-if="paidOrder" class="pending paid" role="status">
+    <div v-if="paid" class="pending paid" :class="paid.tone" role="status">
       <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">
         <circle cx="24" cy="24" r="22" fill="currentColor" />
-        <path d="M14 25l7 7 13-15" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        <path :d="paid.tone === 'success' ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
       <p>
-        <strong>付款成功</strong><br />
-        {{ paidOrder.team?.state === 'open' ? '名额已锁定，喊朋友来，人齐就成团。' : '订单已支付，等待发货。' }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
+        <strong>{{ paid.title }}</strong><br />
+        {{ paid.detail }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
       </p>
       <div class="paid-acts">
         <button
-          v-if="paidOrder.team?.state === 'open' && paidOrder.productId"
+          v-if="paid.waiting && paid.order.team && paid.order.productId"
           type="button"
           class="btn btn-primary btn-small"
-          @click="invite(paidOrder.productId, paidOrder.team.teamId)"
+          @click="invite(paid.order.productId, paid.order.team.teamId)"
         >
           邀请朋友
         </button>
@@ -591,6 +600,11 @@ h1 {
 .pending.paid {
   background: var(--ok-bg);
   color: var(--ok);
+}
+
+.pending.paid.closed {
+  background: var(--card);
+  color: var(--graphite);
 }
 
 .pending > .btn,

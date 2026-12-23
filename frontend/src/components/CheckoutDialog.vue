@@ -7,7 +7,8 @@ import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
-import { characterName, formatPrice } from '@/utils/format'
+import { characterName, endsSoon, formatCountdown, formatPrice, teamEnded } from '@/utils/format'
+import { payOutcome } from '@/utils/payOutcome'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
@@ -26,7 +27,6 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
-type Result = { tone: 'success' | 'closed' | 'error'; title: string; detail: string; seats?: { total: number; filled: number } }
 
 const phase = ref<Phase>('confirm')
 const busy = ref(false)
@@ -35,8 +35,8 @@ const errorLine = ref<HTMLElement | null>(null)
 // 弹窗矮的时候（手机横屏）原因可能在折线下面，滚出来给人看见
 watch(errorLine, (el) => el?.scrollIntoView?.({ block: 'nearest' }))
 const order = ref<Order | null>(null)
-const result = ref<Result | null>(null)
 const paidOrder = ref<Order | null>(null)
+const cancelled = ref(false)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
@@ -97,6 +97,13 @@ const copy = computed(() => {
   }
 })
 
+// 到没到期单独算，免得每秒都把结果重画一遍
+const expired = computed(() => !!paidOrder.value && teamEnded(paidOrder.value, now.value))
+const result = computed(() => {
+  if (phase.value !== 'result' || !paidOrder.value) return null
+  return payOutcome(paidOrder.value, expired.value ? Infinity : 0, cancelled.value)
+})
+
 const title = computed(() => {
   if (phase.value === 'cashier') return '模拟收银台'
   if (phase.value === 'waiting') return '等待支付结果'
@@ -113,9 +120,11 @@ watch(
       busy.value = false
       error.value = ''
       order.value = null
-      result.value = null
+      paidOrder.value = null
+      cancelled.value = false
     } else {
       poller.stop()
+      teamWatcher.stop()
     }
   },
 )
@@ -205,7 +214,7 @@ async function settle(action: 'confirm' | 'cancel') {
     const settled = await api.settleDemoPayment(props.user, order.value.orderId, action)
     order.value = settled
     paidOrder.value = settled
-    result.value = describe(settled, action === 'cancel')
+    cancelled.value = action === 'cancel'
     phase.value = 'result'
     emit('changed')
   } catch (e) {
@@ -213,34 +222,6 @@ async function settle(action: 'confirm' | 'cancel') {
   } finally {
     busy.value = false
   }
-}
-
-function describe(o: Order, cancelled = false): Result {
-  if (cancelled || o.status === 'CLOSE') {
-    return {
-      tone: 'closed',
-      title: '已取消支付',
-      detail: o.closeReason && o.closeReason !== '已取消支付' ? `${o.closeReason}。` : '订单已关闭，没有扣款。想要的话可以重新下单。',
-    }
-  }
-  if (o.status === 'DEAL_DONE') {
-    return {
-      tone: 'success',
-      title: o.purchaseType === 'single' ? '支付完成' : '拼团成功',
-      detail: o.purchaseType === 'single' ? '订单已完成。' : '人已凑齐，等待发货。',
-      seats: o.teamProgress && { total: o.teamProgress.target, filled: o.teamProgress.target },
-    }
-  }
-  if (o.teamProgress) {
-    const left = o.teamProgress.target - o.teamProgress.complete
-    return {
-      tone: 'success',
-      title: '支付完成',
-      detail: `名额已锁定，还差 ${left} 人成团。到期没凑齐会原路退款。`,
-      seats: { total: o.teamProgress.target, filled: o.teamProgress.complete },
-    }
-  }
-  return { tone: 'success', title: '支付完成', detail: '订单已支付，可以在“我的订单”里查看。' }
 }
 
 // 真实模式：付款结果以订单查询为准
@@ -252,8 +233,8 @@ async function checkPayment(): Promise<boolean> {
     if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
       error.value = ''
       paidOrder.value = found
-      result.value = describe(found)
       phase.value = 'result'
+      if (unsettled(found)) teamWatcher.start()
       emit('changed')
       return true
     }
@@ -272,6 +253,26 @@ async function checkPayment(): Promise<boolean> {
 
 const poller = usePolling(checkPayment, 5000, 15 * 60_000)
 
+/** 付款后结果还会变：等人凑齐，或者等商城更新 */
+function unsettled(o: Order) {
+  return o.status === 'PAY_SUCCESS' && !!o.team
+}
+
+// 弹窗开着等人时，朋友付了款这里跟着坐满；演示模式里只有自己，不用查
+const teamWatcher = usePolling(
+  async () => {
+    if (document.hidden) return false
+    const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
+    if (!found || phase.value !== 'result') return false
+    const before = paidOrder.value
+    paidOrder.value = found
+    if (before?.status !== found.status || before?.team?.completeCount !== found.team?.completeCount) emit('changed')
+    return !unsettled(found)
+  },
+  8000,
+  30 * 60_000,
+)
+
 async function checkNow() {
   error.value = ''
   notYet.value = !(await checkPayment())
@@ -279,15 +280,13 @@ async function checkNow() {
 
 /** 付款成功但还缺人：主按钮换成邀请朋友 */
 const invite = useInvite()
-const inviteTeamId = ref<string | null>(null)
-watch(result, () => {
-  const r = result.value
-  const open = r?.tone === 'success' && !!r.seats && r.seats.filled < r.seats.total
-  inviteTeamId.value = open ? (paidOrder.value?.team?.teamId ?? props.request?.teamId ?? null) : null
-})
+const inviteTeamId = computed(() =>
+  result.value?.waiting ? (paidOrder.value?.team?.teamId ?? props.request?.teamId ?? null) : null,
+)
+const timeLeft = computed(() => (result.value?.waiting && paidOrder.value?.team ? paidOrder.value.team.validEndTime - now.value : 0))
 
 // 每进一步或提交完，原来的按钮会换掉或刚恢复可用；焦点掉了就接到这一步的主按钮上，键盘能一路回车走完
-watch([phase, busy], async () => {
+watch([phase, busy, inviteTeamId], async () => {
   if (!props.open || busy.value) return
   await nextTick()
   const at = document.activeElement
@@ -363,7 +362,12 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <circle cx="24" cy="24" r="22" fill="currentColor" />
           <path d="M16 24h16" stroke="#fff" stroke-width="4" stroke-linecap="round" />
         </svg>
-        <p>{{ result.detail }}</p>
+        <div>
+          <p aria-live="polite">{{ result.detail }}</p>
+          <p v-if="timeLeft > 0" class="time-left" :class="{ soon: endsSoon(timeLeft) }">
+            剩余 <span class="num">{{ formatCountdown(timeLeft) }}</span>
+          </p>
+        </div>
       </div>
       <!-- 付款成功：贴纸黄底上亮出队伍座位 -->
       <div v-if="result.seats" class="cheer" :class="{ full: result.seats.filled >= result.seats.total }">
@@ -527,6 +531,22 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 .result.closed {
   color: var(--graphite);
+}
+
+.result .time-left {
+  margin-top: 2px;
+  font-size: var(--t-sm);
+  color: var(--graphite);
+}
+
+.time-left .num {
+  font-size: 1.0625rem;
+  color: var(--ink);
+}
+
+.time-left.soon,
+.time-left.soon .num {
+  color: var(--danger);
 }
 
 .result svg {
