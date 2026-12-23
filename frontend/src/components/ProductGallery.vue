@@ -13,17 +13,24 @@ function go(i: number) {
   current.value = i
   const el = track.value
   if (!el) return
+  jumping = true
   const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   el.scrollTo?.({ left: i * el.clientWidth, behavior: smooth ? 'smooth' : 'auto' })
 }
 
 let settle: ReturnType<typeof setTimeout> | undefined
+let jumping = false
+function sync() {
+  const el = track.value
+  if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
+}
 function onScroll() {
-  // 等滚动停下再更新，避免点缩略图时途经的图片闪一下选中
+  // 手指滑时过半就跟着变；点缩略图时等停下，途经的图片不闪选中
+  if (!jumping) sync()
   clearTimeout(settle)
   settle = setTimeout(() => {
-    const el = track.value
-    if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
+    jumping = false
+    sync()
   }, 80)
 }
 
