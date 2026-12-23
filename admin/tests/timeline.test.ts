@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTimeline, relatedNotifies, type TraceMember, type TraceNotify, type TraceOrder, type TraceTeam } from '../src/trace/timeline'
+import { buildTimeline, focusStep, relatedNotifies, type TraceMember, type TraceNotify, type TraceOrder, type TraceTeam } from '../src/trace/timeline'
 
 const NOW = new Date('2026-09-28T12:00:00+08:00')
 const t = (hhmm: string) => `2026-09-28T${hhmm}:00+08:00`
@@ -82,6 +82,23 @@ describe('订单全链路时间线', () => {
     expect(tl.steps[1].title).toBe('锁单：开团')
     expect(tl.steps[4]).toMatchObject({ title: '等待成团', tone: 'wait' })
     expect(tl.summary).toBe('拼团进行中，还差 1 人，截止 09-28 13:00')
+  })
+
+  it('已成团但通知失败：不说成“没凑齐”，并指到出错的那一步', () => {
+    const at = (status: number, now: Date) =>
+      buildTimeline(
+        order({ status: 'PAY_SUCCESS', pay_time: t('10:19'), settle_status: 1 }),
+        team({ status: 1, lock_count: 2, complete_count: 2 }),
+        [member({ status: 1, out_trade_time: t('10:19') })],
+        [notify({ notify_status: status })],
+        now,
+      )
+    const late = new Date(t('18:00'))
+    const failed = at(3, late)
+    expect(failed.summary).toBe('已成团，但没能通知到商城')
+    expect(failed.steps[focusStep(failed.steps)]).toMatchObject({ key: 'team', tone: 'fail', notifyStatus: 3 })
+    expect(at(2, NOW)).toMatchObject({ summary: '已成团，等待商城更新订单', summaryTone: 'warn' })
+    expect(at(0, late).summaryTone).toBe('wait')
   })
 
   it('参团并成团：回调送达后订单变为拼团成功', () => {

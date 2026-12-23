@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
@@ -14,6 +14,7 @@ import { orderStatuses } from '@/orderStatus'
 import { gapText } from '@/trace/gap'
 import {
   buildTimeline,
+  focusStep,
   type Timeline,
   type Tone,
   type TraceMember,
@@ -143,6 +144,22 @@ onMounted(() => {
   }
 })
 
+/** 步骤多时要滑两屏才看到出错的那步，摘要里给一个直达 */
+const focus = computed(() => {
+  const t = timeline.value
+  if (!t) return -1
+  const i = focusStep(t.steps)
+  // 已经了结的、用户没付款自动关闭的，摘要一句话就说完了
+  if (i < 0 || t.steps[i].key === 'pay' || (t.summaryTone === 'ok' && t.steps[i].tone !== 'fail')) return -1
+  return i
+})
+function goFocus() {
+  const el = document.getElementById(`step-${focus.value}`)
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+  el?.focus({ preventScroll: true })
+}
+
 /** 距离上一个有时间的步骤过了多久 */
 function gapOf(i: number) {
   const steps = timeline.value?.steps ?? []
@@ -201,21 +218,29 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
           </p>
         </div>
         <p class="now" :class="timeline.summaryTone">{{ keepDates(timeline.summary) }}</p>
+        <button v-if="focus >= 0" type="button" class="btn jump" :class="timeline.steps[focus].tone" @click="goFocus">
+          <span class="no num">{{ focus + 1 }}</span>
+          <span class="where">{{ timeline.steps[focus].title }}</span>
+          <span class="go">{{ timeline.steps[focus].tone === 'wait' ? '进行到这一步' : '看问题出在哪' }}</span>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+        </button>
       </section>
 
       <!-- 编号表示事件的先后顺序 -->
       <ol class="timeline">
-        <li v-for="(s, i) in timeline.steps" :key="s.key" :class="s.tone">
+        <li v-for="(s, i) in timeline.steps" :id="`step-${i}`" :key="s.key" :class="s.tone" tabindex="-1">
           <div class="head">
             <h3>{{ s.title }}</h3>
             <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
             <span class="source">{{ s.source }}</span>
           </div>
-          <p class="detail">{{ keepDates(s.detail) }}</p>
+          <p v-if="s.key === 'pay' && order.trade_no" class="detail">支付宝交易号 <CopyId class="long" :value="order.trade_no" name="交易号" /></p>
+          <p v-else class="detail">{{ keepDates(s.detail) }}</p>
           <p v-if="s.at" class="at num">
             {{ fmtTime(s.at) }}
             <span v-if="gapOf(i)" class="gap">{{ gapOf(i) }}</span>
           </p>
+          <RouterLink v-if="s.notifyStatus" :to="{ path: '/notify', query: { status: String(s.notifyStatus) } }" class="btn btn-soft resend">去通知任务重新发送</RouterLink>
         </li>
       </ol>
     </div>
@@ -366,6 +391,73 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   color: var(--danger);
 }
 
+.jump {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+.jump .no {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--violet);
+  color: #fff;
+  font-size: 0.75rem;
+}
+.jump.warn .no {
+  background: var(--warn);
+}
+.jump.fail .no {
+  background: var(--danger);
+}
+.jump .where {
+  flex: 1;
+  min-width: 0;
+}
+.jump .go {
+  color: var(--graphite);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.jump svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.resend {
+  justify-self: start;
+  margin-top: 8px;
+}
+/* 28 位交易号在窄屏上可以折行，不撑宽页面 */
+.long {
+  display: inline;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.long :deep(.copy) {
+  display: inline-grid;
+  vertical-align: middle;
+}
+.timeline li:focus {
+  outline: none;
+}
+.timeline li:focus::before {
+  box-shadow: 0 0 0 4px var(--sticker);
+}
+
 .timeline {
   position: relative;
   display: grid;
@@ -496,6 +588,20 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 @media (max-width: 600px) {
+  .summary {
+    align-items: start;
+    padding: 16px;
+  }
+  .summary .about {
+    flex-basis: 0;
+    min-width: 0;
+  }
+  .summary h2 {
+    font-size: 1.375rem;
+  }
+  .now {
+    flex: 1 0 100%;
+  }
   .timeline li {
     padding-left: 44px;
   }

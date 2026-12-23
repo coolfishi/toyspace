@@ -66,6 +66,8 @@ export interface Step {
   at: string | null
   source: Source
   tone: Tone
+  /** 这一步能去通知任务页处理时，带上对应的状态筛选 */
+  notifyStatus?: number
 }
 
 export interface Timeline {
@@ -86,6 +88,11 @@ function notifyResult(n: TraceNotify): { text: string; tone: Tone } {
   if (n.notify_status === 3) return { text: `${via}发送失败（已尝试 ${n.notify_count} 次），可在“通知任务”页手动重发`, tone: 'fail' }
   if (n.notify_status === 2) return { text: `${via}发送失败，等待定时任务重试（已尝试 ${n.notify_count} 次）`, tone: 'warn' }
   return { text: `${via}待发送`, tone: 'wait' }
+}
+
+/** 失败或待重试的通知可以手动重发 */
+function needsResend(n: TraceNotify | undefined) {
+  return n && n.notify_status > 1 ? n.notify_status : undefined
 }
 
 function params(n: TraceNotify): Record<string, unknown> {
@@ -210,6 +217,7 @@ export function buildTimeline(
         at: settleTask?.create_time ?? null,
         source: settleTask ? '通知任务' : '拼团库',
         tone: r?.tone ?? 'ok',
+        notifyStatus: needsResend(settleTask),
       })
       if (settleTask && settleTask.notify_status === 1) {
         steps.push({
@@ -255,6 +263,7 @@ export function buildTimeline(
       at: refundTask?.create_time ?? null,
       source: refundTask ? '通知任务' : '拼团库',
       tone: r?.tone ?? 'ok',
+      notifyStatus: needsResend(refundTask),
     })
   }
   if (paid && refunded) {
@@ -269,7 +278,7 @@ export function buildTimeline(
     })
   }
 
-  return { steps: sortSteps(steps), ...summarize(order, team, refunded, now) }
+  return { steps: sortSteps(steps), ...summarize(order, team, refunded, now, settleTask) }
 }
 
 /**
@@ -287,7 +296,24 @@ function sortSteps(steps: Step[]): Step[] {
   return keyed.map((k) => k.s)
 }
 
-function summarize(order: TraceOrder, team: TraceTeam | null, refunded: boolean, now: Date): { summary: string; summaryTone: Tone } {
+/** 最该看的一步：有失败看最后一个失败，其次是注意，再次是还在进行的；都完成了就没有 */
+export function focusStep(steps: Step[]): number {
+  for (const tone of ['fail', 'warn', 'wait'] as const) {
+    const hits = steps.map((_, i) => i).filter((i) => steps[i].tone === tone)
+    // 同样严重时，先指向能动手处理的
+    const i = hits.filter((i) => steps[i].notifyStatus).pop() ?? hits.pop()
+    if (i !== undefined) return i
+  }
+  return -1
+}
+
+function summarize(
+  order: TraceOrder,
+  team: TraceTeam | null,
+  refunded: boolean,
+  now: Date,
+  settleTask: TraceNotify | undefined,
+): { summary: string; summaryTone: Tone } {
   if (refunded) return { summary: order.refund_time ? `已退款：${order.close_reason ?? '原路退回'}` : '退款处理中', summaryTone: order.refund_time ? 'ok' : 'wait' }
   switch (order.status) {
     case 'DEAL_DONE':
@@ -299,6 +325,12 @@ function summarize(order: TraceOrder, team: TraceTeam | null, refunded: boolean,
       return { summary: '等待付款', summaryTone: 'wait' }
     case 'PAY_SUCCESS': {
       if (!team || Number(order.market_type) !== 1) return { summary: '已付款', summaryTone: 'ok' }
+      // 人已经凑齐、只是商城还没收到成团通知：和“没凑齐”是两回事
+      if (team.status === 1 || team.status === 3) {
+        return settleTask?.notify_status === 3
+          ? { summary: '已成团，但没能通知到商城', summaryTone: 'fail' }
+          : { summary: '已成团，等待商城更新订单', summaryTone: settleTask?.notify_status === 2 ? 'warn' : 'wait' }
+      }
       const left = team.target_count - team.complete_count
       const expired = (time(team.valid_end_time)?.getTime() ?? 0) <= now.getTime()
       return expired
