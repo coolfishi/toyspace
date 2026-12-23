@@ -168,7 +168,8 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
       <div class="panel" :class="{ 'with-qr': showsQr }">
         <h1>登录玩集</h1>
         <p class="lead">
-          <template v-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
+          <template v-if="fromProduct && invited && intent?.type === 'join'">登录后接着加入朋友的“{{ characterName(fromProduct) }}”拼团，确认后再下单。</template>
+          <template v-else-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
           <template v-else-if="fromProduct && intent">登录后接着{{ { join: '加入', open: '发起', single: '购买' }[intent.type] }}“{{ characterName(fromProduct) }}”{{ intent.type === 'single' ? '' : '的拼团' }}，确认后再下单。</template>
           <template v-else-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
           <template v-else-if="toOrders">登录后就能看到你的订单和拼团进度。</template>

@@ -181,6 +181,14 @@ const inviteLoading = computed(
 /** 朋友的团能加入时，它就是这一页的主按钮；自己开团和单买退到次要位置 */
 const inviteTeam = computed(() => (inviteState.value === 'open' ? wantedTeam.value : undefined))
 
+/** 没登录时：只要没确定团没了，主按钮就是登录后加入它；还在查、没查到的也一样，登录回来再核对 */
+const loginToJoin = computed(() => state.value === 'login' && !!invitedId.value && (inviteLoading.value || inviteState.value === 'open' || inviteState.value === 'unknown'))
+function loginThenJoin() {
+  if (!product.value || !invitedId.value) return
+  saveIntent({ productId: product.value.id, type: 'join', teamId: invitedId.value })
+  router.push({ name: 'login', query: { redirect: route.fullPath } })
+}
+
 /** 朋友的团进不去了：查得到就说清是满员还是结束，查不到才说可能 */
 const inviteGone = computed(() => {
   const t = wantedTeam.value
@@ -541,8 +549,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <span class="price-label">拼团价</span>
             <span class="price-hidden num" aria-hidden="true">¥<i /><i /><i /></span>
           </div>
-          <p class="rule">登录后查看拼团价，还能发起或加入拼团。</p>
-          <button v-if="inviteTeam" type="button" class="btn btn-primary btn-block" @click="startPurchase('join', inviteTeam)">登录后加入朋友的团</button>
+          <p class="rule">{{ loginToJoin ? '登录后先看价格，确认了才下单。到期没凑齐原路退款。' : '登录后查看拼团价，还能发起或加入拼团。' }}</p>
+          <button v-if="loginToJoin" type="button" class="btn btn-primary btn-block" @click="loginThenJoin">登录后加入朋友的团</button>
           <RouterLink v-else :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-block">
             登录看价格
           </RouterLink>
@@ -641,7 +649,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :busy="checkoutOpen"
                 :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
-                @invite="invite(product.id, $event.teamId, $event)"
+                @invite="invite(product.id, $event.teamId, { ...$event, price: market?.payPrice })"
               />
             </ul>
             <p v-else class="empty-teams">还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。</p>
@@ -710,10 +718,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ formatPrice(saving) }}</template></span>
         </p>
       </div>
-      <button v-if="inviteTeam" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
-        <template v-if="state === 'ready' && market">加入朋友的团 ¥{{ formatPrice(market.payPrice) }}</template>
-        <template v-else>登录后加入朋友的团</template>
-      </button>
+      <button v-if="loginToJoin" type="button" class="btn btn-primary" @click="loginThenJoin">登录后加入朋友的团</button>
+      <button v-else-if="inviteTeam && market" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">加入朋友的团 ¥{{ formatPrice(market.payPrice) }}</button>
       <template v-else-if="state === 'ready' && market">
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ formatPrice(market.originalPrice) }}

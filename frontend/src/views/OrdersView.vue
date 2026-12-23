@@ -611,7 +611,7 @@ onMounted(async () => {
           v-if="paid.waiting && paid.order.team && paid.order.productId"
           type="button"
           class="btn btn-primary btn-small"
-          @click="invite(paid.order.productId, paid.order.team.teamId, paid.order.team)"
+          @click="invite(paid.order.productId, paid.order.team.teamId, { ...paid.order.team, price: paid.order.payAmount })"
         >
           邀请朋友
         </button>
@@ -722,6 +722,7 @@ onMounted(async () => {
             class="team"
             :team="o.team"
             :product-id="o.productId"
+            :price="o.payAmount"
             :fresh="fresh.get(o.orderId)"
           />
         </li>

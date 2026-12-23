@@ -37,5 +37,6 @@ describe('朋友加入了', () => {
 it('分享的话写明几人团、还差几个、几点截止', () => {
   const end = new Date(2026, 11, 23, 8, 5).getTime()
   expect(inviteText('五条悟', { targetCount: 3, lockCount: 1, validEndTime: end })).toBe('一起拼「五条悟」，3 人成团，还差 2 人，12 月 23 日 08:05 截止。')
+  expect(inviteText('五条悟', { targetCount: 3, lockCount: 1, validEndTime: end, price: 169 })).toBe('一起拼「五条悟」，拼团价 ¥169，3 人成团，还差 2 人，12 月 23 日 08:05 截止。')
   expect(inviteText('五条悟')).toBe('一起拼「五条悟」，人齐就成团。')
 })

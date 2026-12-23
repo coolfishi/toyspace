@@ -9,6 +9,8 @@ import XrayNote from '@/xray/XrayNote.vue'
 const props = defineProps<{
   team: OrderTeam
   productId?: string
+  /** 付的拼团价，邀请时告诉朋友 */
+  price?: number
   /** 上次看过以后才付款加入的朋友 */
   fresh?: string[]
 }>()
@@ -91,7 +93,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </li>
       <li v-for="i in state === 'open' ? (crowd ? Math.min(empty, 1) : empty) : 0" :key="`e${i}`" class="seat">
         <!-- 空位就是邀请入口 -->
-        <button v-if="productId" type="button" class="member vacant" title="邀请朋友" @click="invite(productId, team.teamId, team)">
+        <button v-if="productId" type="button" class="member vacant" title="邀请朋友" @click="invite(productId, team.teamId, { ...team, price })">
           <span class="dot" aria-hidden="true">+</span>
           <span class="who">空位</span>
           <span class="paid yes"><span class="word">等人加入</span></span>
@@ -105,7 +107,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </li>
     </ul>
     <!-- 还差人时最该做的就是喊人，单独给一个按钮 -->
-    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId, team)">
+    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId, { ...team, price })">
       邀请朋友
     </button>
 

@@ -88,7 +88,7 @@ const teamGone = computed(() => {
   if (props.request?.type !== 'join' || phase.value !== 'confirm' || busy.value) return null
   const t = team.value
   if (t?.isMine) return null
-  if (!t && props.missedTeam && props.missedTeam === props.request.teamId) return '你刚才选的拼团已经满员或结束了'
+  if (!t && props.missedTeam && props.missedTeam === props.request.teamId) return '没找到你刚才选的拼团，可能满员或结束了'
   const turnedDown = !!refusedTeam.value && refusedTeam.value === props.request.teamId
   if ((t && t.validEndTime <= now.value) || (turnedDown && refusedEnded.value)) return '这个拼团刚刚结束了'
   if ((t && t.lockCount >= t.targetCount) || turnedDown) return '这个拼团刚刚满员了'
@@ -500,7 +500,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </template>
       <template v-else>
         <RouterLink to="/orders" class="btn btn-secondary" @click="emit('close')">查看订单</RouterLink>
-        <button v-if="inviteTeamId" type="button" class="btn btn-primary" data-autofocus @click="invite(product.id, inviteTeamId, paidOrder?.team)">
+        <button v-if="inviteTeamId" type="button" class="btn btn-primary" data-autofocus @click="invite(product.id, inviteTeamId, paidOrder?.team && { ...paidOrder.team, price: paidOrder.payAmount })">
           邀请朋友
         </button>
         <button v-else-if="result?.retry" type="button" class="btn btn-primary" data-autofocus @click="orderAgain">重新下单</button>
