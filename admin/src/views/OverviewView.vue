@@ -262,6 +262,12 @@ onMounted(load)
 .keep {
   white-space: nowrap;
 }
+/* 卡片窄时固定分两行，不等数字字体到了才折 */
+@media (max-width: 800px) {
+  .keep {
+    display: block;
+  }
+}
 .sub {
   margin-top: 6px;
   font-size: 0.8125rem;

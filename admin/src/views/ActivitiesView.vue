@@ -287,7 +287,25 @@ useDrafts(load, () => {
 </script>
 
 <template>
-  <Loading v-if="loading && !activities.length" />
+  <!-- 标题和按钮先摆好，数据到了只换下面的列表 -->
+  <div v-if="loading && !activities.length" class="stack sections">
+    <section>
+      <div class="toolbar">
+        <h2>活动</h2>
+        <span class="spacer" />
+        <button type="button" class="btn btn-primary" disabled>新增活动</button>
+      </div>
+      <Loading :rows="3" />
+    </section>
+    <section>
+      <div class="toolbar">
+        <h2>优惠规则</h2>
+        <span class="spacer" />
+        <button type="button" class="btn btn-secondary" disabled>新增优惠</button>
+      </div>
+      <Loading :rows="2" />
+    </section>
+  </div>
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>

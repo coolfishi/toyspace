@@ -229,7 +229,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
       <button v-if="canRetry" type="button" class="btn btn-primary" @click="submit">重新查询</button>
     </StateNote>
     <Loading v-else-if="loading" />
-    <Loading v-else-if="!order && !recent" :rows="5" />
+    <Loading v-else-if="!order && !recent" bare pic :rows="5" />
     <StateNote
       v-else-if="!order && !recent?.length"
       title="查一笔订单的全过程"

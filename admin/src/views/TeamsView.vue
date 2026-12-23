@@ -123,7 +123,7 @@ useQueryChange(() => {
     </div>
   </form>
 
-  <Loading v-if="loading && !data" />
+  <Loading v-if="loading && !data" :rows="5" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>

@@ -9,6 +9,7 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
     <div v-for="i in count" :key="i" class="card" aria-hidden="true">
       <span v-if="kind !== 'team'" class="art" />
       <span class="lines"><i /><i /><i /></span>
+      <span v-if="kind === 'order'" class="side"><i /><i /></span>
     </div>
   </div>
 </template>
@@ -37,7 +38,35 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
   animation-delay: 0.2s;
 }
 
+/* 加载时页脚留在屏幕外，订单出来后不会忽然跳走 */
+.as-order {
+  align-content: start;
+  min-height: 100vh;
+}
+
+/* 价格和按钮 */
+.side {
+  display: grid;
+  align-content: space-between;
+  justify-items: end;
+  padding-block: 6px;
+}
+
+.side i {
+  width: 56px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--plinth);
+}
+
+.side i:last-child {
+  width: 88px;
+  height: 36px;
+  border-radius: 10px;
+}
+
 .as-order .card {
+  grid-template-columns: 96px minmax(0, 1fr) auto;
   height: 152px;
   padding: 16px;
   box-shadow: var(--shadow-box);
@@ -109,12 +138,15 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
   .as-order .card {
     grid-template-columns: 76px minmax(0, 1fr);
     grid-template-rows: 96px 1fr;
-    height: 200px;
+    height: 209px;
   }
-  .as-order .card::after {
-    content: '';
+  .side {
+    display: flex;
     grid-column: 1 / -1;
+    align-items: center;
+    justify-content: space-between;
     margin-top: 16px;
+    padding-block: 10px 0;
     border-top: 2px dashed var(--line);
   }
 }

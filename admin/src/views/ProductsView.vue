@@ -151,7 +151,7 @@ useDrafts(load, () => {
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
-  <Loading v-if="loading && !rows.length" />
+  <Loading v-if="loading && !rows.length" pic />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>

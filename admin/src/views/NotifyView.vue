@@ -121,10 +121,10 @@ useQueryChange(() => {
   <div class="toolbar">
     <FilterChips v-model="status" :options="options" label="通知状态" @change="((page = 1), load())" />
     <span class="spacer" />
-    <span v-if="!phone" class="muted">成团和退单结果会通知给商城（HTTP）或消息队列（MQ）</span>
+    <span v-if="!phone" class="muted about">成团和退单结果会通知给商城（HTTP）或消息队列（MQ）</span>
   </div>
 
-  <Loading v-if="loading && !data" />
+  <Loading v-if="loading && !data" day />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -268,6 +268,12 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
+/* 平板上单独一行：待办数出来后标签会变宽，不让它临时掉下去 */
+@media (max-width: 1000px) {
+  .about {
+    flex-basis: 100%;
+  }
+}
 /* 没送达的影响和接下来会怎样 */
 .note {
   margin: 0;
