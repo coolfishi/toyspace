@@ -1,7 +1,8 @@
 import { GbmError, type GbmClient } from '../src/gbm.js'
 import type { OrderStore, PayOrder, Product } from '../src/orders.js'
 
-export function memoryStore(products: Product[]): OrderStore & { all: PayOrder[] } {
+/** openedOrders：开团的订单号，传 fakeGbm().openedOrders，对应拼团库里每队的第一条明细 */
+export function memoryStore(products: Product[], openedOrders: ReadonlySet<string>): OrderStore & { all: PayOrder[] } {
   const all: PayOrder[] = []
   let seq = 0
   return {
@@ -32,7 +33,7 @@ export function memoryStore(products: Product[]): OrderStore & { all: PayOrder[]
               o.productId === productId &&
               o.marketType === marketType &&
               o.status === 'PAY_WAIT' &&
-              (teamId ? o.teamId === teamId : true),
+              (marketType === 0 || (teamId ? o.teamId === teamId : openedOrders.has(o.orderId))),
           ) ?? null
       )
     },
@@ -58,12 +59,14 @@ export function memoryStore(products: Product[]): OrderStore & { all: PayOrder[]
 /** 模拟拼团服务：记录调用，可按需让结算失败 */
 export function fakeGbm() {
   const calls: { op: string; args: unknown }[] = []
+  const openedOrders = new Set<string>()
   let teamSeq = 0
   const state = { settleError: null as GbmError | null, lockError: null as GbmError | null }
   const client: GbmClient = {
     async lock(req) {
       calls.push({ op: 'lock', args: req })
       if (state.lockError) throw state.lockError
+      if (!req.teamId) openedOrders.add(req.outTradeNo)
       return {
         orderId: 'G' + req.outTradeNo,
         originalPrice: 169,
@@ -84,5 +87,5 @@ export function fakeGbm() {
       calls.push({ op: 'dcc', args: { key, value } })
     },
   }
-  return { client, calls, state }
+  return { client, calls, state, openedOrders }
 }

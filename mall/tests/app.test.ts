@@ -34,10 +34,11 @@ function config(overrides: Partial<MallConfig> = {}): MallConfig {
 
 function build(overrides: Partial<MallConfig> = {}) {
   const pay = createMockProvider('https://pay.example.com')
-  const store = memoryStore([{ goodsId: 'TS-2001', goodsName: '星轨旅人·澪', originalPrice: 699 }])
+  const gbm = fakeGbm()
+  const store = memoryStore([{ goodsId: 'TS-2001', goodsName: '星轨旅人·澪', originalPrice: 699 }], gbm.openedOrders)
   const orders = createOrderService({
     store,
-    gbm: fakeGbm().client,
+    gbm: gbm.client,
     pay,
     publicBaseUrl: 'https://shop.example.com',
     internalBaseUrl: 'http://mall:3100',
