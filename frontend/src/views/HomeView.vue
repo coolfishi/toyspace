@@ -358,6 +358,11 @@ watch(
   animation-delay: 0.16s;
 }
 
+/* 启动骨架里盒子已经摆好了，直接换成真的，不再落一遍 */
+:global(html.from-boot .hero-slot) {
+  animation: none !important;
+}
+
 @keyframes drop {
   from {
     opacity: 0;

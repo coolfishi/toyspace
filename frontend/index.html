@@ -33,14 +33,51 @@
           <div class="container boot-inner"><span class="boot-brand"><span class="boot-cn">玩集</span><span class="boot-en">TOYSPACE</span></span></div>
         </div>
         <div class="boot-run"></div>
+        <div class="boot-page boot-home" aria-hidden="true">
+          <div class="container boot-hero">
+            <div class="boot-copy">
+              <h1><span>拉上朋友</span><span>拼团开盒</span></h1>
+              <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
+              <i></i>
+            </div>
+            <div class="boot-shelf"><i></i><i></i><i></i></div>
+          </div>
+        </div>
+        <div class="boot-page boot-product container" aria-hidden="true">
+          <div class="boot-crumbs"></div>
+          <div class="boot-top">
+            <div class="boot-box"><i></i></div>
+            <div class="boot-info"><i></i><i></i><i></i></div>
+          </div>
+        </div>
+        <div class="boot-page boot-login container" aria-hidden="true">
+          <div class="boot-card"><i></i><div class="boot-panel"><h1>登录玩集</h1><i></i></div></div>
+        </div>
+        <div class="boot-page boot-orders container" aria-hidden="true"><h1>我的订单</h1><i></i><i></i></div>
         <noscript>
           <style>
-            .boot-run { display: none; }
+            .boot-run, .boot-page { display: none !important; }
           </style>
           <p style="max-width: 32em; margin: 48px auto; padding: 0 24px; text-align: center">玩集需要 JavaScript 才能打开。请在浏览器设置里允许 JavaScript，再刷新页面。</p>
         </noscript>
       </div>
     </div>
+    <script>
+      // 按地址挑一页骨架；没登录时打开订单会转去登录，直接显示登录的
+      ;(function () {
+        var path = location.pathname.replace('%BASE_URL%', '').replace(/\/$/, '')
+        var product = /^products\/([A-Z]{2})-\d{2}$/.exec(path)
+        var page = product ? 'product' : path || 'home'
+        if (page === 'orders') {
+          try {
+            var live = '%VITE_APP_MODE%' === 'live'
+            if (!localStorage.getItem(live ? 'toyspace.live.session' : 'toyspace.demo.session')) page = 'login'
+          } catch (e) {}
+        }
+        document.querySelector('.boot').setAttribute('data-page', page)
+        if (product && product[1] === 'JJ') document.querySelector('.boot-box').classList.add('jjk')
+      })()
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
