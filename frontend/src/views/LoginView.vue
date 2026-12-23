@@ -215,17 +215,17 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
           <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
           <div class="qr-tip">
-            <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
+            <p v-if="inWechat">长按二维码，选“识别图中二维码”，再回到这个页面就登录好了。第一次要先关注公众号。</p>
             <!-- 手机上没法扫自己的屏幕 -->
             <template v-else-if="touch">
               <ol class="steps">
                 <li>截屏，存下这个二维码</li>
                 <li>打开微信“扫一扫”，从相册选这张截图</li>
-                <li>关注公众号，再回到这里，会自动登录</li>
+                <li>回到这里，会自动登录</li>
               </ol>
-              <p class="other">用另一台手机时，直接扫码就行。</p>
+              <p class="other">第一次要先关注公众号。用另一台手机扫也行。</p>
             </template>
-            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
+            <p v-else>用微信扫码，登录会自动完成。第一次要先关注公众号。</p>
           </div>
         </div>
 

@@ -368,7 +368,7 @@ useDrafts(load, () => {
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editActivity(a)">
               <strong class="feed-title">{{ a.activity_name }}</strong>
               <Badge class="feed-end" :tone="activityView(a, now).tone" :label="activityView(a, now).label" />
-              <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ a.valid_time }} 分钟，每人 {{ a.take_limit_count }} 次</span></span>
+              <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</span></span>
               <span class="feed-meta num">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}<span v-if="activityView(a, now).when" class="when" :class="{ soon: activityView(a, now).soon }">{{ activityView(a, now).when }}</span></span>
               <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
             </button>
@@ -398,7 +398,7 @@ useDrafts(load, () => {
               <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>
                 <b>{{ describe(a.market_plan, a.market_expr) }}</b>，{{ a.target }} 人团
-                <small>限时 {{ a.valid_time }} 分钟，每人 {{ a.take_limit_count }} 次</small>
+                <small>限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</small>
               </td>
               <td>
                 {{ fmtShortTime(a.start_time) }}
@@ -445,7 +445,7 @@ useDrafts(load, () => {
               <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>{{ describe(a.market_plan, a.market_expr) }}</td>
               <td class="num">{{ a.target }}</td>
-              <td class="num">{{ a.valid_time }} 分钟</td>
+              <td class="num">{{ duration(a.valid_time) }}</td>
               <td class="num">{{ a.take_limit_count }} 次</td>
               <td>
                 <span class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</span>
@@ -586,12 +586,18 @@ useDrafts(load, () => {
           <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
           <small v-else>取消和退款的也算。</small>
         </label>
-        <label class="field c3">
+        <div class="c3">
+        <label class="field">
           <span>拼团时长（分钟）</span>
           <input v-model.number="act.validTime" name="validTime" inputmode="numeric" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
           <small v-if="actErr.validTime" class="bad">{{ actErr.validTime }}</small>
           <small v-else>到期没凑齐自动退款。</small>
         </label>
+          <!-- 常用的几档，不用自己换算成分钟 -->
+          <div class="extend" role="group" aria-label="常用拼团时长">
+            <button v-for="m in [60, 720, 1440]" :key="m" type="button" :aria-pressed="Number(act.validTime) === m" @click="act.validTime = m">{{ duration(m) }}</button>
+          </div>
+        </div>
         <label class="field c3">
           <span>状态</span>
           <select v-model.number="act.status" class="input">
@@ -712,6 +718,18 @@ useDrafts(load, () => {
 }
 .extend button:active {
   transform: translateY(1px);
+}
+.extend button[aria-pressed='true'] {
+  background: var(--violet);
+  color: #fff;
+}
+/* 半行宽的手机上三档要放得下 */
+.c3 .extend {
+  gap: 6px;
+}
+.c3 .extend button {
+  padding: 0 2px;
+  font-size: 0.8125rem;
 }
 @media (pointer: coarse) {
   .extend button {
