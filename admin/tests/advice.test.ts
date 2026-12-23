@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adviceFor, pickOrderId } from '../src/trace/advice'
+import { adviceFor, pickKeyword, pickOrderId } from '../src/trace/advice'
 import type { TraceNotify, TraceOrder, TraceTeam } from '../src/trace/timeline'
 
 const NOW = new Date('2026-09-28T12:00:00+08:00')
@@ -61,4 +61,11 @@ it('从一句话里认出订单号', () => {
   expect(pickOrderId(' 1000 0000 0001 ')).toBe('100000000001')
   expect(pickOrderId('手机 13800000000 订单 100000000001')).toBe('100000000001')
   expect(pickOrderId(' 12345 ')).toBe('12345')
+})
+
+it('订单列表的搜索词：一整句话只留订单号，编号原样', () => {
+  expect(pickKeyword('你好，订单号：1000 0000 0001 怎么还没发货')).toBe('100000000001')
+  expect(pickKeyword(' 82345671 ')).toBe('82345671')
+  expect(pickKeyword('oUser-100000000001')).toBe('oUser-100000000001')
+  expect(pickKeyword('怎么还没发货')).toBe('怎么还没发货')
 })

@@ -15,6 +15,7 @@ import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
+import { pickKeyword } from '@/trace/advice'
 import { orderStatuses, orderView } from '@/orderStatus'
 import { useTodoCounts } from '@/todoCounts'
 import { needsTeam, orderWait, type WaitTeam } from '@/orderWait'
@@ -103,6 +104,7 @@ const box = ref<InstanceType<typeof SearchBox> | null>(null)
 /** 点“查询”或键盘上的搜索：收起手机键盘，露出结果 */
 function submit() {
   box.value?.done()
+  keyword.value = pickKeyword(keyword.value)
   search()
 }
 function search() {

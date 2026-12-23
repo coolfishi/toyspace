@@ -6,6 +6,7 @@ import { refundReason } from '@/orderStatus'
 
 export interface TraceOrder {
   order_id: string
+  user_id?: string
   product_id?: string
   product_name: string
   order_time: string

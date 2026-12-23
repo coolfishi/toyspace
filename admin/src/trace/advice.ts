@@ -125,6 +125,14 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
   }
 }
 
+/** 订单列表的搜索词：贴进来一整句话时只留订单号；队伍号、商品编号、用户编号原样查 */
+export function pickKeyword(text: string): string {
+  const t = text.trim()
+  if (/^[\w-]*$/.test(t)) return t
+  const id = pickOrderId(t)
+  return /^\d{12}$/.test(id) ? id : t
+}
+
 /** 从买家发来的一段话里找出订单号：“订单号：1000 0000 0001”这样也认 */
 export function pickOrderId(text: string): string {
   const one = text.split(/\D+/).find((x) => x.length === 12)

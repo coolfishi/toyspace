@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, fmtMoney, fmtShortTime, fmtTime, type Page } from '@/api'
+import { api, fmtMoney, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
+import OrderPicks from '@/components/OrderPicks.vue'
 import CopyId from '@/components/CopyId.vue'
 import { useLoader } from '@/loader'
 import { cacheGeneration, recall, remember } from '@/pageCache'
@@ -11,7 +12,6 @@ import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
-import { orderView } from '@/orderStatus'
 import { copyText } from '@/copy'
 import { toast } from '@/toast'
 import { usePhone } from '@/media'
@@ -55,6 +55,27 @@ async function notifiesFor(teamId: string | null, orderId: string): Promise<Trac
   return found
 }
 
+/** 用队伍号查到了好几笔，列出来挑 */
+const matches = ref<{ teamId: string; orders: TraceOrder[] } | null>(null)
+/** 同一位买家的别的订单：报错单号、一次买几件时用得上。查不到就不显示 */
+const others = ref<TraceOrder[]>([])
+const OTHERS = 5
+async function loadOthers(o: TraceOrder) {
+  if (!o.user_id) return
+  try {
+    const { list } = await api<Page<TraceOrder>>(`/orders?${new URLSearchParams({ keyword: o.user_id, pageSize: String(OTHERS + 1) })}`)
+    if (order.value?.order_id === o.order_id) others.value = list.filter((x) => x.user_id === o.user_id && x.order_id !== o.order_id).slice(0, OTHERS)
+  } catch {
+    /* 不影响看这一笔 */
+  }
+}
+const othersBox = ref<HTMLElement | null>(null)
+function goOthers() {
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  othersBox.value?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
+  othersBox.value?.querySelector('a')?.focus({ preventScroll: true })
+}
+
 /** 订单号没查到：再试一次也没用 */
 class NotFound extends Error {}
 /** 正在看的订单；输入框里可能已经改成别的、还没点查询 */
@@ -63,10 +84,14 @@ let current = ''
 const { loading, error, load, reset } = useLoader(
   async () => {
     const orderId = current
-    if (!/^\d{12}$/.test(orderId)) throw new NotFound('订单号是 12 位数字。')
-    const orders = await api<Page<TraceOrder>>(`/orders?keyword=${orderId}&pageSize=5`)
-    const o = orders.list.find((x) => x.order_id === orderId)
-    if (!o) throw new NotFound(`没有找到订单 ${orderId}。`)
+    const byTeam = /^\d{8}$/.test(orderId)
+    if (!byTeam && !/^\d{12}$/.test(orderId)) throw new NotFound('订单号是 12 位数字，队伍号是 8 位数字。')
+    const { list } = await api<Page<TraceOrder>>(`/orders?keyword=${orderId}&pageSize=20`)
+    // 只有队伍号时：队里就一笔直接看它，有几笔就列出来挑
+    const several = byTeam ? list.filter((x) => x.team_id === orderId) : []
+    if (several.length > 1) return { teamId: orderId, several }
+    const o = byTeam ? several[0] : list.find((x) => x.order_id === orderId)
+    if (!o) throw new NotFound(byTeam ? `没有找到队伍 ${orderId} 的订单。` : `没有找到订单 ${orderId}。`)
     let t: TraceTeam | null = null
     let members: TraceMember[] = []
     if (o.team_id) {
@@ -77,10 +102,15 @@ const { loading, error, load, reset } = useLoader(
       t = teams.list.find((x) => x.team_id === o.team_id) ?? null
       members = mem
     }
-    const tasks = Number(o.market_type) === 1 ? await notifiesFor(o.team_id, orderId) : []
+    const tasks = Number(o.market_type) === 1 ? await notifiesFor(o.team_id, o.order_id) : []
     return { o, t, line: buildTimeline(o, t, members, tasks), tip: adviceFor(o, t, tasks) }
   },
   (d) => {
+    if ('several' in d) {
+      matches.value = { teamId: d.teamId!, orders: d.several! }
+      return
+    }
+    loadOthers(d.o)
     ensureTitleFont(d.o.product_name)
     order.value = d.o
     team.value = d.t
@@ -104,6 +134,8 @@ function clear() {
   team.value = null
   timeline.value = null
   advice.value = null
+  matches.value = null
+  others.value = []
 }
 
 async function lookup(orderId: string) {
@@ -215,19 +247,19 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 <template>
   <div class="readable">
     <form class="toolbar" @submit.prevent="submit">
-      <SearchBox ref="box" v-model="input" placeholder="输入 12 位商城订单号" label="订单号" digits @paste="onPaste" />
+      <SearchBox ref="box" v-model="input" placeholder="订单号或队伍号" label="订单号或队伍号" digits @paste="onPaste" />
       <button type="submit" class="btn btn-primary" :disabled="loading" :aria-busy="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
       <span class="spacer" />
-      <span v-if="!order" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
+      <span v-if="!order && !matches" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
     </form>
 
     <StateNote v-if="error" kind="error" title="没有查出来" :detail="error">
       <button v-if="canRetry" type="button" class="btn btn-primary" @click="submit">重新查询</button>
     </StateNote>
     <Loading v-else-if="loading" />
-    <Loading v-else-if="!order && !recent" bare pic :rows="5" />
+    <Loading v-else-if="!order && !matches && !recent" bare pic :rows="5" />
     <StateNote
-      v-else-if="!order && !recent?.length"
+      v-else-if="!order && !matches && !recent?.length"
       title="查一笔订单的全过程"
       detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。"
     />
@@ -244,6 +276,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
               队伍
               <RouterLink :to="{ path: '/teams', query: { keyword: team.team_id } }" class="num team-link" title="查看这个队伍">{{ team.team_id }}</RouterLink>：{{ team.complete_count }}/{{ team.target_count }} 人付款，<span class="until">截止 {{ fmtTime(team.valid_end_time) }}</span>
             </span>
+            <button v-if="others.length" type="button" class="also" @click="goOthers">买家另有 {{ others.length === OTHERS ? '几' : others.length }} 笔</button>
           </p>
         </div>
         <p class="now" :class="timeline.summaryTone">{{ keepDates(timeline.summary) }}</p>
@@ -282,24 +315,14 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
         </li>
       </ol>
       <button v-if="phone && timeline.steps.some((s) => s.tech)" type="button" class="btn btn-link more" :aria-expanded="showTech" @click="showTech = !showTech">{{ showTech ? '收起系统细节' : '显示系统细节' }}</button>
+      <div v-if="others.length" ref="othersBox" class="others">
+        <OrderPicks title="这位买家的其他订单" :orders="others" />
+      </div>
     </div>
 
     <!-- 起始页直接列出来；没查到时也给出能点的下一步 -->
-    <section v-if="!order && !loading && !canRetry && recent?.length" class="recent" :class="{ after: error }" aria-labelledby="recent-title">
-      <h2 id="recent-title">最近的订单</h2>
-      <ul>
-        <li v-for="o in recent" :key="o.order_id">
-          <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }">
-            <GoodsThumb v-if="o.product_id" :id="o.product_id" />
-            <span class="what">
-              <strong>{{ o.product_name }}</strong>
-              <span class="muted"><span class="num">{{ o.order_id }}</span> <time>{{ fmtShortTime(o.order_time) }}</time></span>
-            </span>
-            <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
-          </RouterLink>
-        </li>
-      </ul>
-    </section>
+    <OrderPicks v-if="matches && !loading" :title="`队伍 ${matches.teamId} 里的订单`" :orders="matches.orders" />
+    <OrderPicks v-else-if="!order && !loading && !canRetry && recent?.length" :class="{ after: error }" title="最近的订单" :orders="recent" />
   </div>
 </template>
 
@@ -342,51 +365,27 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   font-size: 1.75rem;
 }
 
-.recent.after {
+.others {
   margin-top: 14px;
 }
-.recent {
-  padding: 16px 20px 8px;
-  border-radius: 14px;
-  background: var(--panel);
-  box-shadow: var(--shadow-panel);
+.picks.after {
+  margin-top: 14px;
 }
-.recent h2 {
-  font-size: 1.25rem;
-}
-.recent ul {
-  margin: 6px 0 0;
+.also {
+  position: relative;
   padding: 0;
-  list-style: none;
+  border: 0;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
-.recent li + li {
-  border-top: 1px solid var(--line);
-}
-.recent a {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-inline: -10px;
-  padding: 10px;
-  border-radius: 8px;
-  color: var(--ink);
-  text-decoration: none;
-}
-.recent .what {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-}
-.recent .what .muted {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 10px;
-  font-size: 0.8125rem;
-}
-@media (hover: hover) {
-  .recent a:hover {
-    background: var(--row-hover);
-  }
+.also::after {
+  content: '';
+  position: absolute;
+  inset: -10px -6px;
 }
 
 .team-link {
@@ -636,10 +635,16 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   .result {
     display: grid;
     grid-template-columns: 340px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     gap: 14px;
     align-items: start;
   }
+  .result .others {
+    grid-column: 2;
+    margin-top: 0;
+  }
   .summary {
+    grid-row: 1 / span 2;
     position: sticky;
     top: 20px;
     align-items: start;
