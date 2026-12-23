@@ -15,6 +15,7 @@ import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { orderStatuses } from '@/orderStatus'
+import { useTodoCounts } from '@/todoCounts'
 
 interface Order {
   order_id: string
@@ -45,10 +46,23 @@ const data = ref<Page<Order> | null>(null)
 const phone = usePhone()
 const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (o) => o.order_time))
-const options = [{ value: '', label: '全部' }, ...Object.entries(orderStatuses).map(([value, s]) => ({ value, label: s.label }))]
+/** 要人处理的排在前面，手机上不用滑就看得到 */
+const { counts: todo, refresh: countTodo } = useTodoCounts('/orders', ['WAIT_REFUND'])
+const options = computed(() => [
+  { value: '', label: '全部' },
+  ...['WAIT_REFUND', 'PAY_WAIT', 'PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'CREATE'].map((value) => ({
+    value,
+    label: orderStatuses[value].label,
+    count: todo.value[value],
+    tone: 'danger' as const,
+  })),
+])
 
 const { loading, error, load: fetchList } = useLoader(
-  () => api<Page<Order>>(`/orders?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`),
+  () => {
+    countTodo()
+    return api<Page<Order>>(`/orders?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`)
+  },
   (d) => {
     data.value = d
   },

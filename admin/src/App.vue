@@ -109,6 +109,15 @@ watch(
   { flush: 'post' },
 )
 
+// 手机上往上划一下就收起提示，不用去够那个小叉
+let swipeY = 0
+function onToastDown(e: PointerEvent) {
+  swipeY = e.clientY
+}
+function onToastUp(e: PointerEvent, id: number) {
+  if (e.pointerType === 'touch' && swipeY - e.clientY > 20) dismissToast(id)
+}
+
 function logout() {
   clearToken()
   session.expired = false
@@ -191,6 +200,8 @@ function logout() {
       :key="t.id"
       class="toast"
       :class="t.tone"
+      @pointerdown="onToastDown"
+      @pointerup="onToastUp($event, t.id)"
     >
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
         <path :d="t.tone === 'error' ? 'M12 6v7M12 17.5v.5' : 'M6 12.5l4 4 8-9'" />
@@ -556,11 +567,21 @@ nav {
     padding: 16px var(--page-x) 40px;
   }
   /* 让开顶栏，菜单按钮一直点得到 */
+  /* 盖在顶栏上，不挡筛选和列表；几条叠在同一处，只露最新的，它收起后旧的再露出来 */
   .toasts {
-    top: 64px;
-    right: var(--page-x);
-    left: var(--page-x);
-    width: auto;
+    top: max(6px, env(safe-area-inset-top, 0px));
+    right: max(8px, var(--edge));
+    left: auto;
+    width: min(440px, calc(100vw - 2 * max(8px, var(--edge))));
+  }
+  .toasts > * {
+    grid-area: 1 / 1;
+  }
+  .toast {
+    align-items: center;
+    min-height: 44px;
+    padding-block: 8px;
+    touch-action: none;
   }
 }
 

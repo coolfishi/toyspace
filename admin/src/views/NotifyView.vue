@@ -13,6 +13,7 @@ import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
 import { toast } from '@/toast'
+import { useTodoCounts } from '@/todoCounts'
 
 interface Task {
   id: number
@@ -51,7 +52,7 @@ const phone = usePhone()
 const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (t) => t.create_time))
 /** 要人处理的排在前面，手机上不用滑就看得到 */
-const todo = ref<Record<string, number>>({})
+const { counts: todo, refresh: countTodo } = useTodoCounts('/notify-tasks', ['3', '2'])
 const options = computed(() => [
   { value: '', label: '全部' },
   { value: '3', label: '失败', count: todo.value['3'], tone: 'danger' as const },
@@ -72,19 +73,6 @@ const { loading, error, load: fetchList } = useLoader(
   },
   { cacheKey: () => JSON.stringify(['notify', ...[page.value, status.value]]) },
 )
-
-/** 失败和待重试各有几条；读不到就不显示数字，不影响列表 */
-async function countTodo() {
-  await Promise.all(
-    ['3', '2'].map(async (s) => {
-      try {
-        todo.value[s] = (await api<Page<Task>>(`/notify-tasks?${new URLSearchParams({ page: '1', pageSize: '1', status: s })}`)).total
-      } catch {
-        delete todo.value[s]
-      }
-    }),
-  )
-}
 
 async function load() {
   memo.save()
