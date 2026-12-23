@@ -11,6 +11,7 @@ import Pager from '@/components/Pager.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
+import { notifyNote, notifyStatus, resendMode } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
 import { toast } from '@/toast'
 import { useTodoCounts } from '@/todoCounts'
@@ -30,12 +31,6 @@ interface Task {
   update_time: string
 }
 
-const statusView: Record<number, { label: string; tone: 'muted' | 'ok' | 'warn' | 'danger' }> = {
-  0: { label: '待发送', tone: 'muted' },
-  1: { label: '已送达', tone: 'ok' },
-  2: { label: '待重试', tone: 'warn' },
-  3: { label: '失败', tone: 'danger' },
-}
 const categories: Record<string, string> = {
   trade_settlement: '成团结算',
   trade_unpaid2refund: '未付款退单',
@@ -62,6 +57,11 @@ const options = computed(() => [
 ])
 const retrying = ref<number | null>(null)
 const shown = ref<number | null>(null)
+const resendText = (t: Task) => {
+  const queue = resendMode(t) === 'queue'
+  if (retrying.value === t.id) return queue ? '排队中' : '发送中'
+  return queue ? '0 点重发' : '重新发送'
+}
 
 const { loading, error, load: fetchList } = useLoader(
   () => {
@@ -85,8 +85,8 @@ async function retry(t: Task) {
   try {
     const res = await api<{ result: 'success' | 'failed' | 'queued' }>(`/notify-tasks/${t.id}/retry`, { method: 'POST' })
     if (res.result === 'success') toast('已重新发送，对方已确认收到')
-    else if (res.result === 'queued') toast('已改为待重试，拼团服务的通知任务会重新投递')
-    else toast('重新发送没有成功，已改为待重试', 'error')
+    else if (res.result === 'queued') toast('已排队，0 点会重新发送')
+    else toast('还是没有送达，0 点会自动再试', 'error')
     await load()
   } catch (e) {
     toast(e instanceof Error ? e.message : '重试失败', 'error')
@@ -140,19 +140,20 @@ useQueryChange(() => {
           <li v-for="{ row: t, time } in g.items" :key="t.id" :class="{ bad: t.notify_status === 3 }">
             <button type="button" class="feed-row foldable" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
               <strong class="feed-title">{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '通知' }}</strong>
-              <Badge class="feed-end" :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" />
+              <Badge class="feed-end" :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" />
               <span class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，发送 {{ t.notify_count }} 次</span>
               <span class="feed-meta num"><time>{{ time }}</time>队伍 {{ t.team_id }}</span>
             </button>
             <div v-if="shown === t.id || t.notify_status > 1" class="feed-detail" :class="{ slim: shown !== t.id }">
+              <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}</p>
               <template v-if="shown === t.id">
                 <NotifyParams :json="t.parameter_json" />
                 <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}</p>
               </template>
-              <div class="feed-actions">
+              <div v-if="shown === t.id || resendMode(t)" class="feed-actions">
                 <RouterLink v-if="shown === t.id" :to="{ path: '/teams', query: { keyword: t.team_id } }" class="btn btn-soft">查看队伍</RouterLink>
-                <button v-if="t.notify_status !== 1" type="button" class="btn btn-soft" :disabled="retrying === t.id" @click="retry(t)">
-                  {{ retrying === t.id ? '发送中' : '重新发送' }}
+                <button v-if="resendMode(t)" type="button" class="btn btn-soft" :disabled="retrying === t.id" @click="retry(t)">
+                  {{ resendText(t) }}
                 </button>
               </div>
             </div>
@@ -166,8 +167,8 @@ useQueryChange(() => {
         <thead>
           <tr>
             <th>类型和队伍</th>
-            <th>方式</th>
             <th>状态</th>
+            <th>影响和处理</th>
             <th>创建和更新</th>
             <th><span class="visually-hidden">操作</span></th>
           </tr>
@@ -179,21 +180,20 @@ useQueryChange(() => {
                 <b>{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '—' }}</b> <span class="muted num">#{{ t.id }}</span>
                 <small>队伍 <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍" class="num">{{ t.team_id }}</RouterLink></small>
               </td>
-              <td class="name">
-                {{ t.notify_type }}
-                <small v-if="t.notify_type === 'MQ' && t.notify_mq">{{ t.notify_mq }}</small>
-              </td>
               <td>
-                <Badge :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" />
-                <small>发送 {{ t.notify_count }} 次</small>
+                <Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" />
+                <small>{{ t.notify_type }}，发送 {{ t.notify_count }} 次</small>
+              </td>
+              <td class="note">
+                <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}</template>
               </td>
               <td>
                 {{ fmtShortTime(t.create_time) }}
                 <small>{{ fmtShortTime(t.update_time) }} 更新</small>
               </td>
               <td>
-                <button v-if="t.notify_status !== 1" type="button" class="btn btn-link" :disabled="retrying === t.id" @click="retry(t)">
-                  {{ retrying === t.id ? '发送中' : '重新发送' }}
+                <button v-if="resendMode(t)" type="button" class="btn btn-link" :disabled="retrying === t.id" @click="retry(t)">
+                  {{ resendText(t) }}
                 </button>
                 <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
                   {{ shown === t.id ? '收起' : '参数' }}
@@ -203,6 +203,7 @@ useQueryChange(() => {
             <tr v-if="shown === t.id" class="detail">
               <td colspan="5">
                 <NotifyParams :json="t.parameter_json" />
+                <p v-if="t.notify_type === 'MQ' && t.notify_mq" class="note">消息主题 {{ t.notify_mq }}</p>
               </td>
             </tr>
           </template>
@@ -218,9 +219,8 @@ useQueryChange(() => {
             <th>队伍</th>
             <th>方式</th>
             <th class="state">状态</th>
-            <th class="num">发送次数</th>
-            <th>创建</th>
-            <th>最近更新</th>
+            <th>影响和处理</th>
+            <th>创建和更新</th>
             <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
@@ -233,25 +233,29 @@ useQueryChange(() => {
                 <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍">{{ t.team_id }}</RouterLink>
               </td>
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
-              <td><Badge :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" /></td>
-              <td class="num">{{ t.notify_count }}</td>
-              <td class="muted">{{ fmtShortTime(t.create_time) }}</td>
-              <td class="muted">{{ fmtShortTime(t.update_time) }}</td>
+              <td><Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" /><span class="sub muted">发送 {{ t.notify_count }} 次</span></td>
+              <td class="note">
+                <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}</template>
+              </td>
+              <td class="muted">
+                {{ fmtShortTime(t.create_time) }}
+                <span class="sub">{{ fmtShortTime(t.update_time) }} 更新</span>
+              </td>
               <td class="ops">
                 <button
-                  v-if="t.notify_status !== 1"
+                  v-if="resendMode(t)"
                   type="button"
                   class="btn btn-link"
                   :disabled="retrying === t.id"
                   @click="retry(t)"
                 >
-                  {{ retrying === t.id ? '发送中' : '重新发送' }}
+                  {{ resendText(t) }}
                 </button>
                 <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">参数</button>
               </td>
             </tr>
             <tr v-if="shown === t.id" class="detail">
-              <td colspan="9">
+              <td colspan="8">
                 <NotifyParams :json="t.parameter_json" />
               </td>
             </tr>
@@ -264,6 +268,20 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
+/* 没送达的影响和接下来会怎样 */
+.note {
+  margin: 0;
+  color: var(--graphite);
+  line-height: 1.5;
+}
+td.note {
+  min-width: 190px;
+  white-space: normal;
+}
+.note b {
+  display: block;
+  color: var(--ink);
+}
 /* 失败的一条左边加红线，扫一眼就能找到 */
 .feed li.bad,
 tr.bad > td:first-child {

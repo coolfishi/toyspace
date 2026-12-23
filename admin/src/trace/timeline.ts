@@ -57,6 +57,8 @@ export interface TraceNotify {
   update_time: string
 }
 
+import { resendMode } from '@/notifyStatus'
+
 export type Tone = 'ok' | 'wait' | 'warn' | 'fail'
 export type Source = '商城库' | '拼团库' | '通知任务'
 
@@ -87,13 +89,13 @@ function notifyResult(n: TraceNotify): { text: string; tone: Tone } {
   const via = n.notify_type === 'MQ' ? 'MQ 消息' : 'HTTP 回调'
   if (n.notify_status === 1) return { text: `${via}已送达（共发送 ${n.notify_count} 次）`, tone: 'ok' }
   if (n.notify_status === 3) return { text: `${via}发送失败（已尝试 ${n.notify_count} 次），可在“通知任务”页手动重发`, tone: 'fail' }
-  if (n.notify_status === 2) return { text: `${via}发送失败，等待定时任务重试（已尝试 ${n.notify_count} 次）`, tone: 'warn' }
+  if (n.notify_status === 2) return { text: `${via}发送失败，每天 0 点自动重试（已尝试 ${n.notify_count} 次）`, tone: 'warn' }
   return { text: `${via}待发送`, tone: 'wait' }
 }
 
-/** 失败或待重试的通知可以手动重发 */
+/** 点了有用的才给入口：待重试的 MQ 本来就在排队 */
 function needsResend(n: TraceNotify | undefined) {
-  return n && n.notify_status > 1 ? n.notify_status : undefined
+  return n && n.notify_status > 1 && resendMode(n) ? n.notify_status : undefined
 }
 
 function params(n: TraceNotify): Record<string, unknown> {
