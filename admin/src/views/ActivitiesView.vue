@@ -99,6 +99,7 @@ const actError = ref('')
 const act = reactive({
   activityName: '',
   discountId: '',
+  /** 拼团服务存了这个值但不用：都是凑齐才成团。表单里不放，原来是什么就存回什么 */
   groupType: 0,
   takeLimitCount: 1,
   target: 3,
@@ -557,24 +558,17 @@ useDrafts(load, () => {
   <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" :dirty="actDirty" wide form @close="actOpen = false">
     <form id="act-form" class="stack" novalidate @submit.prevent="saveActivity" @change="actChange">
       <div class="grid-2 pairs">
-        <label class="field full c4">
+        <label class="field full-sm c6">
           <span>活动名称</span>
           <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
           <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
         </label>
-        <label class="field full-sm c4">
+        <label class="field full-sm c6">
           <span>优惠规则</span>
           <select v-model="act.discountId" name="discountId" :aria-invalid="!!actErr.discountId" class="input" required>
             <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ d.discount_name }}（{{ describe(d.market_plan, d.market_expr) }}）</option>
           </select>
           <small v-if="actErr.discountId" class="bad">{{ actErr.discountId }}</small>
-        </label>
-        <label class="field full-sm c4">
-          <span>成团方式</span>
-          <select v-model.number="act.groupType" class="input">
-            <option :value="0">到时自动成团</option>
-            <option :value="1">人数达到目标才成团</option>
-          </select>
         </label>
         <label class="field c3">
           <span>成团人数</span>
@@ -585,12 +579,13 @@ useDrafts(load, () => {
           <span>每人参与次数</span>
           <input v-model.number="act.takeLimitCount" name="takeLimitCount" inputmode="numeric" :aria-invalid="!!actErr.takeLimitCount" class="input" type="number" min="1" max="100" required />
           <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
+          <small v-else>取消和退款的也算。</small>
         </label>
         <label class="field c3">
           <span>拼团时长（分钟）</span>
           <input v-model.number="act.validTime" name="validTime" inputmode="numeric" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
           <small v-if="actErr.validTime" class="bad">{{ actErr.validTime }}</small>
-          <small v-else>超时未成团会退款。</small>
+          <small v-else>到期没凑齐自动退款。</small>
         </label>
         <label class="field c3">
           <span>状态</span>
