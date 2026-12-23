@@ -161,7 +161,7 @@ useQueryChange(() => {
     </div>
     <!-- 平板：相关的两项叠成一格，一屏能看到更多队伍 -->
     <div v-else-if="tablet" class="table-wrap mid" :aria-busy="loading">
-      <table>
+      <table v-fit>
         <thead>
           <tr>
             <th>活动和队伍</th>

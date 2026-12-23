@@ -147,7 +147,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 .members {
   display: grid;
   /* 每个座位一样宽，窄屏两列，宽屏排成一行 */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 128px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;

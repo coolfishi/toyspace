@@ -137,7 +137,7 @@ useQueryChange(() => {
     </div>
     <!-- 平板：相关的两项叠成一格，一屏能看到更多单 -->
     <div v-else-if="tablet" class="table-wrap mid" :aria-busy="loading">
-      <table>
+      <table v-fit>
         <thead>
           <tr>
             <th>商品和订单号</th>

@@ -554,6 +554,27 @@ td.goods .goods-thumb {
   }
 }
 
+/* 字号调大或内容特别长、两行一格也放不下时：可以横向滑动，操作列固定在右侧 */
+.table-wrap.mid.wide {
+  overflow: auto hidden;
+}
+
+.mid.wide > table > thead > tr > th {
+  top: 0;
+}
+
+.mid.wide > table > thead > tr > th:last-child,
+.mid.wide > table > tbody > tr:not(.detail) > td:last-child {
+  position: sticky;
+  z-index: 1;
+  right: 0;
+  background: linear-gradient(90deg, transparent, var(--panel) 14px);
+}
+
+.mid.wide > table > tbody > tr:not(.detail):hover > td:last-child {
+  background: linear-gradient(90deg, transparent, var(--row-hover) 14px);
+}
+
 .mid small {
   display: block;
   white-space: inherit;
@@ -877,6 +898,8 @@ td.goods .goods-thumb {
 .feed-title {
   font-size: 0.9375rem;
   line-height: 1.4;
+  /* 在系列和角色之间换行，不把角色名拆开 */
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
 

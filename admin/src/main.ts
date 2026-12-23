@@ -5,7 +5,7 @@ import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { handleUnauthorized, session } from './api'
 import App from './App.vue'
-import { vCards } from './cards'
+import { vCards, vFit } from './cards'
 import { setupLoadFailure } from './router/loadFailure'
 import { preloadPages, setupRouteProgress } from './router/routeProgress'
 import { toast } from './toast'
@@ -50,7 +50,7 @@ handleUnauthorized(() => {
 setupLoadFailure(router, (text) => toast(text, 'error'))
 setupRouteProgress(router)
 
-const app = createApp(App).directive('cards', vCards).use(router)
+const app = createApp(App).directive('cards', vCards).directive('fit', vFit).use(router)
 // iOS Safari 要有触摸监听才会应用 :active，按下的反馈靠它
 document.addEventListener('touchstart', () => {}, { passive: true })
 // 等首个页面的脚本到了再换掉启动画面；加载失败也照常挂载

@@ -1255,6 +1255,8 @@ h1 {
   .buy-bar .btn {
     flex: 1 1 0;
     padding: 0 12px;
+    /* 字号调大时按屏宽封顶，两个按钮尽量留在一行，不多占一截屏幕 */
+    font-size: min(var(--t-md), 6.2vw);
   }
   .buy-bar .btn-primary {
     flex-grow: 1.4;

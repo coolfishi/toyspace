@@ -33,12 +33,16 @@ function label(table: HTMLTableElement) {
   }
 }
 
-/** 表格没超出容器就标上 fits：容器不必横向滚动，表头才能吸顶（样式在 base.css） */
+/** 表格没超出容器就标上 fits：容器不必横向滚动，表头才能吸顶；超出了标 wide，可以横向滑动（样式在 base.css） */
 const observers = new WeakMap<HTMLTableElement, ResizeObserver>()
 function watchFit(table: HTMLTableElement) {
   const wrap = table.parentElement
   if (!wrap?.classList.contains('table-wrap') || typeof ResizeObserver === 'undefined') return
-  const observer = new ResizeObserver(() => wrap.classList.toggle('fits', table.offsetWidth <= wrap.clientWidth))
+  const observer = new ResizeObserver(() => {
+    const fits = table.offsetWidth <= wrap.clientWidth
+    wrap.classList.toggle('fits', fits)
+    wrap.classList.toggle('wide', !fits)
+  })
   observer.observe(table)
   observer.observe(wrap)
   observers.set(table, observer)
@@ -55,6 +59,14 @@ export const vCards: ObjectDirective<HTMLTableElement, boolean | undefined> = {
   updated(el, { value }) {
     if (value !== false) label(el)
   },
+  unmounted(el) {
+    observers.get(el)?.disconnect()
+  },
+}
+
+/** 只看放不放得下，不改成卡片：平板的紧凑表格用 */
+export const vFit: ObjectDirective<HTMLTableElement> = {
+  mounted: watchFit,
   unmounted(el) {
     observers.get(el)?.disconnect()
   },
