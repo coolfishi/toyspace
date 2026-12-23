@@ -479,9 +479,11 @@ watch(
 }
 
 .shelf {
-  padding-top: 128px;
-  /* 扣掉 base.css 里 scroll-padding 已经让出的部分 */
-  scroll-margin-top: calc(78px - var(--header-h));
+  /* 大段留白放在外边距里：跳过来时标题贴着顶栏，不带进首屏的残片 */
+  margin-top: 92px;
+  padding-top: 36px;
+  /* 抵掉 base.css 里 scroll-padding 多让的 12px */
+  scroll-margin-top: -12px;
 }
 
 .shelf-head {
@@ -1003,7 +1005,7 @@ h2 {
     margin: 48px auto -40px;
   }
   .shelf {
-    padding-top: 96px;
+    margin-top: 60px;
   }
 }
 
@@ -1205,7 +1207,8 @@ h2 {
     margin-top: 44px;
   }
   .shelf {
-    padding-top: 104px;
+    margin-top: 72px;
+    padding-top: 32px;
   }
 }
 
