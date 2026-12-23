@@ -27,6 +27,7 @@ import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
+import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
@@ -34,6 +35,10 @@ import { isRefundSlow, nextRefundSeen, readRefundSeen, saveRefundSeen } from '@/
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
 const PAGE_SIZE = 5
+/** 往下翻时一次多拿几笔 */
+const MORE_SIZE = 10
+/** 商城一次最多给这么多 */
+const MAX_SIZE = 50
 
 const session = useSessionStore()
 const toast = useToastStore()
@@ -296,6 +301,7 @@ onBeforeUnmount(() => {
 })
 
 useBackOnline(() => {
+  if (moreError.value) loadMore()
   if (state.value === 'error') loadFirst()
   else if (outdated.value) refreshSeen()
   else if (refundUnsure) {
@@ -317,7 +323,7 @@ async function loadMore() {
   loadingMore.value = true
   moreError.value = ''
   try {
-    const page = await api.listOrders(session.user, lastId.value, PAGE_SIZE)
+    const page = await api.listOrders(session.user, lastId.value, MORE_SIZE)
     const known = new Set(orders.value.map((o) => o.orderId))
     orders.value = [...orders.value, ...page.orders.filter((o) => !known.has(o.orderId))]
     lastId.value = page.lastId
@@ -329,6 +335,21 @@ async function loadMore() {
     loadingMore.value = false
   }
 }
+
+// 快翻到底时自己接着加载；没加载出来就停下，等人点重试
+const moreBox = ref<HTMLElement | null>(null)
+let nearEnd: IntersectionObserver | undefined
+watch(
+  [moreBox, hasMore, loadingMore, moreError],
+  () => {
+    nearEnd?.disconnect()
+    if (!moreBox.value || !hasMore.value || loadingMore.value || moreError.value) return
+    nearEnd = new IntersectionObserver((seen) => seen.some((x) => x.isIntersecting) && loadMore(), { rootMargin: '0px 0px 600px' })
+    nearEnd.observe(moreBox.value)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => nearEnd?.disconnect())
 
 /** 等待中的那笔订单有结果了就收尾 */
 function settlePending() {
@@ -350,15 +371,16 @@ function settlePending() {
 /** 静默刷新已加载的订单（用于退款处理中、待确认支付） */
 async function refreshLoaded(): Promise<boolean> {
   if (!session.user) return true
-  const size = Math.max(PAGE_SIZE, orders.value.length)
+  const size = Math.min(MAX_SIZE, Math.max(PAGE_SIZE, orders.value.length))
   const page = await api.listOrders(session.user, null, size)
   const waiting = new Set(orders.value.filter((o) => o.status === 'WAIT_REFUND').map((o) => o.orderId))
-  orders.value = page.orders
+  const merged = mergeRefreshed({ orders: orders.value, lastId: lastId.value, hasMore: hasMore.value }, page)
+  orders.value = merged.orders
   const back = page.orders.filter((o) => waiting.has(o.orderId) && isRefunded(o) && !newsIds.value.includes(o.orderId))
   if (back.length) toast.show(`¥${formatPrice(back.reduce((sum, o) => sum + o.payAmount, 0))} 已原路退回`, 'success')
   followRefundTarget()
-  lastId.value = page.lastId
-  hasMore.value = page.hasMore
+  lastId.value = merged.lastId
+  hasMore.value = merged.hasMore
   settlePending()
   return !needsWatching.value
 }
@@ -658,7 +680,7 @@ onMounted(async () => {
         </li>
       </ul>
 
-      <div class="more">
+      <div ref="moreBox" class="more">
         <p v-if="moreError" class="more-error" role="alert">{{ moreError }}</p>
         <button v-if="hasMore" type="button" class="btn btn-secondary" :disabled="loadingMore" :aria-busy="loadingMore" @click="loadMore">
           <span v-if="loadingMore" class="spinner" aria-hidden="true" />
