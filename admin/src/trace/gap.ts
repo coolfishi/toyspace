@@ -1,3 +1,8 @@
+/** 从那时到现在过了多久，例如“2 天 7 小时” */
+export function sinceText(from: string | null, now = new Date()): string {
+  return gapText(from, now.toISOString()).replace(/后$/, '')
+}
+
 /** 两个时间点之间过了多久，例如“48 秒后”“1 小时 57 分后”；缺时间或顺序不对时返回空 */
 export function gapText(from: string | null, to: string | null): string {
   if (!from || !to) return ''

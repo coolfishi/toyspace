@@ -4,7 +4,7 @@
  */
 import { resendMode } from '@/notifyStatus'
 import { refundReason } from '@/orderStatus'
-import { relatedNotifies, type TraceNotify, type TraceOrder, type TraceTeam } from './timeline'
+import { relatedNotifies, STUCK_MS, waitingSince, type TraceNotify, type TraceOrder, type TraceTeam } from './timeline'
 
 export interface Advice {
   /** 要不要处理 */
@@ -16,9 +16,6 @@ export interface Advice {
   /** 可以直接发给买家的话 */
   reply: string
 }
-
-/** 商城后台自动处理通常几分钟内完成，超过这么久就该去看看 */
-const STUCK_MS = 30 * 60_000
 
 function day(v: string) {
   const d = new Date(v)
@@ -46,12 +43,20 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
     }
   }
   switch (order.status) {
-    case 'WAIT_REFUND':
+    case 'WAIT_REFUND': {
+      const since = waitingSince(order, team, tasks, now)
+      if (since && now.getTime() - new Date(since).getTime() > STUCK_MS)
+        return {
+          act: '退款超过 30 分钟还没完成。系统会一直重试，请到支付宝商家后台核对这笔交易，看看是不是账户余额不够。',
+          todo: true,
+          reply: `您好，这笔退款比平时慢，我们正在核对。${money} 会原路退回您的付款账户。`,
+        }
       return {
         act: '先不用处理，退款没成功时系统会自动重试。如果一直停在这里，请到支付宝商家后台核对这笔交易。',
         todo: false,
         reply: `您好，${money} 正在原路退回您的付款账户，退款完成后，“我的订单”里会显示已退款。`,
       }
+    }
     case 'DEAL_DONE':
       return {
         act: '不用处理，订单正常完成。',

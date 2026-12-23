@@ -277,6 +277,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
             {{ fmtTime(s.at) }}
             <span v-if="gapOf(i)" class="gap">{{ gapOf(i) }}</span>
           </p>
+          <p v-if="s.waited" class="waited">已经等了 {{ s.waited }}</p>
           <RouterLink v-if="s.notifyStatus" :to="{ path: '/notify', query: { status: String(s.notifyStatus) } }" class="btn btn-soft resend">去通知任务重新发送</RouterLink>
         </li>
       </ol>
@@ -604,6 +605,16 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   font-size: 0.8125rem;
   text-align: right;
   white-space: nowrap;
+}
+
+.waited {
+  margin-top: 4px;
+  color: var(--violet);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.warn .waited {
+  color: var(--warn);
 }
 
 .gap {

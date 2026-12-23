@@ -58,6 +58,10 @@ export interface TraceNotify {
 }
 
 import { resendMode } from '@/notifyStatus'
+import { sinceText } from './gap'
+
+/** 商城后台自动处理通常几分钟内完成，超过这么久就该去看看 */
+export const STUCK_MS = 30 * 60_000
 
 export type Tone = 'ok' | 'wait' | 'warn' | 'fail'
 export type Source = '商城库' | '拼团库' | '通知任务'
@@ -71,6 +75,8 @@ export interface Step {
   at: string | null
   source: Source
   tone: Tone
+  /** 还在等的步骤：已经等了多久 */
+  waited?: string
   /** 这一步能去通知任务页处理时，带上对应的状态筛选 */
   notifyStatus?: number
 }
@@ -119,6 +125,30 @@ export function relatedNotifies(orderId: string, teamId: string | null, tasks: T
   return { settle, refund }
 }
 
+/**
+ * 系统该自己做完、还没做完的那件事，从什么时候开始等的。
+ * 查不到准确时间就是 null，不猜。
+ */
+export function waitingSince(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date()): string | null {
+  const isGroup = Number(order.market_type) === 1
+  const end = team && time(team.valid_end_time)
+  const over = !!end && end.getTime() <= now.getTime()
+  if (order.status === 'WAIT_REFUND') {
+    const { refund } = relatedNotifies(order.order_id, order.team_id, tasks)
+    if (refund) return refund.create_time
+    // 到期自动退的，从截止时间算
+    return over && /未成团/.test(order.close_reason ?? '') ? team!.valid_end_time : null
+  }
+  if (order.status !== 'PAY_SUCCESS' || !isGroup) return null
+  if (Number(order.settle_status) === 0) return order.pay_time
+  return over && team!.status !== 1 && team!.status !== 3 ? team!.valid_end_time : null
+}
+
+function isStuck(since: string | null, now: Date) {
+  const t = time(since)
+  return !!t && now.getTime() - t.getTime() > STUCK_MS
+}
+
 function time(v: string | null | undefined) {
   if (!v) return null
   const d = new Date(v)
@@ -136,6 +166,9 @@ export function buildTimeline(
   const isGroup = Number(order.market_type) === 1
   const paid = !!order.pay_time
   const refunded = !!order.refund_time || order.status === 'WAIT_REFUND'
+  const since = waitingSince(order, team, tasks, now)
+  const waited = sinceText(since, now)
+  const stuck = isStuck(since, now)
 
   steps.push({
     key: 'create',
@@ -212,7 +245,7 @@ export function buildTimeline(
         tone: 'ok',
       })
     } else {
-      steps.push({ key: 'settle', title: '拼团结算', detail: '已付款，等待商城调用结算（定时任务会重试）', at: null, source: '商城库', tone: 'wait' })
+      steps.push({ key: 'settle', title: '拼团结算', detail: '已付款，还没计入队伍人数，定时任务会重试', at: null, source: '商城库', tone: stuck ? 'warn' : 'wait', waited })
     }
 
     const formed = team && (team.status === 1 || team.status === 3)
@@ -247,6 +280,7 @@ export function buildTimeline(
           at: team.valid_end_time,
           source: '拼团库',
           tone: 'warn',
+          waited: refunded ? '' : waited,
         })
       } else if (!refunded) {
         steps.push({
@@ -283,11 +317,12 @@ export function buildTimeline(
       detail: done ? order.close_reason ?? '已退款' : '支付宝退款失败时由定时任务重试',
       at: order.refund_time,
       source: '商城库',
-      tone: done ? 'ok' : 'wait',
+      tone: done ? 'ok' : stuck ? 'warn' : 'wait',
+      waited: done ? '' : waited,
     })
   }
 
-  return { steps: sortSteps(steps), ...summarize(order, team, refunded, now, settleTask) }
+  return { steps: sortSteps(steps), ...summarize(order, team, refunded, now, settleTask, stuck ? waited : '') }
 }
 
 /**
@@ -322,11 +357,13 @@ function summarize(
   refunded: boolean,
   now: Date,
   settleTask: TraceNotify | undefined,
+  /** 等太久时才有 */
+  waited: string,
 ): { summary: string; summaryTone: Tone } {
   if (refunded) {
     const why = refundReason(order.close_reason)
-    const head = order.refund_time ? '已退款' : '退款处理中'
-    return { summary: why ? `${head}：${why}` : head, summaryTone: order.refund_time ? 'ok' : 'wait' }
+    const head = order.refund_time ? '已退款' : waited ? `退款等了 ${waited}还没完成` : '退款处理中'
+    return { summary: why ? `${head}：${why}` : head, summaryTone: order.refund_time ? 'ok' : waited ? 'warn' : 'wait' }
   }
   switch (order.status) {
     case 'DEAL_DONE':
@@ -338,6 +375,7 @@ function summarize(
       return { summary: '等待付款', summaryTone: 'wait' }
     case 'PAY_SUCCESS': {
       if (!team || Number(order.market_type) !== 1) return { summary: '已付款', summaryTone: 'ok' }
+      if (Number(order.settle_status) === 0 && waited) return { summary: `付款 ${waited}了，还没计入拼团`, summaryTone: 'warn' }
       // 人已经凑齐、只是商城还没收到成团通知：和“没凑齐”是两回事
       if (team.status === 1 || team.status === 3) {
         return settleTask?.notify_status === 3
@@ -347,7 +385,7 @@ function summarize(
       const left = team.target_count - team.complete_count
       const expired = (time(team.valid_end_time)?.getTime() ?? 0) <= now.getTime()
       return expired
-        ? { summary: '队伍已到期未凑齐，等待自动退款', summaryTone: 'warn' }
+        ? { summary: waited ? `队伍到期 ${waited}了，还没自动退款` : '队伍已到期未凑齐，等待自动退款', summaryTone: 'warn' }
         : { summary: `拼团进行中，还差 ${left} 人，截止 ${fmt(team.valid_end_time)}`, summaryTone: 'wait' }
     }
     default:

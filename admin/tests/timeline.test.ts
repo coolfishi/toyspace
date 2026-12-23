@@ -173,3 +173,31 @@ describe('订单全链路时间线', () => {
     expect(relatedNotifies('100000000001', '12345678', tasks)).toEqual({ settle: undefined, refund: undefined })
   })
 })
+
+describe('等太久的步骤要说清楚', () => {
+  const paid = { pay_time: t('10:05') }
+  const refundTask = (at: string) =>
+    ({ id: 9, team_id: '12345678', notify_category: 'trade_paid2refund', notify_type: 'HTTP', notify_count: 1, notify_status: 1, parameter_json: '{"outTradeNo":"100000000001"}', create_time: at, update_time: at }) as TraceNotify
+
+  it('退款过了半小时还没完成就提醒，刚开始的不提醒', () => {
+    const o = order({ ...paid, status: 'WAIT_REFUND', settle_status: 1 })
+    const late = buildTimeline(o, team(), [member({ status: 2 })], [refundTask(t('10:30'))], NOW)
+    expect(late).toMatchObject({ summary: '退款等了 1 小时 30 分还没完成', summaryTone: 'warn' })
+    expect(late.steps.find((s) => s.key === 'refund')).toMatchObject({ tone: 'warn', waited: '1 小时 30 分' })
+    const fresh = buildTimeline(o, team(), [member({ status: 2 })], [refundTask(t('11:55'))], NOW)
+    expect(fresh).toMatchObject({ summary: '退款处理中', summaryTone: 'wait' })
+    expect(fresh.steps.find((s) => s.key === 'refund')).toMatchObject({ tone: 'wait', waited: '5 分钟' })
+  })
+
+  it('查不到退款从什么时候开始，就不猜等了多久', () => {
+    const line = buildTimeline(order({ ...paid, market_type: 0, team_id: null, status: 'WAIT_REFUND' }), null, [], [], NOW)
+    expect(line).toMatchObject({ summary: '退款处理中', summaryTone: 'wait' })
+    expect(line.steps.find((s) => s.key === 'refund')?.waited).toBe('')
+  })
+
+  it('付款一直没计入拼团时，先指向结算这一步', () => {
+    const line = buildTimeline(order({ ...paid, status: 'PAY_SUCCESS' }), team(), [member()], [], NOW)
+    expect(line).toMatchObject({ summary: '付款 1 小时 55 分了，还没计入拼团', summaryTone: 'warn' })
+    expect(line.steps[focusStep(line.steps)].key).toBe('settle')
+  })
+})
