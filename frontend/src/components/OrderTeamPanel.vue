@@ -28,6 +28,8 @@ const more = computed(() => props.team.members.length - shown.value.length)
 const moreUnpaid = computed(
   () => props.team.members.filter((m) => !m.paid).length - shown.value.filter((m) => !m.paid).length,
 )
+/** 微信用户的编号都以 o 开头，取末两位才分得出是谁 */
+const initial = (label: string) => (label.includes('*') ? label.slice(-2) : label.slice(0, 1).toUpperCase())
 const empty = computed(() => Math.max(0, props.team.targetCount - props.team.members.length))
 </script>
 
@@ -72,27 +74,27 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         class="member"
         :class="{ me: m.isMe, unpaid: !m.paid }"
       >
-        <span class="dot" aria-hidden="true">{{ m.isMe ? '我' : m.label.slice(0, 1).toUpperCase() }}</span>
+        <span class="dot" aria-hidden="true">{{ m.isMe ? '我' : initial(m.label) }}</span>
         <span class="who">{{ m.isMe ? '我' : m.label }}</span>
-        <span class="paid">{{ m.paid ? '已付款' : '待付款' }} <em v-if="m.isLeader" class="tag">团长</em></span>
+        <span class="paid" :class="{ yes: m.paid }"><span class="word">{{ m.paid ? '已付款' : '待付款' }}</span> <em v-if="m.isLeader" class="tag">团长</em></span>
       </li>
       <li v-if="more" class="member more" :class="{ unpaid: moreUnpaid }">
         <span class="dot num" aria-hidden="true">+{{ more }}</span>
         <span class="who">还有 {{ more }} 人</span>
-        <span class="paid">{{ moreUnpaid ? `${moreUnpaid} 人待付` : '已付款' }}</span>
+        <span class="paid" :class="{ yes: !moreUnpaid }"><span class="word">{{ moreUnpaid ? `${moreUnpaid} 人待付` : '已付款' }}</span></span>
       </li>
       <li v-for="i in state === 'open' ? (crowd ? Math.min(empty, 1) : empty) : 0" :key="`e${i}`" class="seat">
         <!-- 空位就是邀请入口 -->
         <button v-if="productId" type="button" class="member vacant" title="邀请朋友" @click="invite(productId, team.teamId)">
           <span class="dot" aria-hidden="true">+</span>
           <span class="who">空位</span>
-          <span class="paid">等人加入</span>
+          <span class="paid yes"><span class="word">等人加入</span></span>
           <span class="visually-hidden">，邀请朋友</span>
         </button>
         <span v-else class="member vacant">
           <span class="dot" aria-hidden="true">?</span>
           <span class="who">虚位以待</span>
-          <span class="paid">等人加入</span>
+          <span class="paid yes"><span class="word">等人加入</span></span>
         </span>
       </li>
     </ul>
@@ -280,7 +282,7 @@ button.vacant .who {
 .tag {
   /* 贴在座位右上角，不和付款状态挤一行 */
   position: absolute;
-  top: -6px;
+  top: -10px;
   right: 8px;
   white-space: nowrap;
   padding: 0 6px;
@@ -336,6 +338,12 @@ button.vacant .who {
     grid-column: 1 / -1;
   }
 }
+/* 按钮占了右边，座位窄一点，五人团才排得进一行 */
+@media (min-width: 861px) {
+  .members:not(:nth-last-child(2)) {
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  }
+}
 @media (min-width: 601px) and (max-width: 720px) {
   .foot {
     grid-column: 1 / -1;
@@ -346,6 +354,7 @@ button.vacant .who {
   .panel {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
+    column-gap: 8px;
     padding: 12px 14px;
   }
   .headline,
@@ -356,26 +365,35 @@ button.vacant .who {
   .members {
     display: flex;
     flex-wrap: wrap;
+    align-items: start;
     gap: 10px 6px;
+    font-size: var(--t-xs);
   }
-  /* 没有邀请按钮、或人多一行放不下时，座位占满整行 */
-  .members:nth-last-child(2),
+  /* 人多时按钮放下面，座位每行五个 */
   .members.many {
     grid-column: 1 / -1;
+    max-width: calc(5 * max(40px, 3em) + 4 * 8px);
+    column-gap: 8px;
   }
   .members.many + .call {
     grid-column: 1 / -1;
   }
   .member,
   button.vacant {
-    grid-template-columns: max(52px, 3.6em);
+    grid-template-columns: max(40px, 3em);
     justify-items: center;
-    gap: 4px;
+    gap: 3px;
     padding: 0;
     border: 0;
     border-radius: 10px;
     background: none;
     text-align: center;
+  }
+  /* 圆点之间的空隙也能点到 */
+  button.vacant::after {
+    content: '';
+    position: absolute;
+    inset: -5px -4px;
   }
   /* 在手机的底色上垫白，才看得出是一格 */
   .more .dot,
@@ -393,50 +411,39 @@ button.vacant .who {
     width: 38px;
     height: 38px;
   }
-  /* 圆点里已经有“我”或首字，名字只留给读屏 */
-  .who {
+  /* 圆点里已经有“我”或编号；付没付款看实心空心，只有没付的才写字 */
+  .who,
+  .yes .word {
     position: absolute;
     width: 1px;
     height: 1px;
+    overflow: hidden;
     clip-path: inset(50%);
   }
   .paid {
     white-space: nowrap;
   }
-  .many .vacant .paid {
-    display: none;
-  }
-  .many .vacant {
-    align-self: start;
-  }
   .tag {
     top: -5px;
-    right: 0;
+    right: -6px;
     padding: 0 4px;
     font-size: 10px;
     line-height: 1.5;
   }
+  /* 没有邀请按钮时，队伍号收到座位右边 */
+  .members:nth-last-child(2):not(.many) + .foot {
+    grid-column: auto;
+    justify-self: end;
+  }
 }
-
-/* 窄手机：三个座位排满一行，邀请按钮放下面 */
-@media (max-width: 359px) {
-  .members.trio,
-  .members.trio + .call {
+/* 最窄的手机右边放不下队伍号 */
+@media (max-width: 345px) {
+  .members:nth-last-child(2) {
     grid-column: 1 / -1;
   }
-}
-
-/* 最窄的手机：五个座位也排在一行，字调大了才换行 */
-@media (max-width: 345px) {
-  .members.many {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(max(42px, 3em), 1fr));
-    gap: 10px 4px;
-    font-size: var(--t-xs);
-  }
-  .many .member,
-  .many button.vacant {
-    grid-template-columns: minmax(0, 1fr);
+  .members:nth-last-child(2):not(.many) + .foot {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 </style>
