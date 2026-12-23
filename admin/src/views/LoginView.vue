@@ -48,12 +48,12 @@ async function submit() {
       <p v-if="session.expired" class="expired" role="status">登录已失效，请重新登录。登录后回到刚才的页面<template v-if="hasDraft()">，没保存的表单会恢复</template>。</p>
       <label class="field">
         <span>用户名</span>
-        <input v-model="username" class="input" autocomplete="username" autocapitalize="off" spellcheck="false" required />
+        <input v-model="username" enterkeyhint="next" class="input" autocomplete="username" autocapitalize="off" spellcheck="false" required />
       </label>
       <label class="field">
         <span>密码</span>
         <span class="secret">
-          <input ref="field" v-model="password" class="input" :type="shown ? 'text' : 'password'" autocomplete="current-password" autocapitalize="off" spellcheck="false" required @input="error = ''" />
+          <input ref="field" v-model="password" enterkeyhint="go" class="input" :type="shown ? 'text' : 'password'" autocomplete="current-password" autocapitalize="off" spellcheck="false" required @input="error = ''" />
           <button type="button" class="peek" :aria-pressed="shown" aria-label="显示密码" @click="shown = !shown">{{ shown ? '隐藏' : '显示' }}</button>
         </span>
       </label>

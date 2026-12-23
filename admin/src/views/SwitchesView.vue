@@ -192,7 +192,7 @@ onMounted(() => {
             </button>
             <output class="percent num">{{ drafts[item.key] === '' ? '未设置' : `${drafts[item.key]}%` }}</output>
           </template>
-          <input v-else v-model="drafts[item.key]" class="input" type="text" :aria-label="item.label" placeholder="没有拦任何渠道" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <input v-else v-model="drafts[item.key]" class="input" type="text" enterkeyhint="done" autocomplete="off" :aria-label="item.label" placeholder="没有拦任何渠道" autocapitalize="off" autocorrect="off" spellcheck="false" />
           <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
             <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
           </div>

@@ -9,6 +9,7 @@ import { useLoader } from '@/loader'
 import { cacheGeneration, recall, remember } from '@/pageCache'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
+import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import { orderView } from '@/orderStatus'
 import { copyText } from '@/copy'
@@ -111,7 +112,9 @@ async function lookup(orderId: string) {
   await load()
 }
 
+const box = ref<InstanceType<typeof SearchBox> | null>(null)
 function submit() {
+  box.value?.done()
   const id = (input.value = pickOrderId(input.value))
   // 订单号没变时地址不会变，直接重新查
   if (id && id === route.query.orderId) return lookup(id)
@@ -212,14 +215,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 <template>
   <div class="readable">
     <form class="toolbar" @submit.prevent="submit">
-      <input
-        v-model="input"
-        class="input search"
-        inputmode="numeric"
-        placeholder="输入 12 位商城订单号"
-        @paste="onPaste"
-        aria-label="订单号"
-      />
+      <SearchBox ref="box" v-model="input" placeholder="输入 12 位商城订单号" label="订单号" digits @paste="onPaste" />
       <button type="submit" class="btn btn-primary" :disabled="loading" :aria-busy="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
       <span class="spacer" />
       <span v-if="!order" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
@@ -309,6 +305,12 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 <style scoped>
 .toolbar .search {
   width: min(100%, 280px);
+}
+@media (max-width: 720px) {
+  .toolbar .search {
+    flex: 1 1 150px;
+    width: auto;
+  }
 }
 
 .summary {

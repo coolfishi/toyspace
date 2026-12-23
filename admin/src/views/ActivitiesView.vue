@@ -524,7 +524,7 @@ useDrafts(load, () => {
       <div class="grid-2 pairs">
         <label class="field full c4">
           <span>活动名称</span>
-          <input v-model="act.activityName" name="activityName" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
+          <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
           <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
         </label>
         <label class="field full-sm c4">
@@ -543,17 +543,17 @@ useDrafts(load, () => {
         </label>
         <label class="field c3">
           <span>成团人数</span>
-          <input v-model.number="act.target" name="target" :aria-invalid="!!actErr.target" class="input" type="number" min="1" max="20" required />
+          <input v-model.number="act.target" name="target" inputmode="numeric" :aria-invalid="!!actErr.target" class="input" type="number" min="1" max="20" required />
           <small v-if="actErr.target" class="bad">{{ actErr.target }}</small>
         </label>
         <label class="field c3">
           <span>每人参与次数</span>
-          <input v-model.number="act.takeLimitCount" name="takeLimitCount" :aria-invalid="!!actErr.takeLimitCount" class="input" type="number" min="1" max="100" required />
+          <input v-model.number="act.takeLimitCount" name="takeLimitCount" inputmode="numeric" :aria-invalid="!!actErr.takeLimitCount" class="input" type="number" min="1" max="100" required />
           <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
         </label>
         <label class="field c3">
           <span>拼团时长（分钟）</span>
-          <input v-model.number="act.validTime" name="validTime" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
+          <input v-model.number="act.validTime" name="validTime" inputmode="numeric" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
           <small v-if="actErr.validTime" class="bad">{{ actErr.validTime }}</small>
           <small v-else>超时未成团会退款。</small>
         </label>
@@ -592,7 +592,7 @@ useDrafts(load, () => {
     <form id="dis-form" class="stack pair-land" novalidate @submit.prevent="saveDiscount" @change="disChange">
       <label class="field">
         <span>优惠名称</span>
-        <input v-model="dis.discountName" name="discountName" :aria-invalid="!!disErr.discountName" class="input" maxlength="64" required />
+        <input v-model="dis.discountName" name="discountName" autocomplete="off" :aria-invalid="!!disErr.discountName" class="input" maxlength="64" required />
         <small v-if="disErr.discountName" class="bad">{{ disErr.discountName }}</small>
       </label>
       <label class="field">
@@ -619,7 +619,7 @@ useDrafts(load, () => {
       </label>
       <label class="field">
         <span>说明（选填）</span>
-        <input v-model="dis.discountDesc" class="input" maxlength="256" />
+        <input v-model="dis.discountDesc" autocomplete="off" enterkeyhint="done" class="input" maxlength="256" />
       </label>
       <div class="preview" aria-live="polite">
         <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>

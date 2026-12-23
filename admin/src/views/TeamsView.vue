@@ -6,6 +6,7 @@ import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import CopyId from '@/components/CopyId.vue'
 import Loading from '@/components/Loading.vue'
+import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
@@ -59,6 +60,12 @@ async function load() {
   memo.restoreScroll()
 }
 
+const box = ref<InstanceType<typeof SearchBox> | null>(null)
+/** 点“查询”或键盘上的搜索：收起手机键盘，露出结果 */
+function submit() {
+  box.value?.done()
+  search()
+}
 function search() {
   page.value = 1
   load()
@@ -114,11 +121,11 @@ useQueryChange(() => {
 </script>
 
 <template>
-  <form class="toolbar" @submit.prevent="search">
+  <form class="toolbar" @submit.prevent="submit">
     <FilterChips v-model="status" :options="options" label="队伍状态" @change="search" />
     <span class="spacer" />
     <div class="find">
-      <input v-model="keyword" class="input search" placeholder="队伍 ID 或活动 ID" aria-label="搜索队伍" />
+      <SearchBox ref="box" v-model="keyword" placeholder="队伍 ID 或活动 ID" label="搜索队伍" digits @clear="search" />
       <button type="submit" class="btn btn-secondary">查询</button>
     </div>
   </form>

@@ -251,18 +251,18 @@ useDrafts(load, () => {
     <form id="sku-form" class="stack pair-land" novalidate @submit.prevent="save" @change="onChange">
       <label class="field">
         <span>商品 ID</span>
-        <input v-model="form.goodsId" name="goodsId" :aria-invalid="!!err.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
+        <input v-model="form.goodsId" name="goodsId" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" :aria-invalid="!!err.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
         <small v-if="err.goodsId" class="bad">{{ err.goodsId }}</small>
           <small v-else>字母、数字、横线，最多 16 位；创建后不能修改。</small>
       </label>
       <label class="field">
         <span>商品名称</span>
-        <input v-model="form.goodsName" name="goodsName" :aria-invalid="!!err.goodsName" class="input" maxlength="128" required />
+        <input v-model="form.goodsName" name="goodsName" autocomplete="off" :aria-invalid="!!err.goodsName" class="input" maxlength="128" required />
         <small v-if="err.goodsName" class="bad">{{ err.goodsName }}</small>
       </label>
       <label class="field">
         <span>原价（元）</span>
-        <input v-model="form.originalPrice" name="originalPrice" :aria-invalid="!!err.originalPrice" class="input" type="number" min="0.01" step="0.01" required />
+        <input v-model="form.originalPrice" name="originalPrice" inputmode="decimal" enterkeyhint="done" :aria-invalid="!!err.originalPrice" class="input" type="number" min="0.01" step="0.01" required />
         <small v-if="err.originalPrice" class="bad">{{ err.originalPrice }}</small>
       </label>
       <label class="field">
