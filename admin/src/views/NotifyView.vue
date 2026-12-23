@@ -11,7 +11,7 @@ import Pager from '@/components/Pager.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
-import { notifyNote, notifyStatus, resendMode } from '@/notifyStatus'
+import { notifyNote, notifyStatus, resendMode, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
 import { resendAll, tallyText, type ResendResult } from '@/resendAll'
 import { toast } from '@/toast'
@@ -86,6 +86,9 @@ const send = async (t: Task) => (await api<{ result: ResendResult }>(`/notify-ta
 
 /** 这一页里能重发的：只在看“失败”或“待重试”时给，免得在全部里误点 */
 const resendable = computed(() => (status.value === '3' || status.value === '2' ? (data.value?.list ?? []).filter((t) => String(t.notify_status) === status.value && resendMode(t)) : []))
+/** 发送途中条数一直在变，说明停在开始时的样子 */
+const held = ref<ReturnType<typeof undelivered>>(null)
+const digest = computed(() => (batch.value ? held.value : undelivered(resendable.value)))
 /** 全部重发走到哪了；null 是没在发 */
 const batch = ref<{ done: number; total: number; stopping: boolean } | null>(null)
 let left = false
@@ -94,6 +97,7 @@ onBeforeUnmount(() => (left = true))
 async function retryAll() {
   const tasks = resendable.value.filter((t) => !retrying.value.has(t.id))
   if (batch.value || !tasks.length) return
+  held.value = undelivered(resendable.value)
   batch.value = { done: 0, total: tasks.length, stopping: false }
   const tally = await resendAll(
     tasks,
@@ -169,6 +173,7 @@ useQueryChange(() => {
     </p>
     <button v-if="batch" type="button" class="btn btn-secondary" :disabled="batch.stopping" @click="batch.stopping = true">停下</button>
     <button v-else type="button" class="btn btn-secondary" @click="retryAll">全部重发</button>
+    <p v-if="digest" class="digest"><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
     <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
   </div>
 
@@ -326,9 +331,10 @@ useQueryChange(() => {
 .batch {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 4px 12px;
   margin-bottom: 14px;
   padding: 8px 8px 8px 16px;
   border-radius: 12px;
@@ -338,6 +344,17 @@ useQueryChange(() => {
 }
 .batch p {
   margin: 0;
+}
+.batch .digest {
+  flex: 1 0 100%;
+  padding: 0 8px 4px 0;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+/* 放不下时整句换行 */
+.digest span {
+  display: inline-block;
 }
 .batch .track {
   position: absolute;
