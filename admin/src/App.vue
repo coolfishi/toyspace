@@ -6,6 +6,7 @@ import { clearDrafts } from './formDraft'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
+import { clearNavTodo, navTodo, refreshNavTodo, todoText } from './todoCounts'
 import { dismissToast, holdToasts, releaseToasts, toasts } from './toast'
 
 const route = useRoute()
@@ -72,6 +73,20 @@ const shortName: Record<string, string> = { '/orders': '订单', '/teams': '队�
 const inTabs = (path: string) => tabs.some((t) => t.to === path)
 
 watch(() => route.fullPath, () => (navOpen.value = false))
+
+// 待办数标在导航上，不在概览页也看得到。概览自己会带回这两个数，不另查
+const todoOf = (to: string) => (to === '/orders' ? navTodo.refunds : to === '/notify' ? navTodo.notifies : 0)
+const countTodo = () => {
+  if (inShell.value && route.path !== '/') void refreshNavTodo()
+}
+watch([() => route.path, inShell], countTodo, { immediate: true })
+watch(() => session.token, (t) => t || clearNavTodo())
+const todoTimer = setInterval(countTodo, 300_000)
+document.addEventListener('visibilitychange', countTodo)
+onBeforeUnmount(() => {
+  clearInterval(todoTimer)
+  document.removeEventListener('visibilitychange', countTodo)
+})
 
 // 登录成功等跳转后，原来的按钮没了、焦点掉到页面开头；接到正文上，再按 Tab 就从内容开始
 watch(
@@ -141,6 +156,7 @@ function logout() {
           <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current" :class="{ 'in-tabs': inTabs(item.to) }">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
+            <span v-if="todoOf(item.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(item.to)) }}</span><span class="visually-hidden">，{{ todoOf(item.to) }} 条待处理</span></span>
           </RouterLink>
         </div>
       </nav>
@@ -153,6 +169,7 @@ function logout() {
       <header class="top">
         <button type="button" class="menu" :aria-label="navOpen ? '关闭导航' : '打开导航'" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          <span v-if="navTodo.refunds || navTodo.notifies" class="spot" aria-hidden="true" />
         </button>
         <h1>{{ route.meta.title }}</h1>
         <button v-if="freshness.run && freshness.at" type="button" class="fresh" :class="{ busy: freshness.busy, failed: freshness.failed }" :aria-label="`刷新，${freshText}`" :disabled="freshness.busy" @click="freshness.run()">
@@ -169,11 +186,11 @@ function logout() {
     </div>
     <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
       <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" exact-active-class="on">
-        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg></span>
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg><span v-if="todoOf(t.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(t.to)) }}</span><span class="visually-hidden">，{{ todoOf(t.to) }} 条待处理</span></span></span>
         {{ shortName[t.to] ?? t.name }}
       </RouterLink>
       <button type="button" class="tab" :class="{ on: navOpen || !inTabs(route.path) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
-        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg></span>
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
         更多
       </button>
     </nav>
@@ -326,6 +343,30 @@ nav {
   background: var(--sticker);
 }
 
+.pill {
+  min-width: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.spot {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
 .as-btn {
   border: 0;
   background: transparent;
@@ -389,6 +430,7 @@ nav {
 }
 
 .menu {
+  position: relative;
   display: none;
   border: 0;
   background: transparent;
@@ -670,6 +712,20 @@ nav {
     border-radius: 9px;
     transition: background 0.2s;
   }
+  .tab-icon {
+    position: relative;
+  }
+  .tab .pill {
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    min-width: 18px;
+    margin-left: 8px;
+    padding: 0 5px;
+    font-size: 0.6875rem;
+    line-height: 18px;
+    box-shadow: 0 0 0 2px var(--panel);
+  }
   .tab svg {
     fill: none;
     stroke: currentColor;
@@ -737,6 +793,15 @@ nav {
   .side nav .link.current {
     background: var(--sticker);
   }
+  /* 贴在右上角，不占文字的地方 */
+  .side nav .link {
+    position: relative;
+  }
+  .side nav .pill {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+  }
   .side-foot {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -773,6 +838,12 @@ nav {
   }
   .tab-icon {
     width: 36px;
+  }
+  /* 文字在右边，数字挪到图标左上角 */
+  .tab .pill {
+    left: auto;
+    right: 50%;
+    margin: 0 6px 0 0;
   }
   .side {
     padding-bottom: calc(56px + env(safe-area-inset-bottom));

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { setNavTodo } from '@/todoCounts'
 import { api, fmtCount, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -82,6 +83,9 @@ function dccView(d: Overview['dcc'][number]): { text: string; tone?: Tone } {
 /** 切量没放满，多半是灰度时忘了调回来 */
 const cut = computed(() => data.value?.dcc.find((d) => d.key === 'cutRange' && buyerImpact(d, d.value)))
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
+
+// 导航上的待办数和这里的“需要处理”是同一份
+watch(data, (d) => d && setNavTodo(d.pendingRefunds, d.failedNotifies))
 
 onMounted(load)
 </script>
