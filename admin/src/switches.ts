@@ -1,0 +1,58 @@
+export interface SwitchItem {
+  key: string
+  label: string
+  kind: 'switch' | 'range' | 'text' | string
+  on?: string
+  off?: string
+  value: string | null
+}
+
+/** 黑名单按“来源加渠道”记，例如 s02c02；中文逗号、顿号、空格和换行都当分隔 */
+export const parseChannels = (text: string | null | undefined) => [
+  ...new Set((text ?? '').split(/[\s,，、;；]+/).filter(Boolean)),
+]
+
+/** 切量 0% 时仍有约 1% 的用户在范围里（拼团服务按“小于等于”判断），不说成一个都没有 */
+const cutText = (value: string) => (Number(value) <= 0 ? '几乎所有用户都不能参与拼团' : `只有约 ${Number(value)}% 的用户能参与拼团`)
+
+const ownBlocked = (value: string | null, own: string[]) => parseChannels(value).filter((c) => own.includes(c))
+
+/** 正在影响买家的设置；own 是商城自己的“来源加渠道”。没有影响返回空 */
+export function buyerImpact(item: SwitchItem, value: string | null, own: string[] = []): string {
+  if (item.key === 'downgradeSwitch' && value === item.on) return '所有用户都不能参与拼团'
+  if (item.key === 'cutRange' && value && Number(value) < 100) return cutText(value)
+  if (item.key === 'scBlacklist' && ownBlocked(value, own).length) return `商城自己的渠道 ${ownBlocked(value, own).join('、')} 在名单里，买家付款后会被自动退款`
+  return ''
+}
+
+/** 不影响买家，但少了保护，值得留意 */
+export function guardOff(item: SwitchItem): string {
+  if (item.key === 'rateLimiterSwitch' && item.value === item.off) return '拼团查询没有限速'
+  if (item.key === 'cacheSwitch' && item.value === item.off) return '每次查询都直接读数据库'
+  return ''
+}
+
+export interface Ask {
+  title: string
+  action: string
+  body: string
+}
+
+/** 会影响买家或去掉保护的改动，保存前要确认；不用确认返回 null */
+export function confirmFor(item: SwitchItem, value: string, own: string[] = []): Ask | null {
+  if (item.key === 'downgradeSwitch' && value === item.on)
+    return { title: '开启降级？', action: '开启降级', body: '开启后，所有用户都无法查看拼团价和参与拼团，直到手动关闭。已经付款的照常成团。' }
+  if (item.key === 'cutRange' && Number(value) < 100)
+    return {
+      title: `切量比例改为 ${value}%？`,
+      action: `改为 ${value}%`,
+      body: `现在是 ${item.value ? `${item.value}%` : '未设置'}。改为 ${value}% 后，${cutText(value)}。已经付款的照常成团。`,
+    }
+  if (item.key === 'scBlacklist') {
+    const mine = ownBlocked(value, own)
+    if (mine.length)
+      return { title: '拦住商城自己的渠道？', action: '仍要拦住', body: `${mine.join('、')} 是这个商城正在用的渠道。拦住后，买家还能付款，但付完会被自动退款，成不了团。` }
+  }
+  if (item.key === 'rateLimiterSwitch' && value === item.off) return { title: '关闭限流？', action: '关闭限流', body: '关闭后，拼团查询接口不再按用户限速。' }
+  return null
+}

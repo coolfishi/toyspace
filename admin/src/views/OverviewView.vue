@@ -6,6 +6,7 @@ import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
+import { buyerImpact } from '@/switches'
 import { usePhone } from '@/media'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
@@ -78,6 +79,8 @@ function dccView(d: Overview['dcc'][number]): { text: string; tone?: Tone } {
   const tone = d.key === 'downgradeSwitch' ? (on ? 'danger' : 'muted') : on ? 'ok' : 'muted'
   return { text: on ? '已开启' : '已关闭', tone }
 }
+/** 切量没放满，多半是灰度时忘了调回来 */
+const cut = computed(() => data.value?.dcc.find((d) => d.key === 'cutRange' && buyerImpact(d, d.value)))
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
 
 onMounted(load)
@@ -92,6 +95,10 @@ onMounted(load)
     <div v-if="downgraded" class="alert" role="alert">
       降级开关已开启，用户现在无法参与拼团。
       <RouterLink to="/switches">去运行开关关闭</RouterLink>
+    </div>
+    <div v-else-if="cut" class="alert warn" role="note">
+      切量比例是 {{ cut.value }}%，{{ buyerImpact(cut, cut.value) }}。
+      <RouterLink to="/switches">去运行开关调整</RouterLink>
     </div>
     <div v-if="!data.integrations.alipay || !data.integrations.wechat" class="alert warn" role="note">
       <template v-if="!data.integrations.wechat">微信登录未配置，用户无法登录商城。</template>

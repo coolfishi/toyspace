@@ -5,6 +5,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { useLoader } from '@/loader'
+import { buyerImpact, confirmFor, guardOff, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
 
 interface Item {
@@ -21,7 +22,16 @@ const items = ref<Item[]>([])
 const drafts = ref<Record<string, string>>({})
 const saving = ref<string | null>(null)
 const failed = ref('')
-const pending = ref<{ item: Item; value: string } | null>(null)
+const pending = ref<{ item: Item; value: string; ask: Ask } | null>(null)
+/** 商城自己在用的“来源加渠道”，拦住它要提醒；读不到就不提醒，不影响改开关 */
+const own = ref<string[]>([])
+async function loadOwn() {
+  try {
+    own.value = [...new Set((await api<{ source: string; channel: string }[]>('/skus')).map((s) => s.source + s.channel))]
+  } catch {
+    own.value = []
+  }
+}
 
 const dirty = (item: Item) => drafts.value[item.key] !== (item.value ?? '')
 
@@ -54,29 +64,17 @@ function recheck() {
 }
 onBeforeUnmount(() => clearTimeout(timer))
 
-/** 正在影响用户的设置，写在那一行里，也汇总到最上面 */
-function impact(item: Item) {
-  if (item.key === 'downgradeSwitch' && item.value === item.on) return '所有用户都不能参与拼团'
-  if (item.key === 'cutRange' && item.value && Number(item.value) < 100) return Number(item.value) <= 0 ? '所有用户都不能参与拼团' : `只有 ${item.value}% 的用户能参与拼团`
-  if (item.key === 'rateLimiterSwitch' && item.value === item.off) return '拼团查询没有限速'
-  return ''
-}
+const impact = (item: Item) => buyerImpact(item, item.value, own.value)
+/** 影响买家的排前面，写在那一行里，也汇总到最上面 */
 const impacts = computed(() => items.value.filter(impact))
+const notes = computed(() => items.value.filter((i) => !impact(i) && guardOff(i)))
 
-/** 弹窗的标题和按钮直接写会发生什么 */
-const ask = computed(() => {
-  const p = pending.value
-  if (!p) return { title: '', action: '' }
-  if (p.item.key === 'downgradeSwitch') return { title: '开启降级？', action: '开启降级' }
-  if (p.item.key === 'cutRange') return { title: `切量比例改为 ${p.value}%？`, action: `改为 ${p.value}%` }
-  return { title: '关闭限流？', action: '关闭限流' }
-})
-
-/** 降级开启、切量调低这类会直接影响用户的改动，先确认 */
-function request(item: Item, value: string) {
+/** 会影响买家的改动先确认；黑名单先整理成英文逗号 */
+function request(item: Item, raw: string) {
   failed.value = ''
-  const risky = (item.key === 'downgradeSwitch' && value === item.on) || (item.key === 'cutRange' && Number(value) < 100) || (item.key === 'rateLimiterSwitch' && value === item.off)
-  if (risky) pending.value = { item, value }
+  const value = item.kind === 'text' ? parseChannels(raw).join(',') : raw
+  const ask = confirmFor(item, value, own.value)
+  if (ask) pending.value = { item, value, ask }
   else apply(item, value)
 }
 
@@ -102,6 +100,13 @@ async function apply(item: Item, value: string) {
   }
 }
 
+/** 后台给的说明里，这两条没讲清后果 */
+const hint = (item: Item) => {
+  if (item.key === 'scBlacklist') return `名单里的渠道付款后不能成团，会自动退款。写法是来源加渠道，多个用逗号隔开${own.value.length ? `；商城自己是 ${own.value.join('、')}` : ''}。`
+  if (item.key === 'cacheSwitch') return '开启时活动和优惠配置走缓存；关闭后每次都读数据库，会慢一些。'
+  return item.hint
+}
+
 /** 加减一格；没设置过的从 0 起 */
 function nudge(item: Item, by: number) {
   drafts.value[item.key] = String(Math.min(100, Math.max(0, Number(drafts.value[item.key] || 0) + by)))
@@ -124,7 +129,10 @@ function onSlideEnd(e: TouchEvent, item: Item) {
   if (dy > 24 && dy > dx * 2) setTimeout(() => (drafts.value[item.key] = before))
 }
 
-onMounted(load)
+onMounted(() => {
+  load()
+  loadOwn()
+})
 </script>
 
 <template>
@@ -136,13 +144,14 @@ onMounted(load)
   <template v-else>
   <p class="now" :class="{ alert: impacts.length }" role="status">
     <template v-if="impacts.length"><b>拼团受影响</b><span v-for="i in impacts" :key="i.key">{{ i.label }}：{{ impact(i) }}</span></template>
-    <template v-else><b>拼团正常开放</b><span>所有用户都能参与，限流已开启</span></template>
+    <template v-else><b>拼团正常开放</b><span v-if="!notes.length">所有用户都能参与，限流已开启</span></template>
+    <span v-for="i in notes" :key="i.key">{{ i.label }}已关：{{ guardOff(i) }}</span>
   </p>
   <ul class="list">
     <li v-for="item in items" :key="item.key" :class="{ hot: impact(item) }">
       <div class="text">
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
-        <p class="muted">{{ item.hint }}</p>
+        <p class="muted">{{ hint(item) }}</p>
       </div>
       <div class="control" :class="{ wide: item.kind !== 'switch' }" :aria-busy="saving === item.key">
         <template v-if="item.kind === 'switch'">
@@ -182,12 +191,13 @@ onMounted(load)
             </button>
             <output class="percent num">{{ drafts[item.key] === '' ? '未设置' : `${drafts[item.key]}%` }}</output>
           </template>
-          <input v-else v-model="drafts[item.key]" class="input" type="text" :aria-label="item.label" />
+          <input v-else v-model="drafts[item.key]" class="input" type="text" :aria-label="item.label" placeholder="没有拦任何渠道" autocapitalize="off" autocorrect="off" spellcheck="false" />
           <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
             <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
           </div>
           <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)">{{ saving === item.key ? '保存中' : '保存' }}</button>
           <p v-if="dirty(item) && saving !== item.key" class="unsaved">
+            <b v-if="item.kind === 'text' && buyerImpact(item, drafts[item.key], own)">{{ buyerImpact(item, drafts[item.key], own) }}。</b>
             还没保存，现在是 {{ item.value ? `${item.value}${item.kind === 'range' ? '%' : ''}` : '空' }}
             <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
           </p>
@@ -197,14 +207,12 @@ onMounted(load)
   </ul>
   </template>
 
-  <AdminModal :open="!!pending" :title="ask.title" :busy="!!saving" @close="pending = null">
-    <p v-if="pending?.item.key === 'downgradeSwitch'">开启降级后，所有用户都无法查看拼团价和参与拼团，直到手动关闭。</p>
-    <p v-else-if="pending?.item.key === 'cutRange'">切量比例现在是 {{ pending?.item.value || '未设置' }}{{ pending?.item.value ? '%' : '' }}。改为 {{ pending?.value }}% 后，{{ Number(pending?.value) <= 0 ? '所有用户都无法参与拼团' : '其余用户将无法参与拼团' }}。</p>
-    <p v-else>关闭限流后，拼团查询接口不再按用户限速。</p>
+  <AdminModal :open="!!pending" :title="pending?.ask.title ?? ''" :busy="!!saving" @close="pending = null">
+    <p>{{ pending?.ask.body }}</p>
     <p v-if="failed" class="error-line failed" role="alert">{{ failed }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="!!saving" @click="pending = null">取消</button>
-      <button type="button" class="btn btn-danger" :disabled="!!saving" @click="pending && apply(pending.item, pending.value)">{{ saving ? '保存中' : ask.action }}</button>
+      <button type="button" class="btn btn-danger" :disabled="!!saving" @click="pending && apply(pending.item, pending.value)">{{ saving ? '保存中' : pending?.ask.action }}</button>
     </template>
   </AdminModal>
 </template>
@@ -337,6 +345,9 @@ code {
   background: var(--violet-mist);
   color: var(--violet);
   font-weight: 700;
+}
+.unsaved b {
+  display: block;
 }
 .unsaved {
   grid-column: 1 / -1;
