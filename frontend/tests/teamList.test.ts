@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Team } from '@/types'
-import { mergeTeams } from '@/utils/teamList'
+import { fillSlots, mergeTeams } from '@/utils/teamList'
 
 const NOW = 1_800_000_000_000
 const H = 3_600_000
@@ -42,5 +42,23 @@ describe('刷新正在拼团的列表', () => {
     const old = [team('A', { validEndTime: NOW - 1 }), team('B')]
     expect(ids(mergeTeams(old, [team('B')], null, null, NOW))).toBe('B')
     expect(ids(mergeTeams(old, [team('B')], null, 'A', NOW))).toBe('AB')
+  })
+})
+
+describe('首页拼团的位置', () => {
+  const before = [team('A'), team('B'), team('C'), team('D')]
+
+  it('还在的不换位置，新来的顶替走掉的', () => {
+    const fresh = [team('D', { lockCount: 2 }), team('E'), team('B')]
+    const next = fillSlots(before, fresh, 4, null, NOW)
+    expect(ids(next)).toBe('EBD')
+    expect(next[2].lockCount).toBe(2)
+  })
+
+  it('正停着的那张没到期就不换走，总数不超', () => {
+    const fresh = [team('E'), team('F'), team('G'), team('H')]
+    expect(ids(fillSlots(before, fresh, 4, 'B', NOW))).toBe('EBFG')
+    expect(ids(fillSlots([team('B', { validEndTime: NOW })], fresh, 4, 'B', NOW))).toBe('EFGH')
+    expect(ids(fillSlots([], fresh, 4, null, NOW))).toBe('EFGH')
   })
 })

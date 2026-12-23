@@ -8,9 +8,11 @@ import ProductCard from '@/components/ProductCard.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { useNow } from '@/composables/useNow'
+import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { recall, remember } from '@/utils/pageCache'
+import { fillSlots } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId } from '@/types'
 import { characterName, endsSoon, formatCountdown } from '@/utils/format'
 
@@ -90,6 +92,7 @@ const seenTeams = recall<ActiveTeam[] | null>('home-teams')
 const teams = ref<ActiveTeam[] | null>(seenTeams ?? null)
 const teamsState = ref<'loading' | 'ready' | 'error'>(seenTeams === undefined ? 'loading' : 'ready')
 const teamsError = ref('')
+const TEAM_SLOTS = 4
 
 // 占位张数用上次看到的团数，多数时候加载完高度不变，下面的内容不跳
 const COUNT_KEY = 'toyspace.home.teams'
@@ -103,10 +106,12 @@ function lastCount() {
 }
 const skeletonCount = lastCount()
 
+let freshAt = 0
 async function loadTeams() {
   teamsState.value = 'loading'
   try {
-    teams.value = await api.listActiveTeams(4)
+    teams.value = await api.listActiveTeams(TEAM_SLOTS)
+    freshAt = Date.now()
     teamsState.value = 'ready'
     try {
       localStorage.setItem(COUNT_KEY, String(teams.value?.length ?? 1))
@@ -130,15 +135,50 @@ useBackOnline(() => {
   if (teamsState.value === 'error') loadTeams()
 })
 
-/** 悄悄换成最新的拼团：离开一阵子回来，或看着看着有团到点了 */
-async function refreshTeams() {
-  if (teamsState.value !== 'ready') return
-  try {
-    teams.value = await api.listActiveTeams(4)
-  } catch {
-    // 没换成就留着原来的，到点的团会自己收起来
-  }
+/** 鼠标或键盘焦点停着的那张卡，刷新时不换走 */
+function pinnedTeam(): string | null {
+  const strip = teamsSection.value
+  const card =
+    strip?.querySelector<HTMLElement>('.team-card:focus-visible') ??
+    (window.matchMedia?.('(hover: hover)').matches ? strip?.querySelector<HTMLElement>('.team-card:hover') : null)
+  return card?.dataset.team ?? null
 }
+
+/** 悄悄换成最新的拼团：离开一阵子回来、看着看着有团到点了，或一直停在这一段 */
+let refreshing: Promise<void> | null = null
+function refreshTeams(): Promise<void> {
+  if (teamsState.value !== 'ready') return Promise.resolve()
+  refreshing ??= api
+    .listActiveTeams(TEAM_SLOTS)
+    .then((fresh) => {
+      teams.value = fresh && fillSlots(teams.value ?? [], fresh, TEAM_SLOTS, pinnedTeam())
+      freshAt = Date.now()
+    })
+    // 没换成就留着原来的，到点的团会自己收起来
+    .catch(() => undefined)
+    .finally(() => (refreshing = null))
+  return refreshing
+}
+
+// 这一段在屏幕里时每半分钟更新一次人数；滑走或切到后台就不查
+const TEAMS_EVERY_MS = 30_000
+const teamsSection = ref<HTMLElement | null>(null)
+const teamsWatcher = usePolling(async () => {
+  if (!document.hidden && Date.now() - freshAt >= TEAMS_EVERY_MS / 2) await refreshTeams()
+  return false
+}, TEAMS_EVERY_MS)
+let teamsSeen: IntersectionObserver | undefined
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined' || !teamsSection.value) return
+  teamsSeen = new IntersectionObserver(
+    ([e]) =>
+      e.isIntersecting ? teamsWatcher.start(freshAt > 0 && Date.now() - freshAt >= TEAMS_EVERY_MS) : teamsWatcher.stop(),
+    // 压在顶栏后面的不算看得见
+    { rootMargin: '-80px 0px 0px' },
+  )
+  teamsSeen.observe(teamsSection.value)
+})
+onBeforeUnmount(() => teamsSeen?.disconnect())
 useFreshOnReturn(refreshTeams)
 watch(
   () => liveTeams.value.length,
@@ -242,7 +282,7 @@ watch(
     </EmptyPanel>
   </section>
 
-  <section id="teams" class="teams" aria-labelledby="teams-title">
+  <section id="teams" ref="teamsSection" class="teams" aria-labelledby="teams-title">
     <div class="container">
       <div class="teams-head">
         <h2 id="teams-title">正在拼团</h2>
@@ -273,6 +313,7 @@ watch(
           <RouterLink
             :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
+            :data-team="t.teamId"
             :class="findProduct(t.productId)?.category"
           >
             <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
@@ -280,7 +321,7 @@ watch(
               <span class="team-name">{{ characterName(findProduct(t.productId)!) }}</span>
               <span class="team-meta">
                 <!-- 十人以上的大团只写还差几人 -->
-                <span v-if="t.targetCount <= 10" class="seats" aria-hidden="true">
+                <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
                 <span class="left">还差 {{ t.targetCount - t.lockCount }} 人</span>
@@ -699,6 +740,22 @@ h2 {
   list-style: none;
 }
 
+.team-strip li {
+  display: grid;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 换上来的新团淡入，看得出这里变了 */
+  .team-strip li {
+    animation: team-in 0.3s ease-out;
+  }
+  @keyframes team-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 /* 拼团票：左边票根是手办，右边副券撕线，上下各咬一个半圆缺口 */
 .team-card {
   --series: var(--naruto);
@@ -780,6 +837,17 @@ h2 {
   height: 12px;
   border-radius: 4px;
   border: 2px solid var(--series);
+}
+
+.seats.many {
+  gap: 2px;
+  margin-right: 5px;
+}
+
+.seats.many i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }
 
 .seats i.on {
@@ -979,6 +1047,19 @@ h2 {
   }
   .hero-actions {
     margin-top: 14px;
+  }
+}
+
+/* 卡片窄的时候座位格一行放不下，旁边已经写了还差几人 */
+@media (max-width: 480px), (min-width: 721px) and (max-width: 960px) {
+  .seats.lots {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .seats.many {
+    display: none;
   }
 }
 

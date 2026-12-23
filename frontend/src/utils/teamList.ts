@@ -35,3 +35,15 @@ export function mergeTeams(
   const shown = new Set(before.map((t) => t.teamId))
   return [...kept, ...fresh.filter((t) => !shown.has(t.teamId))]
 }
+
+/**
+ * 首页固定几个位置：还在的团不换位置，新来的顶替走掉的，正要点的那张不会变成别的团。
+ * pinned 是鼠标或键盘焦点停着的那个，没到期就先不换走。
+ */
+export function fillSlots<T extends Team>(before: T[], fresh: T[], size: number, pinned: string | null = null, now = Date.now()): T[] {
+  const latest = new Map(fresh.map((t) => [t.teamId, t]))
+  const shown = new Set(before.map((t) => t.teamId))
+  const incoming = fresh.filter((t) => !shown.has(t.teamId))
+  const slots = before.map((t) => latest.get(t.teamId) ?? (t.teamId === pinned && t.validEndTime > now ? t : incoming.shift()))
+  return [...slots, ...incoming].filter((t): t is T => !!t).slice(0, size)
+}
