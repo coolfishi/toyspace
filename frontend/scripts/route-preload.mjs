@@ -12,6 +12,8 @@ export function preloadForPath(base, files, path) {
   const view = product ? 'product' : rest === '' ? 'home' : rest
   const list = Object.prototype.hasOwnProperty.call(files, view) ? files[view].slice() : []
   if (product) list.push('art/' + product[1] + '-1.webp')
+  // 首屏的三件，和 HomeView 里的 heroProducts 一致。登录页的配图不提前，会拖慢表单出来
+  if (view === 'home') list.push('art/JJ-01-1.webp', 'art/NR-01-1.webp', 'art/JJ-02-1.webp')
   return list
 }
 
@@ -23,7 +25,8 @@ function insert(base, files, pick) {
     if (/\.css$/.test(f)) l.as = 'style'
     if (/\.webp$/.test(f)) {
       l.as = 'image'
-      l.setAttribute('fetchpriority', 'high')
+      // 商品页的主图最要紧；其他页的配图排在脚本后面
+      if (/products\//.test(location.pathname)) l.setAttribute('fetchpriority', 'high')
     } else l.crossOrigin = ''
     l.href = base + f
     document.head.appendChild(l)

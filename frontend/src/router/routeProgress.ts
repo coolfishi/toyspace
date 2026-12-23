@@ -33,6 +33,17 @@ export function setupRouteProgress(router: Router) {
   router.onError(done)
 }
 
+/** 等屏幕里的图片到齐，最多等 4 秒，免得和它们抢网速 */
+function visibleImages() {
+  const waiting = Array.from(document.images)
+    .filter((img) => {
+      const { top, bottom } = img.getBoundingClientRect()
+      return !img.complete && bottom > 0 && top < window.innerHeight
+    })
+    .map((img) => new Promise((resolve) => ['load', 'error'].forEach((type) => img.addEventListener(type, resolve, { once: true }))))
+  return Promise.race([Promise.all(waiting), new Promise((resolve) => setTimeout(resolve, 4000))])
+}
+
 /** 当前页显示后，趁空闲把其他页面的脚本先取来（合计三十多 KB），点了就能换页。省流量模式下不取 */
 export function preloadPages(router: Router) {
   const { connection } = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
@@ -50,6 +61,8 @@ export function preloadPages(router: Router) {
     }
   }
   const idle = () => (window.requestIdleCallback ? window.requestIdleCallback(() => void run(), { timeout: 3000 }) : setTimeout(run, 1200))
-  if (document.readyState === 'complete') idle()
-  else window.addEventListener('load', idle, { once: true })
+  // load 事件会早于页面挂载，要等首个页面画出来、图片插进去再看
+  const start = () => router.isReady().then(() => setTimeout(() => void visibleImages().then(idle), 100), () => {})
+  if (document.readyState === 'complete') void start()
+  else window.addEventListener('load', () => void start(), { once: true })
 }
