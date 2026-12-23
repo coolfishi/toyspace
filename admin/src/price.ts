@@ -38,3 +38,30 @@ export function priceDoubt(now: Selling, was: Selling | null): string {
   if (was && was.group !== null && now.group !== null && farOff(was.group, now.group)) return '拼团价和现在差了一倍以上'
   return ''
 }
+
+type Rule = { market_plan: string | null; market_expr: string | null }
+export interface PriceRow {
+  id: string
+  name: string
+  single: number
+  was: number | null
+  /** 规则没填好时是 null */
+  now: number | null
+}
+/** 同一批商品，换规则前后各卖多少 */
+export function priceRows(skus: { goods_id: string; goods_name: string; original_price: number | string }[], was: Rule | null, now: Rule | null): PriceRow[] {
+  return skus.map((s) => {
+    const single = Number(s.original_price)
+    const at = (r: Rule | null) => (r ? groupPrice(single, r.market_plan, r.market_expr) : null)
+    return { id: s.goods_id, name: s.goods_name, single, was: at(was), now: at(now) }
+  })
+}
+/** 几件里只要有一件看着不对就说，指出是哪件 */
+export function rowsDoubt(rows: PriceRow[]): string {
+  for (const r of rows) {
+    if (r.now === r.was) continue
+    const why = priceDoubt({ single: r.single, group: r.now }, { single: r.single, group: r.was })
+    if (why) return `“${r.name}”${why}`
+  }
+  return ''
+}
