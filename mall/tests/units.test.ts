@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { checkMarketExpr } from '../src/admin/validate.js'
+import { Check, checkMarketExpr } from '../src/admin/validate.js'
 import { signToken, verifyToken } from '../src/tokens.js'
 import { checkSignature, parseMessage, textReply } from '../src/wechat.js'
 
@@ -53,5 +53,38 @@ describe('优惠表达式', () => {
     expect(() => checkMarketExpr('MJ', '10,100')).toThrow(/减免小于门槛/)
     expect(() => checkMarketExpr('ZK', '1.2')).toThrow()
     expect(() => checkMarketExpr('XX', '1')).toThrow()
+  })
+})
+
+describe('金额校验', () => {
+  const money = (v: unknown) => new Check({ price: v }).money('price', '商品价格')
+
+  it.each([19.99, 299.9, 10.03, 0.01, 199, 99_999_999])('接受 %s（数字与字符串）', (v) => {
+    expect(money(v)).toBe(v)
+    expect(money(String(v))).toBe(v)
+  })
+
+  it('0.01 到 1000.00 的每一分都接受', () => {
+    const rejected: string[] = []
+    for (let cents = 1; cents <= 100_000; cents++) {
+      const s = `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
+      try {
+        money(s)
+        money(Number(s))
+      } catch {
+        rejected.push(s)
+      }
+    }
+    expect(rejected).toEqual([])
+  })
+
+  it.each([1.234, 0.001, 19.999, 99_999_998.991])('拒绝超过两位小数的 %s', (v) => {
+    expect(() => money(v)).toThrow('商品价格最多两位小数。')
+    expect(() => money(String(v))).toThrow('商品价格最多两位小数。')
+  })
+
+  it.each([0, -1, 100_000_000, 'abc', '', undefined])('拒绝超出范围或非数字的 %s', (v) => {
+    expect(() => money(v)).toThrow('商品价格应大于 0。')
+    expect(() => money(String(v))).toThrow('商品价格应大于 0。')
   })
 })
