@@ -74,31 +74,6 @@ defineExpose({
 </script>
 
 <template>
-  <section class="recent orders" aria-labelledby="recent-orders">
-    <div class="top">
-      <h2 id="recent-orders">最近订单</h2>
-      <RouterLink to="/orders">全部订单</RouterLink>
-    </div>
-    <p v-if="orders.error" class="none" role="alert">没有加载出来：{{ orders.error }} <button type="button" class="btn btn-link" @click="loadOrders()">重试</button></p>
-    <div v-else-if="!orders.rows" class="ghost" role="status">
-      <span class="visually-hidden">正在加载最近订单</span>
-      <i v-for="i in 6" :key="i" aria-hidden="true" />
-    </div>
-    <p v-else-if="!orders.rows.length" class="none">还没有订单。</p>
-    <ul v-else>
-      <li v-for="o in orders.rows" :key="o.order_id">
-        <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="line">
-          <GoodsThumb :id="o.product_id" />
-          <span class="name">{{ o.product_name }}</span>
-          <span class="muted kind">{{ o.market_type === 1 ? '拼团' : '单独购买' }}</span>
-          <span class="state"><Badge :tone="orderView(o).tone" :label="orderView(o).label" /></span>
-          <span class="num sum">{{ fmtMoney(o.pay_amount) }}</span>
-          <time class="muted num">{{ fmtShortTime(o.order_time) }}</time>
-        </RouterLink>
-      </li>
-    </ul>
-  </section>
-
   <section class="recent teams" aria-labelledby="recent-teams">
     <div class="top">
       <h2 id="recent-teams">进行中的队伍</h2>
@@ -121,6 +96,31 @@ defineExpose({
           </span>
           <span class="muted num">{{ t.team_id }}</span>
           <span class="num end remain" :class="{ soon: ends(t).soon }" :title="`${fmtShortTime(t.valid_end_time)} 截止`">{{ ends(t).remain ? `剩 ${ends(t).remain}` : '刚刚到期' }}</span>
+        </RouterLink>
+      </li>
+    </ul>
+  </section>
+
+  <section class="recent orders" aria-labelledby="recent-orders">
+    <div class="top">
+      <h2 id="recent-orders">最近订单</h2>
+      <RouterLink to="/orders">全部订单</RouterLink>
+    </div>
+    <p v-if="orders.error" class="none" role="alert">没有加载出来：{{ orders.error }} <button type="button" class="btn btn-link" @click="loadOrders()">重试</button></p>
+    <div v-else-if="!orders.rows" class="ghost" role="status">
+      <span class="visually-hidden">正在加载最近订单</span>
+      <i v-for="i in 6" :key="i" aria-hidden="true" />
+    </div>
+    <p v-else-if="!orders.rows.length" class="none">还没有订单。</p>
+    <ul v-else>
+      <li v-for="o in orders.rows" :key="o.order_id">
+        <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="line">
+          <GoodsThumb :id="o.product_id" />
+          <span class="name">{{ o.product_name }}</span>
+          <span class="muted kind">{{ o.market_type === 1 ? '拼团' : '单独购买' }}</span>
+          <span class="state"><Badge :tone="orderView(o).tone" :label="orderView(o).label" /></span>
+          <span class="num sum">{{ fmtMoney(o.pay_amount) }}</span>
+          <time class="muted num">{{ fmtShortTime(o.order_time) }}</time>
         </RouterLink>
       </li>
     </ul>
@@ -256,7 +256,7 @@ time {
     opacity: 0.45;
   }
 }
-@media (min-width: 1261px) {
+@media (min-width: 721px) {
   .orders {
     grid-area: orders;
   }

@@ -463,13 +463,13 @@ code {
     max-width: 1640px;
   }
 }
-@media (min-width: 1261px) {
+/* 平板和电脑：数字下面先放每天要看的，不常变的接入状态靠后；同一行的卡片上下对齐 */
+@media (min-width: 721px) {
   .columns {
     grid-template-areas:
-      'today todo teams'
-      'orders orders setup';
-    grid-template-rows: auto auto;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+      'today todo'
+      'teams setup'
+      'orders orders';
   }
   .columns > .stack {
     display: contents;
@@ -502,8 +502,16 @@ code {
     grid-area: setup;
   }
 }
-/* 手机和平板：有待办就排到今日订单前面 */
-@media (max-width: 1000px) {
+@media (min-width: 1261px) {
+  .columns {
+    grid-template-areas:
+      'today todo teams'
+      'orders orders setup';
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+/* 手机：有待办就排到今日订单前面 */
+@media (max-width: 720px) {
   .todo.urgent {
     order: -1;
   }
