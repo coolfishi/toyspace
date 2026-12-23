@@ -13,13 +13,13 @@ export const parseChannels = (text: string | null | undefined) => [
 ]
 
 /** 切量 0% 时仍有约 1% 的用户在范围里（拼团服务按“小于等于”判断），不说成一个都没有 */
-const cutText = (value: string) => (Number(value) <= 0 ? '几乎所有用户都不能参与拼团' : `只有约 ${Number(value)}% 的用户能参与拼团`)
+const cutText = (value: string) => (Number(value) <= 0 ? '几乎所有用户都看不到价格，买不了' : `只有约 ${Number(value)}% 的用户看得到价格、买得了`)
 
 const ownBlocked = (value: string | null, own: string[]) => parseChannels(value).filter((c) => own.includes(c))
 
 /** 正在影响买家的设置；own 是商城自己的“来源加渠道”。没有影响返回空 */
 export function buyerImpact(item: SwitchItem, value: string | null, own: string[] = []): string {
-  if (item.key === 'downgradeSwitch' && value === item.on) return '所有用户都不能参与拼团'
+  if (item.key === 'downgradeSwitch' && value === item.on) return '所有用户都看不到价格，单独购买也不行'
   if (item.key === 'cutRange' && value && Number(value) < 100) return cutText(value)
   if (item.key === 'scBlacklist' && ownBlocked(value, own).length) return `商城自己的渠道 ${ownBlocked(value, own).join('、')} 在名单里，买家付款后会被自动退款`
   return ''
@@ -41,12 +41,12 @@ export interface Ask {
 /** 会影响买家或去掉保护的改动，保存前要确认；不用确认返回 null */
 export function confirmFor(item: SwitchItem, value: string, own: string[] = []): Ask | null {
   if (item.key === 'downgradeSwitch' && value === item.on)
-    return { title: '开启降级？', action: '开启降级', body: '开启后，所有用户都无法查看拼团价和参与拼团，直到手动关闭。已经付款的照常成团。' }
+    return { title: '开启降级？', action: '开启降级', body: '开启后，所有用户都看不到价格，拼团和单独购买都不行，直到手动关闭。人数已满的团照常成团；还没满的加不进新人，到期会退款。' }
   if (item.key === 'cutRange' && Number(value) < 100)
     return {
       title: `切量比例改为 ${value}%？`,
       action: `改为 ${value}%`,
-      body: `现在是 ${item.value ? `${item.value}%` : '未设置'}。改为 ${value}% 后，${cutText(value)}。已经付款的照常成团。`,
+      body: `现在是 ${item.value ? `${item.value}%` : '未设置'}。改为 ${value}% 后，${cutText(value)}。人数已满的团不受影响。`,
     }
   if (item.key === 'scBlacklist') {
     const mine = ownBlocked(value, own)

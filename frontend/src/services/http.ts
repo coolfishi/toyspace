@@ -63,6 +63,7 @@ const RATE_LIMITED = '0006'
 
 // 后端 ResponseCode 中与用户相关的业务错误，转换为可理解的提示
 const businessMessages: Record<string, string> = {
+  '0001': '系统没有处理成功，请稍后再试。',
   '0002': '请求参数不完整，请刷新页面后重试。',
   E0002: '这件商品暂时没有拼团活动。',
   E0003: '拼团活动暂时关闭，请稍后再来。',
@@ -76,6 +77,8 @@ const businessMessages: Record<string, string> = {
   E0104: '订单不存在或已退单。',
 }
 
+/** 拼团服务的“未知失败”：查价格时，没有活动、降级、不在切量里，和真的出错，都只回这一个 */
+export const UNCLEAR = '0001'
 /** 活动本身不可用：没配置、已关闭、没开放、没开始、已结束。重试没有用 */
 export const ACTIVITY_CLOSED = ['E0002', 'E0003', 'E0004', 'E0101', 'E0102']
 /** 拼团这条路走不通，但不影响单独购买：再加上人群限定、次数用完 */

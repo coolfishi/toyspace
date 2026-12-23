@@ -102,7 +102,7 @@ onMounted(load)
   </StateNote>
   <div v-else-if="data" class="stack readable wide">
     <div v-if="downgraded" class="alert" role="alert">
-      降级开关已开启，用户现在无法参与拼团。
+      降级开关已开启，买家现在看不到价格，什么都买不了。
       <RouterLink to="/switches">去运行开关关闭</RouterLink>
     </div>
     <div v-else-if="cut" class="alert warn" role="note">

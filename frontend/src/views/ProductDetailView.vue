@@ -19,7 +19,7 @@ import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { categoryName, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
-import { ACTIVITY_CLOSED } from '@/services/http'
+import { ACTIVITY_CLOSED, UNCLEAR } from '@/services/http'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import { recall, remember } from '@/utils/pageCache'
@@ -59,6 +59,8 @@ const state = ref<'idle' | 'loading' | 'ready' | 'error' | 'login' | 'closed'>('
 // 活动不可用时重试没有用，和加载失败分开显示
 const closedCodes = ACTIVITY_CLOSED
 const loadError = ref('')
+/** 分不清是系统忙还是这件没有活动：两种都说，除了重试也给一条别的路 */
+const unclear = ref(false)
 /** 活动停了也能单买，不过要这会儿查到过原价（活动停着的时候查不到） */
 const singlePrice = computed(() => (market.value?.productId === props.goodsId ? market.value.originalPrice : null))
 const retryCooldown = ref(false)
@@ -94,7 +96,8 @@ async function loadMarket() {
     resumeIntent(intent)
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
-    loadError.value = errorMessage(e)
+    unclear.value = isApiError(e) && e.code === UNCLEAR
+    loadError.value = unclear.value ? '可能是系统忙，也可能是这件商品暂时没有活动。' : errorMessage(e)
     state.value = isApiError(e) && closedCodes.includes(e.code ?? '') ? 'closed' : 'error'
     if (isApiError(e) && e.kind === 'rate_limit') {
       retryCooldown.value = true
@@ -495,6 +498,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </div>
         </StateBlock>
 
+        <StateBlock v-else-if="state === 'error' && unclear" class="dead" kind="error" title="价格没有加载出来" :detail="loadError">
+          <div class="ways">
+            <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
+            <button type="button" class="btn btn-primary btn-small" @click="loadMarket">重新加载</button>
+          </div>
+        </StateBlock>
+
         <StateBlock
           v-else-if="state === 'error'"
           kind="error"
@@ -657,9 +667,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <p class="bar-why">这件现在买不了</p>
         <RouterLink to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
       </template>
-      <button v-else-if="state === 'error'" type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
-        {{ retryCooldown ? '稍等几秒' : '重新加载价格' }}
-      </button>
+      <template v-else-if="state === 'error'">
+        <RouterLink v-if="unclear" to="/#shelf" class="btn btn-secondary">看看别的手办</RouterLink>
+        <button type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
+          {{ retryCooldown ? '稍等几秒' : '重新加载价格' }}
+        </button>
+      </template>
       <button v-else type="button" class="btn btn-primary" disabled>正在加载</button>
     </div>
 

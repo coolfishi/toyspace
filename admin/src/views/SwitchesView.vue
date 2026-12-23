@@ -101,9 +101,12 @@ async function apply(item: Item, value: string) {
   }
 }
 
-/** 后台给的说明里，这两条没讲清后果 */
+/** 后台给的说明偏技术，这里按对买家的影响写 */
 const hint = (item: Item) => {
   if (item.key === 'scBlacklist') return `名单里的渠道付款后不能成团，会自动退款。写法是来源加渠道，多个用逗号隔开${own.value.length ? `；商城自己是 ${own.value.join('、')}` : ''}。`
+  if (item.key === 'downgradeSwitch') return '拼团服务出故障时用。开启后买家看不到价格，拼团和单独购买都不行。'
+  if (item.key === 'cutRange') return '按用户 ID 抽出一部分人，只有他们看得到价格、买得了。平时应该是 100%。'
+  if (item.key === 'rateLimiterSwitch') return '每个用户每秒最多查 1 次价格，防止有人刷接口。'
   if (item.key === 'cacheSwitch') return '开启时活动和优惠配置走缓存；关闭后每次都读数据库，会慢一些。'
   return item.hint
 }
@@ -137,15 +140,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <p class="muted intro">改动通过拼团服务的动态配置中心下发，所有实例立即生效，不需要重启。</p>
+  <p class="muted intro">改了马上生效，不用重启服务。</p>
   <Loading v-if="loading && !items.length" kind="settings" :rows="4" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
   <template v-else>
   <p class="now" :class="{ alert: impacts.length }" role="status">
-    <template v-if="impacts.length"><b>拼团受影响</b><span v-for="i in impacts" :key="i.key">{{ i.label }}：{{ impact(i) }}</span></template>
-    <template v-else><b>拼团正常开放</b><span v-if="!notes.length">所有用户都能参与，限流已开启</span></template>
+    <template v-if="impacts.length"><b>买家受影响</b><span v-for="i in impacts" :key="i.key">{{ i.label }}：{{ impact(i) }}</span></template>
+    <template v-else><b>商城正常开放</b><span v-if="!notes.length">所有用户都能看价格、下单，限流已开启</span></template>
     <span v-for="i in notes" :key="i.key">{{ i.label }}已关：{{ guardOff(i) }}</span>
   </p>
   <ul class="list">
