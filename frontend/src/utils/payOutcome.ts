@@ -4,18 +4,22 @@ import { isRefunded, teamEnded } from './format'
 export type PayOutcome = {
   tone: 'success' | 'closed'
   title: string
+  /** 最要紧的一句，加粗放在说明前面 */
+  lead?: string
   detail: string
   /** 队伍座位：还在等人，或者已经凑齐 */
   seats?: { total: number; filled: number }
   /** 还在等人，可以邀请朋友 */
   waiting?: boolean
+  /** 没付成也没扣钱，可以马上重新下单 */
+  retry?: boolean
 }
 
 /** 付款后告诉买家结果如何；等人期间订单会变，每次刷新都重新算 */
 export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOutcome {
   if (cancelled) {
-    const why = o.closeReason && o.closeReason !== '已取消支付' ? `${o.closeReason}。` : '订单已关闭，没有扣款。想要的话可以重新下单。'
-    return { tone: 'closed', title: '已取消支付', detail: why }
+    const why = o.closeReason && o.closeReason !== '已取消支付' ? `${o.closeReason}。` : '订单已关闭，没有扣款。'
+    return { tone: 'closed', title: '已取消支付', detail: why, retry: true }
   }
   if (o.status === 'CLOSE') {
     // 付过款的订单关闭，是退款到账了
@@ -23,7 +27,8 @@ export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOu
     return {
       tone: 'closed',
       title: '订单已结束',
-      detail: o.closeReason ? `${o.closeReason}。想要的话可以重新下单。` : '想要的话可以重新下单。',
+      detail: `${o.closeReason ? `${o.closeReason}。` : ''}想要的话可以重新下单。`,
+      retry: true,
     }
   }
   if (o.status === 'WAIT_REFUND') {
@@ -44,7 +49,8 @@ export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOu
     return {
       tone: 'success',
       title: '支付完成',
-      detail: left ? `名额已锁定，还差 ${left} 人成团。到期没凑齐会原路退款。` : '人已凑齐，马上成团。',
+      lead: left ? `还差 ${left} 人就成团` : undefined,
+      detail: left ? '你的名额已锁定，到期没凑齐原路退款。' : '人已凑齐，马上成团。',
       seats: { total, filled: Math.min(total, paid) },
       waiting: left > 0,
     }

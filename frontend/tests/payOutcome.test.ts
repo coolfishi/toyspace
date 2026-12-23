@@ -16,7 +16,7 @@ describe('付款后的结果', () => {
   it('还缺人：写还差几人，可以邀请', () => {
     const r = payOutcome(make('PAY_SUCCESS', 1), NOW)
     expect(r).toMatchObject({ title: '支付完成', waiting: true, seats: { total: 3, filled: 1 } })
-    expect(r.detail).toContain('还差 2 人')
+    expect(r.lead).toBe('还差 2 人就成团')
   })
 
   it('人齐但商城还没更新：说成团，不写还差 0 人', () => {
@@ -31,6 +31,12 @@ describe('付款后的结果', () => {
     expect(payOutcome(make('PAY_SUCCESS', 1, 'open', 0), NOW).title).toBe('拼团已结束')
     expect(payOutcome(make('WAIT_REFUND', 1), NOW)).toMatchObject({ tone: 'closed', title: '正在退款' })
     expect(payOutcome(make('CLOSE', 1, 'failed', -1, { closeReason: '拼团到期未成团，已退款' }), NOW).title).toBe('已退款')
-    expect(payOutcome(make('CLOSE', 0, 'failed', -1, { closeReason: '超时未支付' }), NOW).detail).toContain('超时未支付')
+    expect(payOutcome(make('CLOSE', 0, 'failed', -1, { closeReason: '超时未支付' }), NOW)).toMatchObject({ detail: '超时未支付。想要的话可以重新下单。', retry: true })
+  })
+
+  it('只有没扣钱的才给“重新下单”', () => {
+    expect(payOutcome(make('CLOSE', 0), NOW, true).retry).toBe(true)
+    expect(payOutcome(make('WAIT_REFUND', 1), NOW).retry).toBeFalsy()
+    expect(payOutcome(make('CLOSE', 1, 'failed', -1, { closeReason: '拼团到期未成团，已退款' }), NOW).retry).toBeFalsy()
   })
 })
