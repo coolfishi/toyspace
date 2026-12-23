@@ -389,6 +389,15 @@ nav {
   gap: 12px;
   padding: 28px 32px 0;
 }
+/* 超大屏：标题栏和内容同宽，一起居中，刷新按钮不会孤零零挂在屏幕最右边 */
+@media (min-width: 1700px) {
+  .top,
+  .content {
+    width: 100%;
+    max-width: 1704px;
+    margin-inline: auto;
+  }
+}
 
 .fresh {
   display: flex;
