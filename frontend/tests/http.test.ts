@@ -38,6 +38,15 @@ describe('request', () => {
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'business', message: '库存同步中' })
   })
 
+  it('拼团服务写给开发看的说明不原样给买家', async () => {
+    for (const [code, info] of [['0001', '未知失败'], ['0004', '更新记录为0'], ['E0001', '不存在对应的折扣计算服务']]) {
+      mockFetch(async () => json({ code, info }))
+      await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ code, message: '系统没有处理成功，请稍后再试。' })
+    }
+    mockFetch(async () => json({ code: 'E0005', info: '拼团组队失败，记录更新为0' }))
+    await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ message: expect.stringContaining('满员') })
+  })
+
   it('限流码 0006 与 HTTP 429 归为 rate_limit', async () => {
     mockFetch(async () => json({ code: '0006', info: '接口限流' }))
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'rate_limit' })

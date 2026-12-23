@@ -4,7 +4,7 @@ import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
-import { GROUP_REFUSED, isUnsure } from '@/services/http'
+import { GROUP_REFUSED, TEAM_FULL, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
@@ -154,7 +154,7 @@ function handleError(e: unknown) {
 
 /** 同一件商品没付款的订单后端会接着用，超时后再点一次是安全的 */
 function handleCheckoutError(e: unknown) {
-  if (isApiError(e) && ['E0006', 'E0008'].includes(e.code ?? '') && props.request?.type === 'join') {
+  if (isApiError(e) && TEAM_FULL.includes(e.code ?? '') && props.request?.type === 'join') {
     refusedTeam.value = props.request.teamId ?? null
     emit('stale')
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {

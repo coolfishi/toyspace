@@ -68,21 +68,32 @@ const businessMessages: Record<string, string> = {
   E0002: '这件商品暂时没有拼团活动。',
   E0003: '拼团活动暂时关闭，请稍后再来。',
   E0004: '拼团活动暂未对你开放。',
+  // 抢最后一个名额没抢到
+  E0005: '这个拼团已满员，可以另开一团。',
   E0006: '这个拼团已满员，可以另开一团。',
   E0007: '你暂时不能参与这个拼团。',
   E0008: '拼团名额已抢完。',
-  E0101: '拼团活动还没开始。',
-  E0102: '拼团活动已结束。',
+  // 后端的意思是活动的状态不是“生效中”，不是时间没到
+  E0101: '拼团活动现在没有开放。',
+  E0102: '现在不在拼团活动的时间里。',
   E0103: '你参加这个活动的次数已经用完了，取消和退款的也算。',
   E0104: '订单不存在或已退单。',
 }
 
 /** 拼团服务的“未知失败”：查价格时，没有活动、降级、不在切量里，和真的出错，都只回这一个 */
 export const UNCLEAR = '0001'
-/** 活动本身不可用：没配置、已关闭、没开放、没开始、已结束。重试没有用 */
+/** 想加入的团满了 */
+export const TEAM_FULL = ['E0005', 'E0006', 'E0008']
+/** 活动本身不可用：没配置、已关闭、没开放、没开着、不在时间里。重试没有用 */
 export const ACTIVITY_CLOSED = ['E0002', 'E0003', 'E0004', 'E0101', 'E0102']
 /** 拼团这条路走不通，但不影响单独购买：再加上人群限定、次数用完 */
 export const GROUP_REFUSED = [...ACTIVITY_CLOSED, 'E0007', 'E0103']
+
+/** 拼团服务的错误码是 0001、E0105 这样的，说明写给开发看（“更新记录为0”），没收进上面的就不原样给买家；商城自己的说明可以直接用 */
+function messageOf(code: string, info?: string): string {
+  if (businessMessages[code]) return businessMessages[code]
+  return (/^E?\d{4}$/.test(code) ? '' : info) || businessMessages['0001']
+}
 
 export interface RequestOptions {
   method?: 'GET' | 'POST'
@@ -165,7 +176,7 @@ async function send<T>(url: string, options: RequestOptions): Promise<T> {
   if (payload.code === RATE_LIMITED) throw new ApiError('rate_limit', '接口限流', payload.code)
   throw new ApiError(
     'business',
-    businessMessages[payload.code] ?? payload.info ?? '操作没有完成，请稍后重试。',
+    messageOf(payload.code, payload.info),
     payload.code,
   )
 }
