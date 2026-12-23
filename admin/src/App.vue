@@ -6,7 +6,7 @@ import { clearDrafts } from './formDraft'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
-import { toasts } from './toast'
+import { dismissToast, holdToasts, releaseToasts, toasts } from './toast'
 
 const route = useRoute()
 const router = useRouter()
@@ -176,12 +176,29 @@ function logout() {
     </StateNote>
   </main>
 
-  <TransitionGroup name="toast" tag="div" class="toasts" aria-live="polite">
-    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">
+  <TransitionGroup
+    name="toast"
+    tag="div"
+    class="toasts"
+    aria-live="polite"
+    @pointerenter="holdToasts"
+    @pointerleave="releaseToasts"
+    @focusin="holdToasts"
+    @focusout="releaseToasts"
+  >
+    <div
+      v-for="t in toasts"
+      :key="t.id"
+      class="toast"
+      :class="t.tone"
+    >
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
         <path :d="t.tone === 'error' ? 'M12 6v7M12 17.5v.5' : 'M6 12.5l4 4 8-9'" />
       </svg>
-      {{ t.text }}
+      <span>{{ t.text }}</span>
+      <button type="button" aria-label="关闭提示" @click="dismissToast(t.id)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
   </TransitionGroup>
 </template>
@@ -402,6 +419,38 @@ nav {
   stroke-width: 3;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.toast > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast button {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -2px -8px -2px auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* 点击范围外扩到 44px */
+.toast button::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.toast button svg {
+  margin: 0;
 }
 
 .toast-enter-active,
