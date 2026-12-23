@@ -322,6 +322,57 @@
   }
 }
 
+/* 平板竖屏：标题排成一行，手办留在第一屏 */
+@media (min-width: 600px) and (max-width: 860px) and (orientation: portrait) {
+  .boot-copy h1 {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14vw;
+  }
+  .boot-copy p {
+    margin-top: 18px;
+    font-size: var(--t-lg);
+  }
+}
+
+/* 小屏手机：标题收一点，盒子能露出来 */
+@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+  .boot-copy {
+    padding-top: 20px;
+  }
+  .boot-copy h1 {
+    font-size: 24vw;
+  }
+  .boot-shelf {
+    margin-top: 40px;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .boot-hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .boot-copy {
+    align-self: start;
+    padding-block: 14px 24px;
+  }
+  .boot-copy h1 {
+    font-size: min(7.6vw, 4.5rem);
+  }
+  .boot-copy p {
+    margin-top: 8px;
+    font-size: var(--t-sm);
+    line-height: 1.5;
+  }
+  .boot-copy i {
+    margin-top: 10px;
+  }
+  .boot-shelf {
+    margin-top: 34px;
+  }
+}
+
 @media (min-width: 1360px) {
   .boot-hero {
     grid-template-columns: auto minmax(0, 1fr);
@@ -446,10 +497,10 @@
   }
 }
 
-/* 两个按钮上下排 */
-@media (max-width: 359px), (max-width: 900px) and (max-height: 500px) and (orientation: landscape) {
-  .boot-copy i {
-    height: 108px;
+/* 两栏但偏窄：盒子上少一行单买价 */
+@media (min-width: 861px) and (max-width: 999px) and (min-height: 501px) {
+  .boot-shelf i {
+    padding-bottom: calc(115% + 72px);
   }
 }
 
@@ -460,19 +511,6 @@
 }
 
 @media (max-height: 500px) and (orientation: landscape) {
-  .boot-copy {
-    padding-block: 24px;
-  }
-  .boot-copy h1 {
-    font-size: min(9.6vw, 5rem);
-  }
-  .boot-copy p {
-    margin-top: 10px;
-    font-size: var(--t-sm);
-  }
-  .boot-copy i {
-    margin-top: 14px;
-  }
   .boot-product {
     padding-top: 10px;
   }

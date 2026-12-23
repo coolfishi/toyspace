@@ -196,7 +196,7 @@ watch(
         <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
         <div class="hero-actions">
           <a href="#shelf" class="btn btn-primary">看全部手办</a>
-          <a href="#teams" class="btn btn-secondary">加入正在进行的拼团</a>
+          <a href="#teams" class="btn btn-secondary"><span>加入<span class="long">正在进行的</span>拼团</span></a>
         </div>
       </div>
 
@@ -1007,6 +1007,32 @@ h2 {
   }
 }
 
+/* 平板竖屏：标题排成一行，手办留在第一屏 */
+@media (min-width: 600px) and (max-width: 860px) and (orientation: portrait) {
+  .hero-copy h1 {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14vw;
+  }
+  .hero-copy p {
+    margin-top: 18px;
+    font-size: var(--t-lg);
+  }
+}
+
+/* 小屏手机：标题收一点，盒子能露出来 */
+@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+  .hero-copy {
+    padding-top: 20px;
+  }
+  .hero-copy h1 {
+    font-size: 24vw;
+  }
+  .hero-shelf {
+    margin-top: 40px;
+  }
+}
+
 /* 宽屏：盒子放大，略微探出版心，把右上方的空地填起来 */
 @media (min-width: 1360px) {
   .hero-grid {
@@ -1035,18 +1061,32 @@ h2 {
 
 /* 手机横屏：标题收小，按钮留在第一屏 */
 @media (max-height: 500px) and (orientation: landscape) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
   .hero-copy {
-    padding-block: 24px;
+    align-self: start;
+    padding-block: 14px 24px;
   }
   .hero-copy h1 {
-    font-size: min(9.6vw, 5rem);
+    font-size: min(7.6vw, 4.5rem);
   }
   .hero-copy p {
-    margin-top: 10px;
+    margin-top: 8px;
     font-size: var(--t-sm);
+    line-height: 1.5;
   }
-  .hero-actions {
-    margin-top: 14px;
+  .hero-copy .hero-actions {
+    margin-top: 10px;
+  }
+  .hero-shelf {
+    margin-top: 34px;
+  }
+}
+@media (max-width: 360px), (min-width: 861px) and (max-width: 999px), (max-height: 500px) and (orientation: landscape) {
+  .hero-actions .long {
+    display: none;
   }
 }
 
