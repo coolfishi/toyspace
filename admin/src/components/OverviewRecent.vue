@@ -3,7 +3,7 @@ import { onMounted, reactive } from 'vue'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
-import { orderStatuses } from '@/orderStatus'
+import { orderView } from '@/orderStatus'
 import { cacheGeneration, recall, remember } from '@/pageCache'
 
 /** 概览下半屏：最近的订单和还在拼的队伍。各自加载，一边失败不影响另一边 */
@@ -15,6 +15,8 @@ interface Order {
   pay_amount: number
   market_type: number
   status: string
+  close_reason?: string | null
+  refund_time?: string | null
 }
 interface Team {
   team_id: string
@@ -83,7 +85,7 @@ defineExpose({
           <GoodsThumb :id="o.product_id" />
           <span class="name">{{ o.product_name }}</span>
           <span class="muted kind">{{ o.market_type === 1 ? '拼团' : '单独购买' }}</span>
-          <span class="state"><Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" /></span>
+          <span class="state"><Badge :tone="orderView(o).tone" :label="orderView(o).label" /></span>
           <span class="num sum">{{ fmtMoney(o.pay_amount) }}</span>
           <time class="muted num">{{ fmtShortTime(o.order_time) }}</time>
         </RouterLink>

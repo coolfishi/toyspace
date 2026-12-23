@@ -9,3 +9,34 @@ export const orderStatuses: Record<string, { label: string; tone: Tone }> = {
   WAIT_REFUND: { label: '退款处理中', tone: 'danger' },
   CLOSE: { label: '已关闭', tone: 'muted' },
 }
+
+interface OrderLike {
+  status: string
+  market_type?: number
+  pay_time?: string | null
+  settle_status?: number
+  close_reason?: string | null
+  refund_time?: string | null
+}
+
+/** 关闭原因里“已退款”这半句由状态标签说，这里只留为什么。没有别的原因就是空 */
+export function refundReason(reason?: string | null): string {
+  return (reason ?? '').replace(/，?已(自动)?退款$/, '')
+}
+
+/** 列表里怎么写这笔订单：和买家在“我的订单”里看到的说法一致，客服对得上 */
+export function orderView(o: OrderLike): { label: string; tone: Tone; note: string } {
+  const base = orderStatuses[o.status] ?? { label: o.status, tone: 'muted' as Tone }
+  // 查出来的数字可能是字符串
+  const group = Number(o.market_type) === 1
+  if (o.status === 'WAIT_REFUND') return { ...base, note: refundReason(o.close_reason) }
+  if (o.status === 'CLOSE') {
+    if (o.refund_time || o.close_reason?.includes('退款')) return { ...base, label: '已退款', note: refundReason(o.close_reason) }
+    return { ...base, note: o.close_reason ?? '' }
+  }
+  if (o.status === 'DEAL_DONE' && o.market_type !== undefined && !group) return { ...base, label: '交易完成', note: '' }
+  // 正常结算的不用提，没结上的才写
+  if (group && o.pay_time && Number(o.settle_status) === 0) return { ...base, note: '等待拼团结算' }
+  if (group && o.pay_time && Number(o.settle_status) === 2) return { ...base, note: '拼团结算被拒' }
+  return { ...base, note: '' }
+}

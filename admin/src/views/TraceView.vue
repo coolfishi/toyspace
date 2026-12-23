@@ -10,7 +10,7 @@ import { cacheGeneration, recall, remember } from '@/pageCache'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
-import { orderStatuses } from '@/orderStatus'
+import { orderView } from '@/orderStatus'
 import { gapText } from '@/trace/gap'
 import {
   buildTimeline,
@@ -256,7 +256,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
               <strong>{{ o.product_name }}</strong>
               <span class="muted"><span class="num">{{ o.order_id }}</span> <time>{{ fmtShortTime(o.order_time) }}</time></span>
             </span>
-            <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+            <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
           </RouterLink>
         </li>
       </ul>

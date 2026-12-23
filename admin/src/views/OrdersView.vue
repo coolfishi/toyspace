@@ -14,7 +14,7 @@ import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { orderStatuses } from '@/orderStatus'
+import { orderStatuses, orderView } from '@/orderStatus'
 import { useTodoCounts } from '@/todoCounts'
 
 interface Order {
@@ -32,9 +32,8 @@ interface Order {
   trade_no: string | null
   settle_status: number
   close_reason: string | null
+  refund_time: string | null
 }
-
-const settle: Record<number, string> = { 0: '未结算', 1: '已结算', 2: '被拒' }
 
 const route = useRoute()
 const router = useRouter()
@@ -52,7 +51,8 @@ const options = computed(() => [
   { value: '', label: '全部' },
   ...['WAIT_REFUND', 'PAY_WAIT', 'PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'CREATE'].map((value) => ({
     value,
-    label: orderStatuses[value].label,
+    // 退完款的订单也归在“已关闭”里
+    label: value === 'CLOSE' ? '已关闭、已退款' : orderStatuses[value].label,
     count: todo.value[value],
     tone: 'danger' as const,
   })),
@@ -80,10 +80,10 @@ function search() {
   load()
 }
 
-/** 状态下面那行小字：关闭原因，或拼团单的结算情况 */
+/** 状态下面那行小字：为什么关闭，或者没结算上；退款没有别的原因就写什么时候退的 */
 function stateNote(o: Order) {
-  if (o.close_reason) return o.close_reason
-  return o.market_type === 1 && o.pay_time ? `结算：${settle[o.settle_status]}` : ''
+  const { note } = orderView(o)
+  return note || (o.status === 'CLOSE' && o.refund_time ? `${fmtShortTime(o.refund_time)} 退回` : '')
 }
 
 function mask(id: string) {
@@ -141,8 +141,8 @@ useQueryChange(() => {
               <GoodsThumb :id="o.product_id" />
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
-              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="o.settle_status !== 1 && stateNote(o)">，{{ stateNote(o) }}</template></span>
-              <Badge class="feed-state" :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="orderView(o).note">，<span class="why">{{ orderView(o).note }}</span></template></span>
+              <Badge class="feed-state" :tone="orderView(o).tone" :label="orderView(o).label" />
               <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
             </RouterLink>
           </li>
@@ -181,7 +181,7 @@ useQueryChange(() => {
               <small v-if="Number(o.total_amount) !== Number(o.pay_amount)">原价 {{ fmtMoney(o.total_amount) }}</small>
             </td>
             <td>
-              <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
               <small v-if="stateNote(o)" class="note">{{ stateNote(o) }}</small>
             </td>
             <td>
@@ -229,7 +229,7 @@ useQueryChange(() => {
               <span v-if="stateNote(o)" class="muted sub on-card">{{ stateNote(o) }}</span>
             </td>
             <td>
-              <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
+              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
               <span v-if="stateNote(o)" class="muted sub off-card note">{{ stateNote(o) }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
@@ -250,6 +250,10 @@ useQueryChange(() => {
 .note {
   max-width: 13em;
   white-space: normal;
+}
+/* 放不下就整句换行，不从词中间断开 */
+.why {
+  display: inline-block;
 }
 .search {
   width: 260px;

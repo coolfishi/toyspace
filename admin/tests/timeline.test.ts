@@ -140,7 +140,7 @@ describe('订单全链路时间线', () => {
     )
     expect(tl.steps.find((s) => s.key === 'settle')).toMatchObject({ title: '结算被拒', tone: 'fail' })
     expect(tl.steps.at(-1)).toMatchObject({ key: 'refund', title: '原路退款' })
-    expect(tl.summary).toBe('已退款：拼团已结束，已退款')
+    expect(tl.summary).toBe('已退款：拼团已结束')
   })
 
   it('到期未成团自动退款：拼团退单 → 原路退款', () => {
@@ -155,7 +155,7 @@ describe('订单全链路时间线', () => {
     expect(tl.steps[4]).toMatchObject({ title: '到期未凑齐', at: t('11:00'), tone: 'warn' })
     expect(tl.steps[5].detail).toContain('已付款、未成团退单')
     expect(tl.steps[5].detail).toContain('MQ 消息已送达')
-    expect(tl.summary).toBe('已退款：拼团到期未成团，已自动退款')
+    expect(tl.summary).toBe('已退款：拼团到期未成团')
   })
 
   it('未付款超时关闭', () => {

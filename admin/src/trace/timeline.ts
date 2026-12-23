@@ -2,6 +2,7 @@
  * 订单全链路：把商城库的订单、拼团库的队伍与成员、通知任务拼成一条时间线。
  * 纯函数，只依赖传入的数据，便于测试。
  */
+import { refundReason } from '@/orderStatus'
 
 export interface TraceOrder {
   order_id: string
@@ -314,7 +315,11 @@ function summarize(
   now: Date,
   settleTask: TraceNotify | undefined,
 ): { summary: string; summaryTone: Tone } {
-  if (refunded) return { summary: order.refund_time ? `已退款：${order.close_reason ?? '原路退回'}` : '退款处理中', summaryTone: order.refund_time ? 'ok' : 'wait' }
+  if (refunded) {
+    const why = refundReason(order.close_reason)
+    const head = order.refund_time ? '已退款' : '退款处理中'
+    return { summary: why ? `${head}：${why}` : head, summaryTone: order.refund_time ? 'ok' : 'wait' }
+  }
   switch (order.status) {
     case 'DEAL_DONE':
       return { summary: Number(order.market_type) === 1 ? '拼团成功，交易完成' : '交易完成', summaryTone: 'ok' }
