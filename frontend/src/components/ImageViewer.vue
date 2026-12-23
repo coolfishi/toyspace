@@ -179,6 +179,7 @@ function onKeydown(e: KeyboardEvent) {
         @pointerup="onUp"
         @pointercancel="onUp"
         @touchmove="onTouchMove"
+        @wheel="photo.wheel"
       >
         <div v-for="(img, i) in images" :key="img.src" class="slide" :aria-hidden="i !== current" @click.self="onBlank">
           <div v-if="failed.has(img.src)" class="failed" role="status">

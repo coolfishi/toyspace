@@ -77,6 +77,8 @@ function onKeydown(e: KeyboardEvent) {
       <p class="counter num" aria-hidden="true">{{ current + 1 }}/{{ images.length }}</p>
     </div>
     <div class="thumbs" role="group" aria-label="切换商品图片" @keydown="onKeydown">
+      <!-- 手机上缩略图收成了小横条，写明现在看的是哪一面 -->
+      <span class="face" aria-hidden="true">{{ images[current]?.label }}</span>
       <button
         v-for="(img, i) in images"
         :key="img.src"
@@ -200,6 +202,10 @@ function onKeydown(e: KeyboardEvent) {
   gap: 12px;
 }
 
+.face {
+  display: none;
+}
+
 .thumb {
   display: grid;
   gap: 4px;
@@ -291,6 +297,12 @@ function onKeydown(e: KeyboardEvent) {
     padding: 0 8px;
     border-radius: 8px;
     background: rgba(5, 7, 28, 0.7);
+  }
+  .face {
+    display: block;
+    padding: 0 6px 0 4px;
+    color: #fff;
+    font-size: var(--t-sm);
   }
   .thumb {
     place-content: center;
