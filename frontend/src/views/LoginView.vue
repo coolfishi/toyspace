@@ -2,6 +2,8 @@
 import { isWechat } from '@/utils/wechat'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useBackOnline } from '@/composables/useBackOnline'
+import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
@@ -11,6 +13,7 @@ import { artPreview, findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
 import { safeRedirect } from '@/utils/intent'
+import { clearLoginScene, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, type LoginScene } from '@/utils/loginScene'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,6 +33,7 @@ const busy = ref(false)
 const error = ref('')
 
 function finish(user: User) {
+  clearLoginScene()
   session.login(user)
   toast.show(`已登录：${user.displayName}`, 'success')
   router.replace(redirect.value)
@@ -51,11 +55,13 @@ async function demoLogin() {
 // 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
 const touch = !!window.matchMedia?.('(pointer: coarse)').matches
 const inWechat = isWechat() && touch
-const QR_TTL_MS = 5 * 60_000
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
-let ticket = ''
-let sceneStr = ''
+const scene = ref<LoginScene | null>(null)
+/** 连着两次没连上才说，偶尔一次不打扰 */
+const misses = ref(0)
+const now = useNow()
+const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil((scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
 
 function newScene() {
@@ -64,36 +70,51 @@ function newScene() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()
 }
 
-const poller = usePolling(
-  async () => {
-    const user = await api.wechatCheckLogin(ticket, sceneStr)
-    if (user) {
-      finish(user)
-      return true
-    }
+const poller = usePolling(async () => {
+  const s = scene.value
+  if (!s) return true
+  let user: User | null
+  try {
+    user = await api.wechatCheckLogin(s.ticket, s.sceneStr)
+  } catch {
+    if (s === scene.value) misses.value += 1
     return false
-  },
-  3000,
-  QR_TTL_MS,
-)
+  }
+  // 等结果时换过二维码了，旧的不算
+  if (s !== scene.value) return false
+  misses.value = 0
+  if (user) {
+    finish(user)
+    return true
+  }
+  // 二维码过期后再多等一会儿：最后几秒扫的，微信里已经说登录成功了
+  return Date.now() - s.at >= SCENE_LIFE_MS
+}, 3000)
+
+/** 显示二维码并开始等；resumed 是页面重新加载后接着等，先马上查一次 */
+function wait(s: LoginScene, resumed = false) {
+  scene.value = s
+  misses.value = 0
+  qrSrc.value = `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${encodeURIComponent(s.ticket)}`
+  const left = s.at + QR_TTL_MS - Date.now()
+  qrState.value = left > 0 ? 'ready' : 'expired'
+  poller.start(resumed)
+  if (left > 0) expireTimer = setTimeout(() => qrState.value === 'ready' && !session.isLoggedIn && (qrState.value = 'expired'), left)
+}
 
 async function loadQr() {
   poller.stop()
   clearTimeout(expireTimer)
+  clearLoginScene()
+  scene.value = null
   qrState.value = 'loading'
   error.value = ''
   try {
-    sceneStr = newScene()
-    ticket = await api.wechatQrTicket(sceneStr)
-    qrSrc.value = `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${encodeURIComponent(ticket)}`
-    qrState.value = 'ready'
-    poller.start()
-    expireTimer = setTimeout(() => {
-      if (qrState.value === 'ready' && !session.isLoggedIn) {
-        poller.stop()
-        qrState.value = 'expired'
-      }
-    }, QR_TTL_MS)
+    const sceneStr = newScene()
+    const ticket = await api.wechatQrTicket(sceneStr)
+    const s = { sceneStr, ticket, at: Date.now() }
+    saveLoginScene(s)
+    wait(s)
   } catch (e) {
     // 服务端还没配置微信公众号：不是临时故障，不提示重试
     if (isApiError(e) && e.code === 'WECHAT_UNCONFIGURED') {
@@ -104,10 +125,15 @@ async function loadQr() {
     qrState.value = 'error'
   }
 }
+// 断网时没加载出来的，网络恢复后自己再取一次
+useBackOnline(() => {
+  if (!isDemo && qrState.value === 'error') loadQr()
+})
 
 // 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
 function onQrImageError() {
   poller.stop()
+  clearLoginScene()
   error.value = '二维码图片没有加载出来，请检查网络后重试。'
   qrState.value = 'error'
 }
@@ -116,7 +142,10 @@ function onQrImageError() {
 const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
 
 onMounted(() => {
-  if (!isDemo) loadQr()
+  if (isDemo) return
+  const saved = readLoginScene()
+  if (saved) wait(saved, true)
+  else loadQr()
 })
 onBeforeUnmount(() => clearTimeout(expireTimer))
 </script>
@@ -172,6 +201,8 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
           </div>
+          <p v-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
+          <p v-else-if="qrState === 'ready' && secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
           <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
             <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
             <!-- 手机上没法扫自己的屏幕 -->
@@ -302,6 +333,33 @@ h1 {
   color: var(--graphite);
 }
 
+.qr-state {
+  color: var(--warn);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.swap {
+  position: relative;
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.swap::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+
 .steps {
   display: grid;
   gap: 6px;
@@ -387,7 +445,8 @@ h1 {
   .qr {
     justify-self: center;
   }
-  .qr-tip {
+  .qr-tip,
+  .qr-state {
     text-align: center;
   }
 }
@@ -469,7 +528,8 @@ h1 {
     width: 180px;
     height: 180px;
   }
-  .qr-tip {
+  .qr-tip,
+  .qr-state {
     text-align: left;
   }
 }
