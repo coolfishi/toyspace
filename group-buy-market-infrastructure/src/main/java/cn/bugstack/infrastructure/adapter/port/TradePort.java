@@ -7,6 +7,7 @@ import cn.bugstack.infrastructure.event.EventPublisher;
 import cn.bugstack.infrastructure.gateway.GroupBuyNotifyService;
 import cn.bugstack.infrastructure.redis.IRedisService;
 import cn.bugstack.types.enums.NotifyTaskHTTPEnumVO;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.redisson.api.RLock;
 import org.springframework.stereotype.Service;
@@ -19,6 +20,7 @@ import java.util.concurrent.TimeUnit;
  * @description 交易接口服务
  * @create 2025-01-31 13:34
  */
+@Slf4j
 @Service
 public class TradePort implements ITradePort {
 
@@ -42,8 +44,13 @@ public class TradePort implements ITradePort {
                         if (StringUtils.isBlank(notifyTask.getNotifyUrl()) || "暂无".equals(notifyTask.getNotifyUrl())) {
                             return NotifyTaskHTTPEnumVO.SUCCESS.getCode();
                         }
-                        groupBuyNotifyService.groupBuyNotify(notifyTask.getNotifyUrl(), notifyTask.getParameterJson());
-                        return NotifyTaskHTTPEnumVO.SUCCESS.getCode();
+                        String response = groupBuyNotifyService.groupBuyNotify(notifyTask.getNotifyUrl(), notifyTask.getParameterJson());
+                        // 接收方明确应答 success 才算送达，否则返回 error 进入重试
+                        if (NotifyTaskHTTPEnumVO.SUCCESS.getCode().equals(StringUtils.trim(response))) {
+                            return NotifyTaskHTTPEnumVO.SUCCESS.getCode();
+                        }
+                        log.warn("拼团回调未被接收方确认 teamId:{} url:{} response:{}", notifyTask.getTeamId(), notifyTask.getNotifyUrl(), response);
+                        return NotifyTaskHTTPEnumVO.ERROR.getCode();
                     }
 
                     // 回调方式 MQ
@@ -58,8 +65,14 @@ public class TradePort implements ITradePort {
                 }
             }
             return NotifyTaskHTTPEnumVO.NULL.getCode();
-        } catch (Exception e) {
+        } catch (InterruptedException e) {
+            // 仅在线程真正被中断时恢复中断标记
             Thread.currentThread().interrupt();
+            log.warn("拼团回调被中断 teamId:{} uuid:{}", notifyTask.getTeamId(), notifyTask.getUuid());
+            return NotifyTaskHTTPEnumVO.ERROR.getCode();
+        } catch (Exception e) {
+            // 普通失败不能中断线程，否则会影响同一批次的后续任务
+            log.error("拼团回调失败 teamId:{} uuid:{}", notifyTask.getTeamId(), notifyTask.getUuid(), e);
             return NotifyTaskHTTPEnumVO.ERROR.getCode();
         }
     }
