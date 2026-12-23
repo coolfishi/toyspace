@@ -50,6 +50,10 @@ export interface OrderStore {
   insert(order: PayOrder): Promise<void>
   update(orderId: string, patch: Partial<PayOrder>, expectStatus?: OrderStatus[]): Promise<boolean>
   get(orderId: string): Promise<PayOrder | null>
+  /**
+   * 15 分钟内可复用的未付款订单。teamId 为空表示开团，只返回自己开团的那笔；不为空只返回同一队伍的。
+   * 不判断队伍是否到期，由 createPayOrder 检查。
+   */
   findReusable(userId: string, productId: string, marketType: 0 | 1, teamId: string | null): Promise<PayOrder | null>
   listByUser(userId: string, beforeId: number | null, size: number): Promise<PayOrder[]>
   listByStatus(status: OrderStatus, limit: number): Promise<PayOrder[]>
@@ -121,6 +125,13 @@ export function createOrderService(deps: OrderServiceDeps) {
     return Math.floor((deadline - now().getTime()) / 60_000)
   }
 
+  /** 队伍已失败或已过截止时间，付款也无法成团 */
+  async function isTeamEnded(teamId: string, userId: string) {
+    if (!store.teamsByIds) return false
+    const [team] = await store.teamsByIds([teamId], userId)
+    return !!team && (team.status === 2 || team.validEndTime <= now().getTime())
+  }
+
   async function renderPayForm(order: PayOrder, minutes: number) {
     try {
       const form = await pay.pagePay({
@@ -156,11 +167,8 @@ export function createOrderService(deps: OrderServiceDeps) {
       }
       const minutes = payMinutesLeft(order)
       if (minutes < 1) throw new MallError('ORDER_CLOSED', '订单已超过付款时限，请重新下单。')
-      if (order.marketType === 1 && order.teamId && store.teamsByIds) {
-        const [team] = await store.teamsByIds([order.teamId], userId).catch(() => [])
-        if (team && (team.status === 2 || team.validEndTime <= now().getTime())) {
-          throw new MallError('TEAM_ENDED', '这个拼团已经结束，付款也无法成团，请取消后重新下单。')
-        }
+      if (order.marketType === 1 && order.teamId && (await isTeamEnded(order.teamId, userId).catch(() => false))) {
+        throw new MallError('TEAM_ENDED', '这个拼团已经结束，付款也无法成团，请取消后重新下单。')
       }
       return renderPayForm(order, minutes)
     })
@@ -175,10 +183,20 @@ export function createOrderService(deps: OrderServiceDeps) {
       if (!product) throw new MallError('NOT_FOUND', '商品不存在或已下架。')
       if (req.marketType === 1 && !req.activityId) throw new MallError('0002', '缺少拼团活动信息。')
 
-      // 同一商品、同一拼团方式的未支付订单直接复用，避免重复锁单
+      // 拼团服务锁单时不校验队伍是否到期，这里先拦下，避免在已结束的队伍里再锁一单
+      if (req.marketType === 1 && req.teamId && (await isTeamEnded(req.teamId, userId))) {
+        throw new MallError('TEAM_ENDED', '这个拼团已经结束，请重新开团或参加其他拼团。')
+      }
+
+      // 同一商品、同一拼团方式的未支付订单直接复用，避免重复锁单；所在队伍已结束的除外
       // 复用时重新生成支付表单（同一订单号，新的时间戳与签名），不直接返回旧表单
       const reusable = await store.findReusable(userId, product.goodsId, req.marketType, req.teamId ?? null)
-      if (reusable && reusable.status === 'PAY_WAIT' && payMinutesLeft(reusable) >= 1) {
+      if (
+        reusable &&
+        reusable.status === 'PAY_WAIT' &&
+        payMinutesLeft(reusable) >= 1 &&
+        !(reusable.teamId && (await isTeamEnded(reusable.teamId, userId)))
+      ) {
         return renderPayForm(reusable, payMinutesLeft(reusable))
       }
 

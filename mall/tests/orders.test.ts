@@ -7,8 +7,8 @@ import { fakeGbm, memoryStore } from './fakes.js'
 const product = { goodsId: 'TS-1002', goodsName: '夜航猫船长', originalPrice: 169 }
 
 function setup() {
-  const store = memoryStore([product])
   const gbm = fakeGbm()
+  const store = memoryStore([product], gbm.openedOrders)
   let t = new Date('2026-09-22T10:00:00+08:00').getTime()
   // 模拟支付宝与订单服务共用同一个测试时钟
   const pay = createMockProvider('https://pay.example.com/gateway', () => new Date(t))
@@ -66,6 +66,59 @@ describe('拼团下单与支付', () => {
     const b = await service.createPayOrder('oUserA', { productId: 'TS-1002', marketType: 1, activityId: 1 })
     expect(b.orderId).toBe(a.orderId)
     expect(gbm.calls.filter((c) => c.op === 'lock')).toHaveLength(1)
+  })
+
+  it('参团未付款后再开团：不复用参团的订单，新开一队；之后各自复用各自的', async () => {
+    const { store, gbm, service, advance } = setup()
+    const open = { productId: 'TS-1002', marketType: 1 as const, activityId: 1 }
+    const join = { ...open, teamId: '12345678' }
+    const joined = await service.createPayOrder('oUserA', join)
+    advance(1000)
+    const opened = await service.createPayOrder('oUserA', open)
+    expect(opened.orderId).not.toBe(joined.orderId)
+    expect(gbm.calls.filter((c) => c.op === 'lock').map((c) => (c.args as { teamId: string | null }).teamId)).toEqual(['12345678', null])
+    expect(store.all[1].teamId).not.toBe('12345678')
+
+    expect((await service.createPayOrder('oUserA', join)).orderId).toBe(joined.orderId)
+    expect((await service.createPayOrder('oUserA', open)).orderId).toBe(opened.orderId)
+    expect(gbm.calls.filter((c) => c.op === 'lock')).toHaveLength(2)
+  })
+
+  it.each([
+    ['已过截止时间', { status: 0, leftMs: 0 }],
+    ['状态为失败', { status: 2, leftMs: 3600_000 }],
+  ])('队伍到期后再开团（%s）：不复用旧订单，新开一队', async (_name, ended) => {
+    const { store, gbm, service, advance } = setup()
+    const req = { productId: 'TS-1002', marketType: 1 as const, activityId: 1 }
+    const teams = new Map<string, { status: number; validEndTime: number }>()
+    store.teamsByIds = async (ids) =>
+      ids.flatMap((teamId) => {
+        const t = teams.get(teamId)
+        return t ? [{ teamId, ...t, targetCount: 2, lockCount: 1, completeCount: 0, members: [] }] : []
+      })
+    const old = await service.createPayOrder('oUserA', req)
+    const oldTeam = store.all[0].teamId!
+    // 队伍还在进行中：照常复用
+    teams.set(oldTeam, { status: 0, validEndTime: advance(0) + 60_000 })
+    expect((await service.createPayOrder('oUserA', req)).orderId).toBe(old.orderId)
+
+    teams.set(oldTeam, { status: ended.status, validEndTime: advance(60_000) + ended.leftMs })
+    const fresh = await service.createPayOrder('oUserA', req)
+    expect(fresh.orderId).not.toBe(old.orderId)
+    expect(store.all[1].teamId).not.toBe(oldTeam)
+    expect(gbm.calls.filter((c) => c.op === 'lock')).toHaveLength(2)
+  })
+
+  it('参团时队伍已到期：提示拼团已结束，不复用也不再锁单', async () => {
+    const { store, gbm, service } = setup()
+    const join = { productId: 'TS-1002', marketType: 1 as const, activityId: 1, teamId: '12345678' }
+    await service.createPayOrder('oUserA', join)
+    store.teamsByIds = async (ids) => [
+      { teamId: ids[0], status: 0, targetCount: 2, lockCount: 1, completeCount: 0, validEndTime: 0, members: [] },
+    ]
+    await expect(service.createPayOrder('oUserA', join)).rejects.toMatchObject({ code: 'TEAM_ENDED' })
+    expect(gbm.calls.filter((c) => c.op === 'lock')).toHaveLength(1)
+    expect(store.all).toHaveLength(1)
   })
 
   it('并发提交被拦截', async () => {
