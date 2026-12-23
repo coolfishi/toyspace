@@ -33,7 +33,15 @@ export function soonestFirst<T extends Pick<TeamLike, 'valid_end_time'>>(teams: 
   return [...teams].sort((a, b) => new Date(a.valid_end_time).getTime() - new Date(b.valid_end_time).getTime())
 }
 
-/** 接口一页最多给这么多；还在拼的一次拿满，才排得出谁最急 */
+/** 超时了钱还没退完：付款人数会随退款减到 0 */
+export const isRefundLeft = (t: TeamLike, now: number) => teamView(t, now).alert
+
+/** 已超时的：钱还没退完的提到前面，等得最久的在最前；其余保持原来的顺序 */
+export function refundLeftFirst<T extends TeamLike>(teams: T[], now: number): T[] {
+  return [...soonestFirst(teams.filter((t) => isRefundLeft(t, now))), ...teams.filter((t) => !isRefundLeft(t, now))]
+}
+
+/** 接口一页最多给这么多；还在拼的、已超时的一次拿满，才排得出谁最急 */
 export const MAX_PAGE = 100
 
 /**
