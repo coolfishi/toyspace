@@ -55,6 +55,14 @@ export function handleUnauthorized(fn: () => void) {
   onUnauthorized = fn
 }
 
+/** 服务器没说原因时，按状态码说清楚是哪边的问题、接下来怎么办 */
+export function failText(status: number) {
+  if ([502, 503, 504].includes(status)) return `商城服务没有响应（${status}），可能正在重启，请稍等一会儿再试。`
+  if (status >= 500) return `服务器出错了（${status}），请稍后再试。`
+  if (status === 429) return '操作太频繁，请等几秒再试。'
+  return `请求没有成功（${status}），请刷新页面再试。`
+}
+
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const writes = !!init.method && init.method !== 'GET' && path !== '/login'
   const unsureText = '没有等到服务器的结果，可能已经生效。请刷新页面核对，再决定要不要重试。'
@@ -91,7 +99,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new AdminError('登录已失效，请重新登录。', 401)
   }
   if (res.status === 504 && writes) throw new AdminError(unsureText, 504, true)
-  if (!res.ok || payload.code !== '0000') throw new AdminError(payload.info ?? `请求失败（${res.status}）`, res.status)
+  if (!res.ok || payload.code !== '0000') throw new AdminError(payload.info || failText(res.status), res.status)
   return payload.data as T
 }
 
