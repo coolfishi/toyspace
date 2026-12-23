@@ -318,6 +318,13 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+/* 小屏手机：主图矮一点，名字不被底部购买栏盖住 */
+@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+  .main {
+    height: clamp(190px, 35vh, 230px);
+  }
+}
+
 /* 横屏：主图占满顶栏以下的高度 */
 @media (max-height: 500px) and (min-width: 561px) {
   .main {

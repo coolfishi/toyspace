@@ -468,6 +468,28 @@
   }
 }
 
+@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+  .boot-box i {
+    height: clamp(190px, 35vh, 230px);
+  }
+}
+
+@media (max-height: 500px) and (min-width: 561px) and (orientation: landscape) {
+  .boot-crumbs {
+    display: none;
+  }
+  .boot-info i:first-child {
+    height: 40px;
+  }
+  .boot-info i + i {
+    margin-top: 6px;
+  }
+  .boot-info i + i + i {
+    height: 112px;
+    margin-top: 10px;
+  }
+}
+
 @media (min-width: 721px) and (orientation: portrait) {
   .boot-box i {
     height: auto;

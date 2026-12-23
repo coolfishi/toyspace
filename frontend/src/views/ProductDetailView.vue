@@ -1297,6 +1297,57 @@ h1 {
   }
 }
 
+/* 手机横屏：名字、价格和购买按钮要一起留在第一屏。顶栏能回首页，不再写位置 */
+@media (max-height: 500px) and (min-width: 561px) and (orientation: landscape) {
+  .crumbs {
+    display: none;
+  }
+  h1 {
+    font-size: 2.5rem;
+  }
+  .tagline {
+    margin-top: 4px;
+    font-size: var(--t-sm);
+  }
+  .price-box {
+    margin-top: 10px;
+    padding: 12px 16px;
+  }
+  .price-box :deep(.lg) {
+    font-size: 2.25rem;
+  }
+  .price-sub {
+    margin-top: 4px;
+  }
+  .rule {
+    margin-top: 4px;
+  }
+  .price-seats {
+    top: 14px;
+    right: 16px;
+  }
+  .price-seats:not(.many):not(.below) {
+    position: absolute;
+    margin: 0;
+  }
+  .ghost .g-price {
+    height: 33px;
+  }
+  /* 开团人数挪到按钮下面 */
+  .buy,
+  .ghost {
+    display: flex;
+    flex-direction: column;
+  }
+  .stats {
+    order: 1;
+    margin-top: 10px;
+  }
+  .actions {
+    margin-top: 12px;
+  }
+}
+
 @media (max-width: 720px) {
   /* 底部购买栏已经有同一个按钮 */
   .buy .actions:not(.invited),
