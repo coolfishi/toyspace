@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityAlerts, activityProblem, activityView, whyNoTeam } from '@/activityStatus'
+import { activityAlerts, activityProblem, activityView, extendEnd, whyNoTeam } from '@/activityStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const DAY = 86_400_000
@@ -49,5 +49,14 @@ describe('概览上的活动提醒', () => {
   it('停了的活动绑着几件商品就报几件；还没开始的不算', () => {
     expect(activityAlerts([act(1, -60, -3, 2), act(0, -1, 30, 1), act(1, 3, 30, 4)], NOW)).toMatchObject({ blocked: 3, none: true, next: '3 天后开始' })
     expect(activityAlerts([], NOW)).toMatchObject({ blocked: 0, soon: 0, none: true, next: '' })
+  })
+})
+
+describe('延长结束时间', () => {
+  it('没到期的接着原来的时间，过期的和没填的从现在算', () => {
+    const now = new Date('2026-12-23T12:00').getTime()
+    expect(extendEnd('2026-12-25T18:30', 7, now)).toBe('2027-01-01T18:30')
+    expect(extendEnd('2026-12-01T00:00', 30, now)).toBe('2027-01-22T12:00')
+    expect(extendEnd('', 7, now)).toBe('2026-12-30T12:00')
   })
 })

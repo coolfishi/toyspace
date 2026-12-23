@@ -1,5 +1,6 @@
 import type { Tone } from '@/orderStatus'
 import { remainText } from '@/teamStatus'
+import { toLocalInput } from '@/api'
 
 export interface ActivityLike {
   status: number
@@ -64,4 +65,17 @@ export function activityAlerts(list: (ActivityLike & { sku_count: number })[], n
     /** 一个能用的都没有时，最近要开始的那个 */
     next: views.filter(({ v }) => v.when && !v.live && !v.over).sort((x, y) => new Date(x.a.start_time!).getTime() - new Date(y.a.start_time!).getTime())[0]?.v.when ?? '',
   }
+}
+
+export const extensions = [
+  { label: '7 天', days: 7 },
+  { label: '30 天', days: 30 },
+  { label: '90 天', days: 90 },
+]
+
+/** 结束时间往后延：还没到期的从原来的时间加，已经过期或没填的从现在加 */
+export function extendEnd(end: string, days: number, now = Date.now()): string {
+  const d = new Date(Math.max(end ? new Date(end).getTime() || 0 : 0, now))
+  d.setDate(d.getDate() + days)
+  return toLocalInput(d)
 }

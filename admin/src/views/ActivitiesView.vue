@@ -11,7 +11,7 @@ import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityProblem, activityStatus, activityView } from '@/activityStatus'
+import { activityProblem, activityStatus, activityView, extendEnd, extensions } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
@@ -122,7 +122,8 @@ function duration(min: number) {
 const preview = computed(() => {
   const v = activityView({ status: act.status, start_time: act.startTime, end_time: act.endTime }, Date.now())
   const d = discounts.value.find((x) => x.discount_id === act.discountId)
-  const day = (v: string) => (v ? v.slice(5, 10) : '—')
+  // 不在今年的写上年份；日期不从中间断行
+  const day = (v: string) => (v ? v.slice(v.startsWith(`${new Date().getFullYear()}-`) ? 5 : 0, 10).replace(/-/g, '\u2060-\u2060') : '—')
   return {
     title: `${act.target || '—'} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
     detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
@@ -573,11 +574,17 @@ useDrafts(load, () => {
           <input v-model="act.startTime" name="startTime" :aria-invalid="!!actErr.startTime" class="input" type="datetime-local" required />
           <small v-if="actErr.startTime" class="bad">{{ actErr.startTime }}</small>
         </label>
-        <label class="field full-sm c6">
+        <div class="full-sm c6">
+        <label class="field">
           <span>结束时间</span>
           <input v-model="act.endTime" name="endTime" :aria-invalid="!!actErr.endTime" class="input" type="datetime-local" required />
           <small v-if="actErr.endTime" class="bad">{{ actErr.endTime }}</small>
         </label>
+          <!-- 快到期时最常做的就是往后延，不用去拨日期 -->
+          <div v-if="actEditing" class="extend" role="group" aria-label="延长结束时间">
+            <button v-for="x in extensions" :key="x.label" type="button" :aria-label="`结束时间延长 ${x.label}`" @click="act.endTime = extendEnd(act.endTime, x.days)">+ {{ x.label }}</button>
+          </div>
+        </div>
       </div>
       <!-- 边填边看：这些设置合起来是什么活动 -->
       <div class="preview" aria-live="polite">
@@ -650,6 +657,33 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
+.extend {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.extend button {
+  flex: 1;
+  min-height: 36px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--violet-mist);
+  color: var(--violet);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.extend button:active {
+  transform: translateY(1px);
+}
+@media (pointer: coarse) {
+  .extend button {
+    min-height: 44px;
+  }
+}
 .mj {
   display: grid;
   grid-template-columns: 1fr 1fr;
