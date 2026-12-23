@@ -102,6 +102,28 @@ async function apply(item: Item, value: string) {
   }
 }
 
+/** 加减一格；没设置过的从 0 起 */
+function nudge(item: Item, by: number) {
+  drafts.value[item.key] = String(Math.min(100, Math.max(0, Number(drafts.value[item.key] || 0) + by)))
+}
+
+/** 手指竖着划是想翻页，不是改比例：横向没怎么动就退回按下前的值 */
+let touch: { x: number; y: number; value: string } | null = null
+function onSlideStart(e: TouchEvent, item: Item) {
+  const t = e.touches[0]
+  touch = { x: t.clientX, y: t.clientY, value: drafts.value[item.key] }
+}
+function onSlideEnd(e: TouchEvent, item: Item) {
+  const t = e.changedTouches[0]
+  if (!touch || !t) return
+  const dx = Math.abs(t.clientX - touch.x)
+  const dy = Math.abs(t.clientY - touch.y)
+  const before = touch.value
+  touch = null
+  // 浏览器在松手后还会再写一次值，等它写完再退
+  if (dy > 24 && dy > dx * 2) setTimeout(() => (drafts.value[item.key] = before))
+}
+
 onMounted(load)
 </script>
 
@@ -137,8 +159,11 @@ onMounted(load)
           </button>
           <span class="state">{{ saving === item.key ? '保存中' : item.value === item.on ? '开启' : '关闭' }}</span>
         </template>
-        <form v-else class="inline" @submit.prevent="request(item, drafts[item.key])">
+        <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="request(item, drafts[item.key])">
           <template v-if="item.kind === 'range'">
+            <button type="button" class="nudge" aria-label="减 1%" :disabled="Number(drafts[item.key] || 0) <= 0" @click="nudge(item, -1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+            </button>
             <input
               v-model="drafts[item.key]"
               class="slider"
@@ -148,14 +173,20 @@ onMounted(load)
               :style="{ '--at': `${drafts[item.key] || 50}%` }"
               :aria-label="item.label"
               :aria-valuetext="`${drafts[item.key]}%`"
+              @touchstart.passive="onSlideStart($event, item)"
+              @touchend="onSlideEnd($event, item)"
+              @touchcancel="onSlideEnd($event, item)"
             />
+            <button type="button" class="nudge" aria-label="加 1%" :disabled="Number(drafts[item.key] || 0) >= 100" @click="nudge(item, 1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
+            </button>
             <output class="percent num">{{ drafts[item.key] === '' ? '未设置' : `${drafts[item.key]}%` }}</output>
           </template>
           <input v-else v-model="drafts[item.key]" class="input" type="text" :aria-label="item.label" />
-          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)">{{ saving === item.key ? '保存中' : '保存' }}</button>
           <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
             <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
           </div>
+          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)">{{ saving === item.key ? '保存中' : '保存' }}</button>
           <p v-if="dirty(item) && saving !== item.key" class="unsaved">
             还没保存，现在是 {{ item.value ? `${item.value}${item.kind === 'range' ? '%' : ''}` : '空' }}
             <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
@@ -256,9 +287,37 @@ code {
 .inline > .input {
   grid-column: 1 / 3;
 }
+/* 上面一行减、滑块、加、数值，下面一行常用比例和保存 */
+.inline.ranged {
+  grid-template-columns: auto 1fr auto auto;
+}
+.nudge {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--plinth);
+  color: var(--ink);
+  cursor: pointer;
+}
+.nudge svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.nudge:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .presets {
   display: flex;
-  grid-column: 1 / -1;
+  grid-column: 1 / 4;
   gap: 6px;
 }
 .presets button {
@@ -292,6 +351,7 @@ code {
   width: 200px;
   height: 32px;
   margin: 0;
+  touch-action: pan-y;
   appearance: none;
   background: linear-gradient(90deg, var(--violet) var(--at), var(--plinth) var(--at)) center / 100% 6px no-repeat;
   cursor: pointer;
@@ -384,9 +444,15 @@ code {
   .slider {
     height: 44px;
   }
+  .nudge {
+    width: 44px;
+    height: 44px;
+  }
   .presets button {
     flex: 1;
-    height: 40px;
+    min-width: 0;
+    height: 44px;
+    padding: 0 4px;
   }
   .unsaved .btn-link {
     min-height: 40px;
@@ -400,6 +466,11 @@ code {
     flex: 1;
     width: auto;
     min-width: 0;
+  }
+}
+@media (max-width: 371px) {
+  .nudge {
+    width: 34px;
   }
 }
 </style>
