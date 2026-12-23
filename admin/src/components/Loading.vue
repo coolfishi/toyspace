@@ -216,20 +216,36 @@ i {
     min-height: 315px;
   }
 }
-/* 手机：一块一块往下排，待办在前 */
+/* 手机：一块一块往下排，待办在最上面，多半只有一行 */
 @media (max-width: 720px) {
+  .overview,
+  .blocks {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+  }
+  .blocks {
+    display: contents;
+  }
+  .overview .todo {
+    order: -1;
+    justify-content: center;
+    min-height: 48px;
+    padding-block: 0;
+  }
+  .todo i:not(.title) {
+    display: none;
+  }
   .figures {
     grid-template-columns: 1fr 1fr;
   }
   .figure:nth-of-type(1) {
     grid-column: 1 / -1;
   }
-  .blocks {
-    grid-template-areas: 'todo' 'today' 'setup' 'orders' 'teams';
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .todo {
-    min-height: 167px;
+  .block.orders,
+  .block.teams {
+    display: none;
   }
   .today {
     min-height: 243px;
