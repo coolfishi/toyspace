@@ -16,13 +16,16 @@ function versus(name: string, other: number) {
   return diff === 0 ? { text: `和${name}一样高` } : { text: `比${name}${diff > 0 ? '高' : '矮'}`, mm: Math.abs(diff) }
 }
 const facts = computed(() => [versus('易拉罐', CAN), versus('银行卡', CARD)])
-const ticks = [0, 50, 100, 150, 200]
+/** 刻度画到刚好高过最高的那个，矮的手办上面不留一大截空白 */
+const top = computed(() => Math.ceil(Math.max(height.value, CAN) / 50) * 50)
+const ticks = computed(() => Array.from({ length: top.value / 50 + 1 }, (_, i) => i * 50))
+const box = computed(() => `0 ${FLOOR - top.value - 6} 300 ${top.value + 30}`)
 </script>
 
 <template>
   <figure v-if="height" class="size" :class="product.category">
     <div class="body">
-    <svg viewBox="0 0 300 230" role="img" :aria-label="`大小对照：手办高 ${height} 毫米，易拉罐高 ${CAN} 毫米，银行卡高 ${CARD} 毫米`">
+    <svg :viewBox="box" role="img" :aria-label="`大小对照：手办高 ${height} 毫米，易拉罐高 ${CAN} 毫米，银行卡高 ${CARD} 毫米`">
       <g class="ruler">
         <g v-for="t in ticks" :key="t">
           <line x1="30" x2="296" :y1="FLOOR - t" :y2="FLOOR - t" :class="{ floor: t === 0 }" />

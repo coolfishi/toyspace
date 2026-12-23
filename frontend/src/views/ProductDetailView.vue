@@ -16,7 +16,7 @@ import SkeletonCards from '@/components/SkeletonCards.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
-import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
+import { categoryName, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
 import { ACTIVITY_CLOSED } from '@/services/http'
 import { useSessionStore } from '@/stores/session'
@@ -561,8 +561,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <p v-for="(para, i) in product.description" :key="i">{{ para }}</p>
         <SizeCompare :product="product" />
         <p class="disclaimer">
-          {{ copyrightNotice }}
-          <a :href="product.sourceUrl" target="_blank" rel="noopener noreferrer">查看官方产品页</a>
+          图片来自 Good Smile Company，<a :href="product.sourceUrl" target="_blank" rel="noopener noreferrer">查看官方产品页</a>
         </p>
       </div>
       <div class="box-back">
