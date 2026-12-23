@@ -22,7 +22,7 @@ import { api, errorMessage, isApiError } from '@/services'
 import { ACTIVITY_CLOSED, UNCLEAR } from '@/services/http'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
-import { recall, remember } from '@/utils/pageCache'
+import { recall, remember, rememberPrice } from '@/utils/pageCache'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
 import { endsSoon, characterName, formatCountdown, formatPrice } from '@/utils/format'
@@ -99,6 +99,7 @@ async function loadMarket() {
     unclear.value = isApiError(e) && e.code === UNCLEAR
     loadError.value = unclear.value ? '可能是系统忙，也可能是这件商品暂时没有活动。' : errorMessage(e)
     state.value = isApiError(e) && closedCodes.includes(e.code ?? '') ? 'closed' : 'error'
+    if (state.value === 'closed') rememberPrice(props.goodsId, null)
     if (isApiError(e) && e.kind === 'rate_limit') {
       retryCooldown.value = true
       setTimeout(() => (retryCooldown.value = false), 3000)
@@ -125,6 +126,7 @@ async function updateSeen(id: string) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     // 活动这会儿已经关了：不能再留着旧价格
     if (isApiError(e) && closedCodes.includes(e.code ?? '')) {
+      rememberPrice(id, null)
       loadError.value = errorMessage(e)
       state.value = 'closed'
       return
@@ -137,6 +139,7 @@ async function updateSeen(id: string) {
 watch(market, (m) => {
   if (!m) return
   remember(`market:${m.productId}`, m)
+  rememberPrice(m.productId, { original: m.originalPrice, group: m.payPrice })
   if (wantedId.value) remember(`market:${m.productId}:${wantedId.value}`, m)
 })
 

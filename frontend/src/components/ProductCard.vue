@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { appConfig } from '@/config/env'
 import { categoryName } from '@/data/products'
+import { recallPrice } from '@/utils/pageCache'
 import type { Product } from '@/types'
 import { characterName, formatPrice } from '@/utils/format'
 
 const props = defineProps<{ product: Product }>()
 const isDemo = appConfig.mode === 'demo'
 const cover = computed(() => props.product.images[0])
+/** 正式模式要登录后一件一件查价：看过的写上刚查到的价，没看过的请人点进去看 */
+const route = useRoute()
+const price = computed(() => {
+  if (isDemo) return props.product.demoPrice
+  // 换一件商品看时，刚看过的那件跟着写上
+  void route.path
+  return recallPrice(props.product.id)
+})
+/** 带角分或四位数的价格，贴纸上字号小一些 */
+const longPrice = computed(() => !!price.value && formatPrice(price.value.group).length > 4)
 // 卡片上只留尺寸，括号里的说明在商品页看
 const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 </script>
@@ -26,19 +38,19 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
       <p class="side" aria-hidden="true">{{ categoryName(product.category) }}</p>
       <div class="nameplate">
         <h3 class="name" :title="product.name">{{ characterName(product) }}</h3>
-        <p v-if="isDemo" class="was">
-          单买 <s class="num">¥{{ product.demoPrice.original }}</s>
-          <span class="save">省 ¥{{ formatPrice(product.demoPrice.original - product.demoPrice.group) }}</span>
+        <p v-if="price" class="was">
+          单买 <s class="num">¥{{ formatPrice(price.original) }}</s>
+          <span v-if="price.original > price.group" class="save">省 ¥{{ formatPrice(price.original - price.group) }}</span>
         </p>
         <p v-else class="was">{{ size }}</p>
       </div>
       <p class="sticker">
-        <template v-if="isDemo">
+        <template v-if="price">
           <span class="wide">拼团价</span>
-          <span class="narrow">{{ product.demoTarget }} 人团</span>
-          <b class="num">¥{{ product.demoPrice.group }}</b>
+          <span class="narrow">{{ isDemo ? `${product.demoTarget} 人团` : '拼团价' }}</span>
+          <b class="num" :class="{ long: longPrice }">¥{{ formatPrice(price.group) }}</b>
         </template>
-        <!-- 正式模式登录后才能查价，货架上不写数字 -->
+        <!-- 还没看过的，货架上不写数字 -->
         <template v-else>
           <b class="more">拼团</b>
           <span class="see">看价格</span>
@@ -215,6 +227,10 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   font-weight: 400;
 }
 
+.sticker b.long {
+  font-size: 1.25rem;
+}
+
 .sticker .more {
   font-family: var(--font-display);
   font-size: 1.75rem;
@@ -289,6 +305,9 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   }
   .sticker b {
     font-size: clamp(1rem, 12cqi, 1.375rem);
+  }
+  .sticker b.long {
+    font-size: clamp(0.6875rem, 7cqi, 0.9375rem);
   }
   .sticker .more {
     font-size: clamp(1.0625rem, 14cqi, 1.5rem);
