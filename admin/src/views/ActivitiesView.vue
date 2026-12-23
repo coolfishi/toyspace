@@ -165,6 +165,7 @@ function editActivity(a: Activity) {
 }
 
 async function saveActivity(ev: Event) {
+  if (busy.value) return
   if (!actPass(ev.target as Element)) return
   busy.value = true
   actError.value = ''
@@ -232,6 +233,7 @@ function editDiscount(d: Discount) {
 }
 
 async function saveDiscount(ev: Event) {
+  if (busy.value) return
   if (!disPass(ev.target as Element)) return
   busy.value = true
   disError.value = ''
@@ -253,6 +255,7 @@ const confirm = ref<{ kind: 'activity' | 'discount'; id: string | number; name: 
 // 名称会出现在弹窗标题里
 watch(confirm, (c) => c && ensureTitleFont(c.name))
 async function remove() {
+  if (busy.value) return
   const c = confirm.value
   if (!c) return
   busy.value = true
@@ -581,7 +584,7 @@ useDrafts(load, () => {
     <template #actions="{ close }">
       <button v-if="phone && actRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
-      <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
+      <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
 
@@ -627,7 +630,7 @@ useDrafts(load, () => {
     <template #actions="{ close }">
       <button v-if="phone && disRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
-      <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
+      <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
 
@@ -636,7 +639,7 @@ useDrafts(load, () => {
     <p v-else>这条优惠没有活动在使用，删除后不可恢复。</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirm = null">保留</button>
-      <button type="button" class="btn btn-danger" :disabled="busy" @click="remove">删除</button>
+      <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除' }}</button>
     </template>
   </AdminModal>
 </template>

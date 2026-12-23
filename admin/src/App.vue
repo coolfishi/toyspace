@@ -176,6 +176,7 @@ function logout() {
           <span class="when num" aria-hidden="true">{{ freshText }}</span>
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 11a8 8 0 1 0-.6 4.2M20 4.5V11h-6.5" /></svg>
         </button>
+        <span v-if="freshness.loading" class="progress" aria-hidden="true" />
       </header>
       <main class="content" tabindex="-1">
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
@@ -423,6 +424,39 @@ nav {
 .fresh.busy svg {
   animation: turn 0.8s linear infinite;
 }
+/* 换条件、翻页时顶上的进度线；一眨眼就回来的不显示 */
+.progress {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  right: 0;
+  left: calc(var(--sidebar) + env(safe-area-inset-left, 0px));
+  height: 3px;
+  overflow: hidden;
+  animation: show 0.2s 0.15s both;
+}
+.progress::before {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--violet);
+  animation: slide 1.1s ease-in-out infinite;
+}
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
 @keyframes turn {
   to {
     transform: rotate(360deg);
@@ -583,6 +617,16 @@ nav {
   }
   .top h1 {
     font-size: 1.5rem;
+  }
+  /* 顶栏一直在，进度线贴着它的下沿 */
+  .progress {
+    position: absolute;
+    top: auto;
+    bottom: 0;
+    left: 0;
+  }
+  .progress::before {
+    background: var(--sticker);
   }
   .fresh {
     min-height: 44px;
@@ -854,6 +898,15 @@ nav {
   .side nav .link {
     min-height: 48px;
     padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh.busy svg,
+  .progress::before {
+    animation: none !important;
+  }
+  .progress::before {
+    width: 100%;
   }
 }
 </style>

@@ -118,6 +118,27 @@ textarea {
   cursor: not-allowed;
 }
 
+/* 正在处理的那个按钮：前面转圈，不像不能点的那样发灰 */
+.btn[aria-busy='true'] {
+  opacity: 0.85;
+  cursor: progress;
+}
+.btn[aria-busy='true']::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: btn-turn 0.8s linear infinite;
+}
+@keyframes btn-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .btn-primary {
   background: var(--ink);
   color: #fff;
@@ -451,6 +472,10 @@ td.goods .goods-thumb {
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  /* 转圈停住，靠文字说明在忙 */
+  .btn[aria-busy='true']::before {
+    animation: none !important;
   }
 }
 

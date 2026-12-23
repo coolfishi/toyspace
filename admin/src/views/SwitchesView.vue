@@ -79,6 +79,7 @@ function request(item: Item, raw: string) {
 }
 
 async function apply(item: Item, value: string) {
+  if (saving.value === item.key) return
   saving.value = item.key
   failed.value = ''
   try {
@@ -195,7 +196,7 @@ onMounted(() => {
           <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
             <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
           </div>
-          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)">{{ saving === item.key ? '保存中' : '保存' }}</button>
+          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)" :aria-busy="saving === item.key">{{ saving === item.key ? '保存中' : '保存' }}</button>
           <p v-if="dirty(item) && saving !== item.key" class="unsaved">
             <b v-if="item.kind === 'text' && buyerImpact(item, drafts[item.key], own)">{{ buyerImpact(item, drafts[item.key], own) }}。</b>
             还没保存，现在是 {{ item.value ? `${item.value}${item.kind === 'range' ? '%' : ''}` : '空' }}
@@ -212,7 +213,7 @@ onMounted(() => {
     <p v-if="failed" class="error-line failed" role="alert">{{ failed }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="!!saving" @click="pending = null">取消</button>
-      <button type="button" class="btn btn-danger" :disabled="!!saving" @click="pending && apply(pending.item, pending.value)">{{ saving ? '保存中' : pending?.ask.action }}</button>
+      <button type="button" class="btn btn-danger" :disabled="!!saving" :aria-busy="!!saving" @click="pending && apply(pending.item, pending.value)">{{ saving ? '保存中' : pending?.ask.action }}</button>
     </template>
   </AdminModal>
 </template>

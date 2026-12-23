@@ -2,9 +2,17 @@ import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { cacheGeneration, recall, remember } from './pageCache'
 
 /** 顶栏上的“几点更新 · 刷新”，由当前页面登记 */
-export const freshness = reactive<{ at: number; busy: boolean; failed: boolean; run: (() => void) | null }>({
+export const freshness = reactive<{
+  at: number
+  busy: boolean
+  /** 换条件、翻页，正在等结果：顶上走一条进度线 */
+  loading: boolean
+  failed: boolean
+  run: (() => void) | null
+}>({
   at: 0,
   busy: false,
+  loading: false,
   failed: false,
   run: null,
 })
@@ -39,6 +47,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     if (quiet) freshness.busy = true
     else {
       loading.value = true
+      freshness.loading = true
       error.value = ''
     }
     try {
@@ -60,6 +69,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
       if (mine === seq) {
         loading.value = false
         freshness.busy = false
+        freshness.loading = false
       }
     }
   }
@@ -83,7 +93,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     seq++
     loading.value = false
     error.value = ''
-    Object.assign(freshness, { at: 0, busy: false, failed: false })
+    Object.assign(freshness, { at: 0, busy: false, loading: false, failed: false })
   }
 
   const refresh = () => {
@@ -109,14 +119,14 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     if (error.value || freshness.failed) refresh()
   }
   onMounted(() => {
-    Object.assign(freshness, { at: 0, busy: false, failed: false, run: refresh })
+    Object.assign(freshness, { at: 0, busy: false, loading: false, failed: false, run: refresh })
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', onOnline)
     if (every) timer = window.setInterval(() => !document.hidden && !error.value && refresh(), every)
   })
   onBeforeUnmount(() => {
     seq++
-    if (freshness.run === refresh) Object.assign(freshness, { at: 0, busy: false, failed: false, run: null })
+    if (freshness.run === refresh) Object.assign(freshness, { at: 0, busy: false, loading: false, failed: false, run: null })
     document.removeEventListener('visibilitychange', onVisible)
     window.removeEventListener('online', onOnline)
     clearInterval(timer)

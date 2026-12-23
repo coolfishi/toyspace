@@ -95,6 +95,8 @@ function stopWaiting() {
 const paying = ref<string | null>(null)
 const cashier = ref<Order | null>(null)
 const cashierBusy = ref(false)
+/** 点的是付款还是取消，转圈就放在哪个按钮上 */
+const settling = ref<'confirm' | 'cancel' | null>(null)
 const cashierError = ref('')
 
 function isUnpaid(o: Order) {
@@ -201,6 +203,7 @@ async function settleCashier(action: 'confirm' | 'cancel') {
   const target = cashier.value
   if (!target || !session.user || cashierBusy.value) return
   cashierBusy.value = true
+  settling.value = action
   cashierError.value = ''
   try {
     const settled = await api.settleDemoPayment(session.user, target.orderId, action)
@@ -216,6 +219,7 @@ async function settleCashier(action: 'confirm' | 'cancel') {
     cashierError.value = errorMessage(e)
   } finally {
     cashierBusy.value = false
+    settling.value = null
   }
 }
 
@@ -599,6 +603,7 @@ onMounted(async () => {
                 type="button"
                 class="btn btn-primary btn-small"
                 :disabled="!!paying"
+                :aria-busy="paying === o.orderId"
                 @click="payOrder(o)"
               >
                 <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
@@ -629,7 +634,7 @@ onMounted(async () => {
 
       <div class="more">
         <p v-if="moreError" class="more-error" role="alert">{{ moreError }}</p>
-        <button v-if="hasMore" type="button" class="btn btn-secondary" :disabled="loadingMore" @click="loadMore">
+        <button v-if="hasMore" type="button" class="btn btn-secondary" :disabled="loadingMore" :aria-busy="loadingMore" @click="loadMore">
           <span v-if="loadingMore" class="spinner" aria-hidden="true" />
           {{ loadingMore ? '正在加载' : moreError ? '重试加载更多' : '加载更多' }}
         </button>
@@ -647,10 +652,13 @@ onMounted(async () => {
       <p class="dialog-note">这是模拟收银台，不会产生真实扣款。</p>
       <p v-if="cashierError" class="refund-error" role="alert">{{ cashierError }}</p>
       <template #actions>
-        <button type="button" class="btn btn-secondary" :disabled="cashierBusy" @click="settleCashier('cancel')">取消支付</button>
-        <button type="button" class="btn btn-primary" :disabled="cashierBusy" data-autofocus @click="settleCashier('confirm')">
-          <span v-if="cashierBusy" class="spinner" aria-hidden="true" />
-          {{ cashierBusy ? '正在支付' : `确认支付 ¥${cashier ? formatPrice(cashier.payAmount) : ''}` }}
+        <button type="button" class="btn btn-secondary" :disabled="cashierBusy" :aria-busy="settling === 'cancel'" @click="settleCashier('cancel')">
+          <span v-if="settling === 'cancel'" class="spinner" aria-hidden="true" />
+          {{ settling === 'cancel' ? '正在取消' : '取消支付' }}
+        </button>
+        <button type="button" class="btn btn-primary" :disabled="cashierBusy" :aria-busy="settling === 'confirm'" data-autofocus @click="settleCashier('confirm')">
+          <span v-if="settling === 'confirm'" class="spinner" aria-hidden="true" />
+          {{ settling === 'confirm' ? '正在支付' : `确认支付 ¥${cashier ? formatPrice(cashier.payAmount) : ''}` }}
         </button>
       </template>
     </BaseModal>
@@ -674,7 +682,7 @@ onMounted(async () => {
         <button type="button" class="btn btn-secondary" :disabled="refunding" data-autofocus @click="refundTarget = null">
           保留订单
         </button>
-        <button type="button" class="btn btn-primary" :disabled="refunding" @click="doRefund">
+        <button type="button" class="btn btn-primary" :disabled="refunding" :aria-busy="refunding" @click="doRefund">
           <span v-if="refunding" class="spinner" aria-hidden="true" />
           {{ refunding ? '正在提交' : refundIsCancel ? '取消订单' : '确认退单' }}
         </button>

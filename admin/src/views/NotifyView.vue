@@ -55,11 +55,12 @@ const options = computed(() => [
   { value: '0', label: '待发送' },
   { value: '1', label: '已送达' },
 ])
-const retrying = ref<number | null>(null)
+/** 正在重发的几条：可以同时发，各记各的 */
+const retrying = ref(new Set<number>())
 const shown = ref<number | null>(null)
 const resendText = (t: Task) => {
   const queue = resendMode(t) === 'queue'
-  if (retrying.value === t.id) return queue ? '排队中' : '发送中'
+  if (retrying.value.has(t.id)) return queue ? '排队中' : '发送中'
   return queue ? '0 点重发' : '重新发送'
 }
 
@@ -81,7 +82,8 @@ async function load() {
 }
 
 async function retry(t: Task) {
-  retrying.value = t.id
+  if (retrying.value.has(t.id)) return
+  retrying.value.add(t.id)
   try {
     const res = await api<{ result: 'success' | 'failed' | 'queued' }>(`/notify-tasks/${t.id}/retry`, { method: 'POST' })
     if (res.result === 'success') toast('已重新发送，对方已确认收到')
@@ -91,7 +93,7 @@ async function retry(t: Task) {
   } catch (e) {
     toast(e instanceof Error ? e.message : '重试失败', 'error')
   } finally {
-    retrying.value = null
+    retrying.value.delete(t.id)
   }
 }
 
@@ -152,7 +154,7 @@ useQueryChange(() => {
               </template>
               <div v-if="shown === t.id || resendMode(t)" class="feed-actions">
                 <RouterLink v-if="shown === t.id" :to="{ path: '/teams', query: { keyword: t.team_id } }" class="btn btn-soft">查看队伍</RouterLink>
-                <button v-if="resendMode(t)" type="button" class="btn btn-soft" :disabled="retrying === t.id" @click="retry(t)">
+                <button v-if="resendMode(t)" type="button" class="btn btn-soft" :disabled="retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
                   {{ resendText(t) }}
                 </button>
               </div>
@@ -192,7 +194,7 @@ useQueryChange(() => {
                 <small>{{ fmtShortTime(t.update_time) }} 更新</small>
               </td>
               <td>
-                <button v-if="resendMode(t)" type="button" class="btn btn-link" :disabled="retrying === t.id" @click="retry(t)">
+                <button v-if="resendMode(t)" type="button" class="btn btn-link" :disabled="retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
                   {{ resendText(t) }}
                 </button>
                 <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
@@ -246,7 +248,8 @@ useQueryChange(() => {
                   v-if="resendMode(t)"
                   type="button"
                   class="btn btn-link"
-                  :disabled="retrying === t.id"
+                  :disabled="retrying.has(t.id)"
+                  :aria-busy="retrying.has(t.id)"
                   @click="retry(t)"
                 >
                   {{ resendText(t) }}

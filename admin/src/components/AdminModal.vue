@@ -302,4 +302,8 @@ onUpdated(() => {
     border-top: 1px solid var(--line);
   }
 }
+.x:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
 </style>

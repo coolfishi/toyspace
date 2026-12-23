@@ -43,6 +43,10 @@ const cancelled = ref(false)
 const payStartedAt = ref(0)
 const payOrderId = ref<string | undefined>()
 const checking = ref(false)
+/** 点了“查询结果”正在等；后台自动查的不算 */
+const asking = ref(false)
+/** 收银台点的是哪个按钮，转圈就放在哪个上 */
+const settling = ref<'confirm' | 'cancel' | null>(null)
 const inWechat = isWechat()
 /** 点了“查询结果”但还没到账：不是出错，平静地告诉对方再等等 */
 const notYet = ref(false)
@@ -223,6 +227,7 @@ async function reopenPay() {
 async function settle(action: 'confirm' | 'cancel') {
   if (!order.value || busy.value) return
   busy.value = true
+  settling.value = action
   error.value = ''
   try {
     const settled = await api.settleDemoPayment(props.user, order.value.orderId, action)
@@ -235,6 +240,7 @@ async function settle(action: 'confirm' | 'cancel') {
     handleError(e)
   } finally {
     busy.value = false
+    settling.value = null
   }
 }
 
@@ -293,8 +299,11 @@ const teamWatcher = usePolling(
 )
 
 async function checkNow() {
+  if (asking.value) return
+  asking.value = true
   error.value = ''
   notYet.value = !(await checkPayment())
+  asking.value = false
 }
 
 /** 付款成功但还缺人：主按钮换成邀请朋友 */
@@ -408,24 +417,31 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">再想想</button>
         <button v-if="refused" type="button" class="btn btn-primary" data-autofocus @click="buySingle">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
         <button v-else-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
-        <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" data-autofocus @click="confirm">
+        <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" :aria-busy="busy" data-autofocus @click="confirm">
           <span v-if="busy" class="spinner" aria-hidden="true" />
           {{ busy ? '正在提交' : `${copy.action} ¥${formatPrice(amount)}` }}
         </button>
       </template>
       <template v-else-if="phase === 'cashier'">
-        <button type="button" class="btn btn-secondary" :disabled="busy" @click="settle('cancel')">取消支付</button>
-        <button type="button" class="btn btn-primary" :disabled="busy" data-autofocus @click="settle('confirm')">
-          <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在支付' : `确认支付 ¥${formatPrice(amount)}` }}
+        <button type="button" class="btn btn-secondary" :disabled="busy" :aria-busy="settling === 'cancel'" @click="settle('cancel')">
+          <span v-if="settling === 'cancel'" class="spinner" aria-hidden="true" />
+          {{ settling === 'cancel' ? '正在取消' : '取消支付' }}
+        </button>
+        <button type="button" class="btn btn-primary" :disabled="busy" :aria-busy="settling === 'confirm'" data-autofocus @click="settle('confirm')">
+          <span v-if="settling === 'confirm'" class="spinner" aria-hidden="true" />
+          {{ settling === 'confirm' ? '正在支付' : `确认支付 ¥${formatPrice(amount)}` }}
         </button>
       </template>
       <template v-else-if="phase === 'waiting'">
         <button type="button" class="btn btn-secondary" @click="emit('close')">稍后再付</button>
-        <button v-if="payOrderId" type="button" class="btn btn-secondary" :disabled="busy" @click="reopenPay">
+        <button v-if="payOrderId" type="button" class="btn btn-secondary" :disabled="busy" :aria-busy="busy" @click="reopenPay">
+          <span v-if="busy" class="spinner" aria-hidden="true" />
           {{ busy ? '正在打开' : '重新打开支付页' }}
         </button>
-        <button type="button" class="btn btn-primary" data-autofocus @click="checkNow">我已付款，查询结果</button>
+        <button type="button" class="btn btn-primary" :aria-busy="asking" data-autofocus @click="checkNow">
+          <span v-if="asking" class="spinner" aria-hidden="true" />
+          {{ asking ? '正在查询' : '我已付款，查询结果' }}
+        </button>
       </template>
       <template v-else>
         <RouterLink to="/orders" class="btn btn-secondary" @click="emit('close')">查看订单</RouterLink>

@@ -175,7 +175,7 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
             <p class="acc-name">体验账号：体验玩家</p>
             <p class="acc-note">演示专用账号，订单只保存在这台设备上，可随时在页面顶部重置。</p>
           </div>
-          <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="demoLogin">
+          <button type="button" class="btn btn-primary btn-block" :disabled="busy" :aria-busy="busy" @click="demoLogin">
             <span v-if="busy" class="spinner" aria-hidden="true" />
             {{ busy ? '正在登录' : '用体验账号登录' }}
           </button>

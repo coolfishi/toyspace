@@ -58,8 +58,7 @@ async function submit() {
         </span>
       </label>
       <p v-if="error" class="error-line" role="alert">{{ error }}</p>
-      <button type="submit" class="btn btn-primary" :disabled="busy">
-        <span v-if="busy" class="spinner" aria-hidden="true" />
+      <button type="submit" class="btn btn-primary" :disabled="busy" :aria-busy="busy">
         {{ busy ? '正在登录' : '登录' }}
       </button>
     </form>

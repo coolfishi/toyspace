@@ -100,6 +100,7 @@ function edit(s: Sku) {
 }
 
 async function save(ev: Event) {
+  if (busy.value) return
   if (!pass(ev.target as Element)) return
   busy.value = true
   formError.value = ''
@@ -119,6 +120,7 @@ async function save(ev: Event) {
 }
 
 async function remove() {
+  if (busy.value) return
   const s = confirmDelete.value
   if (!s) return
   busy.value = true
@@ -287,7 +289,7 @@ useDrafts(load, () => {
     <template #actions="{ close }">
       <button v-if="phone && editing" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
-      <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
+      <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
 
@@ -295,7 +297,7 @@ useDrafts(load, () => {
     <p>删除“{{ confirmDelete?.goods_name }}”后，前端对应的商品将无法购买。已有拼团订单的商品不能删除。</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirmDelete = null">保留</button>
-      <button type="button" class="btn btn-danger" :disabled="busy" @click="remove">删除商品</button>
+      <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除商品' }}</button>
     </template>
   </AdminModal>
 </template>

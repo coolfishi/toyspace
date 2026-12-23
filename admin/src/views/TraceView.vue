@@ -220,7 +220,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
         @paste="onPaste"
         aria-label="订单号"
       />
-      <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
+      <button type="submit" class="btn btn-primary" :disabled="loading" :aria-busy="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
       <span class="spacer" />
       <span v-if="!order" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
     </form>
