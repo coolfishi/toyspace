@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import GoodsStrip from '@/components/GoodsStrip.vue'
+import OrderNo from '@/components/OrderNo.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
 import { useInvite } from '@/composables/useInvite'
 import PriceTag from '@/components/PriceTag.vue'
@@ -29,6 +30,7 @@ import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orde
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
+import { isRefundSlow, nextRefundSeen, readRefundSeen, saveRefundSeen } from '@/utils/refundWatch'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
 const PAGE_SIZE = 5
@@ -119,6 +121,9 @@ watch(orders, () => (tick.value = Date.now()))
 // 等到结果的订单（成团、没凑齐退款、退款到账）：离开期间变的，回来也要说一声
 const newsIds = ref<string[]>([])
 let awaited = readAwaited()
+const thisYear = `${new Date().getFullYear()}-`
+const refundSeen = ref(readRefundSeen())
+const refundSlow = (o: Order) => isRefundSlow(o, refundSeen.value, tick.value)
 let firstLook = !seen
 const news = computed(() =>
   newsIds.value
@@ -132,6 +137,8 @@ watch(orders, (list) => {
   if (fresh.length) newsIds.value = [...new Set([...fresh, ...newsIds.value])]
   awaited = nextAwaited(awaited, list)
   saveAwaited(awaited)
+  refundSeen.value = nextRefundSeen(refundSeen.value, list)
+  saveRefundSeen(refundSeen.value)
 })
 
 /** 商城说已经付不了的订单（过了时限、拼团结束了）：列表里还没关，但不能再让人去付 */
@@ -140,7 +147,10 @@ const payLeft = (o: Order) => (unpayable.value.has(o.orderId) ? null : payDeadli
 const canPay = (o: Order) => isUnpaid(o) && !isConfirming(o) && !teamEnded(o, clock.value) && !unpayable.value.has(o.orderId)
 function noteOf(o: Order) {
   if (isUnpaid(o) && !teamEnded(o, clock.value)) return unpayable.value.get(o.orderId) ?? payLeft(o)?.text ?? orderStatusView(o, clock.value).note
-  return orderStatusView(o, clock.value).note
+  if (refundSlow(o)) return '退款比平时慢，还在继续处理'
+  const note = orderStatusView(o, clock.value).note
+  // 演示站没有真的付过钱
+  return isRefunded(o) && appConfig.mode === 'live' ? `${note?.replace(/，已原路退回$/, '')}，支付宝账单里可查` : note
 }
 /** 窄屏上按钮或拼团面板已经说清楚的说明不重复；付款时限要一直看得到 */
 function isSpare(o: Order) {
@@ -593,12 +603,12 @@ onMounted(async () => {
               <template v-else>{{ o.productName }}</template>
             </p>
             <p class="meta">
-              <time :datetime="new Date(o.orderTime).toISOString()">{{ formatDateTime(o.orderTime) }}</time>
-              <span class="no">订单号 <span class="num">{{ o.orderId }}</span></span>
+              <time :datetime="new Date(o.orderTime).toISOString()"><span :class="{ 'this-year': formatDateTime(o.orderTime).startsWith(thisYear) }">{{ formatDateTime(o.orderTime).slice(0, 5) }}</span>{{ formatDateTime(o.orderTime).slice(5) }}</time>
+              <OrderNo :value="o.orderId" />
             </p>
             <p class="status">
               <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o, clock).label }}</span>
-              <span v-if="noteOf(o) && !isConfirming(o)" class="note" :class="{ spare: isSpare(o), soon: payLeft(o)?.soon }">{{ noteOf(o) }}</span>
+              <span v-if="noteOf(o) && !isConfirming(o)" class="note" :class="{ spare: isSpare(o), soon: payLeft(o)?.soon, slow: refundSlow(o) }">{{ noteOf(o) }}</span>
               <button
                 v-if="inTeam(o)"
                 type="button"
@@ -871,6 +881,13 @@ h1 {
   color: var(--graphite);
 }
 
+/* 手机上今年的订单不写年份，订单号放得进同一行 */
+@media (max-width: 760px) {
+  .this-year {
+    display: none;
+  }
+}
+
 .status {
   display: flex;
   flex-wrap: wrap;
@@ -893,6 +910,11 @@ h1 {
 
 .note.soon {
   color: var(--danger);
+  font-weight: 700;
+}
+
+.note.slow {
+  color: var(--warn);
   font-weight: 700;
 }
 
