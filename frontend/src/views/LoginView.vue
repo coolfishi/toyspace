@@ -40,7 +40,9 @@ function finish(user: User) {
   session.login(user)
   // 回到朋友的团时加入按钮就在页面顶部，提示条会盖住它；右上角变成“退出”已经看得出登录了
   if (!invited.value) toast.show(`已登录：${user.displayName}`, 'success')
-  router.replace(redirect.value)
+  // 就是从那一页点过来的：退回去，停在原来的位置，也不多留一条重复的浏览记录
+  if (window.history.state?.back === redirect.value) router.back()
+  else router.replace(redirect.value)
 }
 
 async function demoLogin() {

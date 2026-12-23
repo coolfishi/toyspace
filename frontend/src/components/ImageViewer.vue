@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useBackOnline } from '@/composables/useBackOnline'
+import { useBackClose } from '@/router/backClose'
 import { usePhotoZoom } from '@/composables/usePhotoZoom'
 import type { ProductImage } from '@/types'
 
@@ -86,6 +87,7 @@ function close() {
   closing.value = true
   setTimeout(() => dialog.value?.close(), 180)
 }
+useBackClose(() => shown.value, close)
 
 /** 手机上往下划关闭；左右滑仍由浏览器翻页（touch-action: pan-x） */
 let start: { x: number; y: number; at: number } | null = null

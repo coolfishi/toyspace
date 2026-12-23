@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useBackClose } from '@/router/backClose'
 import { clearToken, session } from './api'
 import { clearDrafts } from './formDraft'
 import StateNote from './components/StateNote.vue'
@@ -12,6 +13,7 @@ import { dismissToast, holdToasts, releaseToasts, toasts } from './toast'
 const route = useRoute()
 const router = useRouter()
 const navOpen = ref(false)
+useBackClose(() => navOpen.value, () => (navOpen.value = false))
 const reload = () => window.location.reload()
 
 // 打字时收起底部标签栏：有的浏览器会把它顶到键盘上面，占掉看结果的地方。收键盘时晚一点再出来，免得抢走正要点的那一下

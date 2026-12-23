@@ -1,6 +1,7 @@
 import { nextTick } from 'vue'
 import { createRouter, createWebHistory, START_LOCATION, type RouterHistory } from 'vue-router'
 import { useSessionStore } from '@/stores/session'
+import { setupBackClose } from './backClose'
 import { holdScroll, takeReloadScroll } from './reloadScroll'
 
 export function createAppRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
@@ -58,6 +59,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
     },
   })
 
+  setupBackClose(router, history)
+
   router.beforeEach((to) => {
     const session = useSessionStore()
     if (to.meta.requiresAuth && !session.isLoggedIn) {
@@ -70,7 +73,9 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
     }
   })
 
-  router.afterEach((to) => {
+  router.afterEach((to, from, failure) => {
+    // 没走成，或只是同一页换了条件：标题不动（商品页的标题由它自己写）
+    if (failure || to.path === from.path) return
     const title = typeof to.meta.title === 'string' ? to.meta.title : null
     document.title = title ? `${title} | 玩集 TOYSPACE` : '玩集 TOYSPACE'
   })

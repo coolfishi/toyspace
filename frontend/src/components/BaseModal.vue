@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
+import { useBackClose } from '@/router/backClose'
 
 const props = withDefaults(
   defineProps<{
@@ -26,6 +27,7 @@ function focusables(): HTMLElement[] {
 function requestClose() {
   if (!props.locked) emit('close')
 }
+useBackClose(() => props.open, requestClose)
 
 /** 手机底部抽屉：按住顶部往下拖可以关闭，和点 × 一样 */
 const dragY = ref(0)

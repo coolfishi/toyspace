@@ -6,14 +6,16 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { handleUnauthorized, session } from './api'
 import App from './App.vue'
 import { vCards, vFit } from './cards'
+import { setupBackClose } from './router/backClose'
 import { setupLoadFailure } from './router/loadFailure'
 import { preloadPages, setupRouteProgress } from './router/routeProgress'
 import { toast } from './toast'
 import './styles/base.css'
 import './styles/boot.css'
 
+const history = createWebHistory('/admin')
 const router = createRouter({
-  history: createWebHistory('/admin'),
+  history,
   // 返回时回到原位（列表要等数据，由 listQuery 的 rememberList 补一次），换页从头看起
   scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
   routes: [
@@ -30,11 +32,13 @@ const router = createRouter({
   ],
 })
 
+setupBackClose(router, history)
 router.beforeEach((to) => {
   if (!to.meta.public && !session.token) return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   if (to.name === 'login' && session.token) return '/'
 })
-router.afterEach((to) => {
+router.afterEach((to, _from, failure) => {
+  if (failure) return
   // 首页地址统一为 /admin（不带结尾斜杠）
   if (window.location.pathname === '/admin/') {
     window.history.replaceState(window.history.state, '', '/admin' + window.location.search + window.location.hash)

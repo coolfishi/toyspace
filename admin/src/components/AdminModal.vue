@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
+import { useBackClose } from '@/router/backClose'
 
 const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean; /** 填过还没保存：误点外面、按 Esc 时先问一句 */ dirty?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -52,6 +53,7 @@ function keepEditing() {
   asking.value = false
   panel.value?.focus({ preventScroll: true })
 }
+useBackClose(() => props.open, close)
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') return close()
