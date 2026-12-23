@@ -23,7 +23,7 @@ import { useToastStore } from '@/stores/toast'
 import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
-import { canRefund, characterName, formatDateTime, formatPrice, orderStatusView } from '@/utils/format'
+import { canRefund, characterName, formatDateTime, formatPrice, orderStatusView, teamEnded } from '@/utils/format'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
 const PAGE_SIZE = 5
@@ -256,10 +256,32 @@ async function refreshLoaded(): Promise<boolean> {
 const needsWatching = computed(
   () =>
     !!pendingPay.value ||
-    orders.value.some((o) => o.status === 'WAIT_REFUND' || (o.status === 'PAY_SUCCESS' && !!o.team && o.team.state !== 'done')),
+    orders.value.some((o) => o.status === 'WAIT_REFUND' || (o.status === 'PAY_SUCCESS' && !!o.team)),
 )
 const watcher = usePolling(refreshLoaded, api.mode === 'demo' || justPaid.value ? 3000 : 8000, 10 * 60_000)
 watch(needsWatching, (v) => (v ? watcher.start() : watcher.stop()))
+
+// 停在页面上时队伍到期了：当场换掉“去付款”，再问一次服务器
+const clock = ref(Date.now())
+let deadline: ReturnType<typeof setTimeout> | undefined
+watch(
+  [orders, clock],
+  () => {
+    clearTimeout(deadline)
+    const ends = orders.value.flatMap((o) => (o.team?.state === 'open' && o.team.validEndTime > Date.now() ? [o.team.validEndTime] : []))
+    if (!ends.length) return
+    // 超过 24 天的定时器会立刻触发，封顶后到点再排
+    deadline = setTimeout(
+      () => {
+        clock.value = Date.now()
+        if (Math.min(...ends) <= clock.value && !loadingMore.value) refreshLoaded().catch(() => undefined)
+      },
+      Math.min(86_400_000, Math.min(...ends) - Date.now() + 50),
+    )
+  },
+  { immediate: true },
+)
+onBeforeUnmount(() => clearTimeout(deadline))
 
 function askRefund(order: Order) {
   refundError.value = ''
@@ -398,7 +420,7 @@ onMounted(async () => {
 
     <template v-else>
       <ul class="list">
-        <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o).tone}`">
+        <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`">
           <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
             <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
@@ -418,8 +440,8 @@ onMounted(async () => {
               <span class="no">订单号 <span class="num">{{ o.orderId }}</span></span>
             </p>
             <p class="status">
-              <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o).label }}</span>
-              <span v-if="orderStatusView(o).note && !isConfirming(o)" class="note" :class="{ spare: isUnpaid(o) || (o.team?.state === 'open' && isTeamShown(o)) }">{{ orderStatusView(o).note }}</span>
+              <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o, clock).label }}</span>
+              <span v-if="orderStatusView(o, clock).note && !isConfirming(o)" class="note" :class="{ spare: (isUnpaid(o) && !teamEnded(o, clock)) || (o.team?.state === 'open' && isTeamShown(o)) }">{{ orderStatusView(o, clock).note }}</span>
               <button
                 v-if="o.team"
                 type="button"
@@ -436,7 +458,7 @@ onMounted(async () => {
             <PriceTag :value="o.payAmount" />
             <div class="acts">
               <button
-                v-if="isUnpaid(o) && !isConfirming(o)"
+                v-if="isUnpaid(o) && !isConfirming(o) && !teamEnded(o, clock)"
                 type="button"
                 class="btn btn-primary btn-small"
                 :disabled="!!paying"

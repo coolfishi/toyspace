@@ -40,15 +40,25 @@ export interface StatusView {
   note?: string
 }
 
-export function orderStatusView(order: Order): StatusView {
+/** 队伍到期没凑齐；接口还没刷新时按截止时间判断 */
+export function teamEnded(order: Order, now = Date.now()): boolean {
+  const team = order.team
+  return !!team && (team.state === 'failed' || (team.state === 'open' && team.validEndTime <= now))
+}
+
+export function orderStatusView(order: Order, now = Date.now()): StatusView {
   switch (order.status) {
     case 'CREATE':
     case 'PAY_WAIT':
+      // 队伍已经结束，付款会被拒绝，不能再让人去付
+      if (teamEnded(order, now)) return { label: '待支付', tone: 'closed', note: '拼团已结束，不用再付款；取消后可以重新下单' }
       return { label: '待支付', tone: 'wait', note: '还没付款，可以继续付款或取消订单' }
     case 'PAY_SUCCESS':
-      if (order.team?.state === 'failed') {
+      if (teamEnded(order, now)) {
         return { label: '支付完成', tone: 'paid', note: '拼团到期未凑齐，稍后自动退款' }
       }
+      // 人齐了，商城还在等拼团服务的通知
+      if (order.team?.state === 'done') return { label: '支付完成', tone: 'paid', note: '已成团，订单状态马上更新' }
       if (order.teamProgress) {
         const { complete, target } = order.teamProgress
         return { label: '支付完成', tone: 'paid', note: `拼团中，已有 ${complete}/${target} 人付款` }
