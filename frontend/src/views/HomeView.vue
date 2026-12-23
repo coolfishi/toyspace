@@ -12,7 +12,7 @@ import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { recall, remember } from '@/utils/pageCache'
-import { fillSlots } from '@/utils/teamList'
+import { fillSlots, pickTeams } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice } from '@/utils/format'
 
@@ -93,6 +93,8 @@ const teams = ref<ActiveTeam[] | null>(seenTeams ?? null)
 const teamsState = ref<'loading' | 'ready' | 'error'>(seenTeams === undefined ? 'loading' : 'ready')
 const teamsError = ref('')
 const TEAM_SLOTS = 4
+/** 多取一些再挑：接口按“占了几成”排，大团差两人会排在小团差一人前面 */
+const TEAM_POOL = 20
 
 // 占位张数用上次看到的团数，多数时候加载完高度不变，下面的内容不跳
 const COUNT_KEY = 'toyspace.home.teams'
@@ -110,7 +112,8 @@ let freshAt = 0
 async function loadTeams() {
   teamsState.value = 'loading'
   try {
-    teams.value = await api.listActiveTeams(TEAM_SLOTS)
+    const all = await api.listActiveTeams(TEAM_POOL)
+    teams.value = all && pickTeams(all, TEAM_SLOTS)
     freshAt = Date.now()
     teamsState.value = 'ready'
     try {
@@ -128,6 +131,7 @@ async function loadTeams() {
 const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
 
 const liveTeams = computed(() => (teams.value ?? []).filter((t) => t.validEndTime > now.value))
+const oneLeft = computed(() => liveTeams.value.some((t) => t.targetCount - t.lockCount === 1))
 
 onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
 onBeforeUnmount(() => teamsState.value === 'ready' && remember('home-teams', teams.value))
@@ -144,14 +148,25 @@ function pinnedTeam(): string | null {
   return card?.dataset.team ?? null
 }
 
+/** 还在的团留在原位只换人数，空出来的位置补上最好凑齐的 */
+function refill(before: ActiveTeam[], fresh: ActiveTeam[]) {
+  const shown = new Set(before.map((t) => t.teamId))
+  const kept = fresh.filter((t) => shown.has(t.teamId))
+  const onShelf = new Set(kept.map((t) => t.productId))
+  const rest = fresh.filter((t) => !shown.has(t.teamId))
+  const other = pickTeams(rest.filter((t) => !onShelf.has(t.productId)), TEAM_SLOTS)
+  const same = pickTeams(rest.filter((t) => onShelf.has(t.productId)), TEAM_SLOTS)
+  return fillSlots(before, [...kept, ...other, ...same], TEAM_SLOTS, pinnedTeam())
+}
+
 /** 悄悄换成最新的拼团：离开一阵子回来、看着看着有团到点了，或一直停在这一段 */
 let refreshing: Promise<void> | null = null
 function refreshTeams(): Promise<void> {
   if (teamsState.value !== 'ready') return Promise.resolve()
   refreshing ??= api
-    .listActiveTeams(TEAM_SLOTS)
+    .listActiveTeams(TEAM_POOL)
     .then((fresh) => {
-      teams.value = fresh && fillSlots(teams.value ?? [], fresh, TEAM_SLOTS, pinnedTeam())
+      teams.value = fresh && refill(teams.value ?? [], fresh)
       freshAt = Date.now()
     })
     // 没换成就留着原来的，到点的团会自己收起来
@@ -286,7 +301,7 @@ watch(
     <div class="container">
       <div class="teams-head">
         <h2 id="teams-title">正在拼团</h2>
-        <p v-if="teamsState === 'loading' || liveTeams.length">补上最后一个名额，马上成团。</p>
+        <p v-if="teamsState === 'loading' || liveTeams.length">{{ oneLeft ? '补上最后一个名额，马上成团。' : '人齐就成团，到期没凑齐原路退款。' }}</p>
       </div>
       <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock
@@ -324,7 +339,7 @@ watch(
                 <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
-                <span class="left">还差 {{ t.targetCount - t.lockCount }} 人</span>
+                <span class="left">还差 <b>{{ t.targetCount - t.lockCount }}</b> 人</span>
               </span>
               <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
@@ -823,7 +838,15 @@ h2 {
 }
 
 .left {
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 700;
   white-space: nowrap;
+}
+
+.left b {
+  color: var(--violet);
+  font-size: 1.1em;
 }
 
 .seats {
@@ -1128,6 +1151,17 @@ h2 {
 @media (max-width: 360px) {
   .seats.many {
     display: none;
+  }
+}
+
+/* 小平板和手机横屏：两列时图和副券让一点，倒计时放得进一行 */
+@media (min-width: 721px) and (max-width: 819px) {
+  .team-card {
+    --stub: 6.375rem;
+    grid-template-columns: 84px minmax(0, 1fr) var(--stub);
+  }
+  .team-body {
+    padding-inline: 12px 8px;
   }
 }
 

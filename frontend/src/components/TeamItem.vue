@@ -61,7 +61,7 @@ const blockedLabel = computed(() => {
       <span v-if="team.isMine" class="mine">我的团</span>
       <span v-else>{{ team.ownerLabel }} 的团</span>
       <span v-if="!done && !expired && !full"
-        >剩余
+        >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
         <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{ formatCountdown(remaining) }}</time></span
       >
     </p>

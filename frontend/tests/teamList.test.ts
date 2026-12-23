@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Team } from '@/types'
-import { fillSlots, foldTeams, mergeTeams, rankTeams } from '@/utils/teamList'
+import type { ActiveTeam, Team } from '@/types'
+import { fillSlots, foldTeams, mergeTeams, pickTeams, rankTeams } from '@/utils/teamList'
 
 const NOW = 1_800_000_000_000
 const H = 3_600_000
@@ -79,5 +79,16 @@ describe('第一次显示的顺序', () => {
     expect(foldTeams([1, 2, 3, 4], false)).toHaveLength(4)
     expect(foldTeams([1, 2, 3, 4, 5], false)).toEqual([1, 2, 3])
     expect(foldTeams([1, 2, 3, 4, 5], true)).toHaveLength(5)
+  })
+})
+
+describe('首页挑四个团', () => {
+  const at = (teamId: string, productId: string, left: number): ActiveTeam => ({ ...team(teamId, { targetCount: 5, lockCount: 5 - left }), productId })
+  it('先不重复商品，再按差的人数排', () => {
+    const list = [at('A', 'x', 1), at('B', 'x', 1), at('C', 'x', 1), at('D', 'y', 3), at('E', 'z', 2), at('F', 'x', 4)]
+    expect(ids(pickTeams(list, 4))).toBe('ABED')
+  })
+  it('不够四件商品时用同一件的别的团补满', () => {
+    expect(ids(pickTeams([at('A', 'x', 2), at('B', 'x', 1), at('C', 'x', 3)], 4))).toBe('BAC')
   })
 })

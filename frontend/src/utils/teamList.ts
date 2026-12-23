@@ -1,4 +1,4 @@
-import type { Team } from '@/types'
+import type { ActiveTeam, Team } from '@/types'
 
 /** 公开列表不给快到期的团（两分钟内），留一点余量 */
 const HIDDEN_BEFORE_END_MS = 130_000
@@ -61,6 +61,14 @@ export function rankTeams<T extends Team>(teams: T[], wantedId: string | null = 
       left(a) - left(b) ||
       (left(a) === 1 ? a.validEndTime - b.validEndTime : b.validEndTime - a.validEndTime),
   )
+}
+
+/** 首页位置少：先每件商品挑最好凑齐的一个，还有空位再放同一件的别的团 */
+export function pickTeams<T extends ActiveTeam>(teams: T[], size: number): T[] {
+  const ranked = rankTeams(teams)
+  const seen = new Set<string>()
+  const first = ranked.filter((t) => !seen.has(t.productId) && seen.add(t.productId))
+  return rankTeams([...first, ...ranked.filter((t) => !first.includes(t))].slice(0, size))
 }
 
 /** 列表太长就先收着，免得把商品介绍推得很远；只多一个时不值得收 */
