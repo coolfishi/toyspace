@@ -29,6 +29,7 @@ import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
 import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
+import { nextPins, pinnedFirst } from '@/utils/orderPin'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { isRefundSlow, nextRefundSeen, readRefundSeen, saveRefundSeen } from '@/utils/refundWatch'
@@ -56,6 +57,9 @@ const seen = recall<SeenOrders>('orders')
 const orders = ref<Order[]>(seen?.orders ?? [])
 const lastId = ref<string | null>(seen?.lastId ?? null)
 const hasMore = ref(seen?.hasMore ?? false)
+/** 提到最前面的待付款订单；只影响显示，加载和刷新仍按 orders 的顺序 */
+const pins = ref(nextPins([], orders.value, appConfig.payTimeoutMinutes))
+const listed = computed(() => pinnedFirst(orders.value, pins.value))
 const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')
 const loadingMore = ref(false)
 const loadError = ref('')
@@ -121,7 +125,11 @@ const ticker = setInterval(() => {
   if (closing && !document.hidden && !loadingMore.value && state.value === 'ready') refreshLoaded().catch(() => undefined)
 }, 15_000)
 onBeforeUnmount(() => clearInterval(ticker))
-watch(orders, () => (tick.value = Date.now()))
+watch(orders, (list) => {
+  tick.value = Date.now()
+  // 翻页翻出来的不提，正看着的内容不会往下跳
+  if (!loadingMore.value) pins.value = nextPins(pins.value, list, appConfig.payTimeoutMinutes, tick.value)
+}, { flush: 'sync' })
 
 // 等到结果的订单（成团、没凑齐退款、退款到账）：离开期间变的，回来也要说一声
 const newsIds = ref<string[]>([])
@@ -239,22 +247,25 @@ async function settleCashier(action: 'confirm' | 'cancel') {
   }
 }
 
-// 拼团进度面板：拼团中的订单默认展开，其余按需点开
+// 拼团进度面板：付了款、在等人的默认展开，其余按需点开。没付款时先收着，只突出“去付款”
 const toggled = ref(seen?.toggled ?? new Set<string>())
 /** 退款或关闭的订单已经不在队伍里：不再显示队伍，更不能喊朋友来 */
 function inTeam(o: Order) {
   return !!o.team && o.status !== 'CLOSE' && o.status !== 'WAIT_REFUND'
 }
 function teamOpenByDefault(o: Order) {
-  return inTeam(o) && o.team?.state === 'open'
+  return inTeam(o) && o.team?.state === 'open' && !isUnpaid(o)
 }
+/** 付款前后分开记：付款前点开过，付完照样展开 */
+const toggleKey = (o: Order) => (isUnpaid(o) ? `${o.orderId}:unpaid` : o.orderId)
 function isTeamShown(o: Order) {
-  return inTeam(o) && teamOpenByDefault(o) !== toggled.value.has(o.orderId)
+  return inTeam(o) && teamOpenByDefault(o) !== toggled.value.has(toggleKey(o))
 }
 function toggleTeam(o: Order) {
   const next = new Set(toggled.value)
-  if (next.has(o.orderId)) next.delete(o.orderId)
-  else next.add(o.orderId)
+  const key = toggleKey(o)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
   toggled.value = next
 }
 
@@ -609,7 +620,7 @@ onMounted(async () => {
 
     <template v-else>
       <ul class="list">
-        <li v-for="o in orders" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
+        <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
           <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
             <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
