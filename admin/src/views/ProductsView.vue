@@ -5,9 +5,11 @@ import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import Badge from '@/components/Badge.vue'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone } from '@/media'
+import { activityView, whyNoTeam } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
@@ -25,12 +27,15 @@ interface Activity {
   activity_id: number
   activity_name: string
   status: number
+  start_time?: string
+  end_time?: string
   market_plan?: string | null
   market_expr?: string | null
 }
 
 const rows = ref<Sku[]>([])
 const activities = ref<Activity[]>([])
+const now = ref(Date.now())
 
 const editing = ref<string | null>(null)
 const open = ref(false)
@@ -44,17 +49,20 @@ const preview = computed(() => {
   return {
     single: price > 0 ? fmtMoney(price) : '—',
     group: activity ? groupPrice(price, activity.market_plan ?? null, activity.market_expr ?? null) : null,
-    note: !activity ? '不参加拼团' : activity.status === 1 ? '' : '活动未生效，暂时不能拼团',
+    note: activity ? whyNoTeam(activity, now.value) : '不参加拼团',
   }
 })
 
 const confirmDelete = ref<Sku | null>(null)
 const phone = usePhone()
 
-/** 列表里直接写出拼团价，不用点进去算；活动没生效就不写 */
+const activityOf = (s: Sku) => activities.value.find((x) => x.activity_id === s.activity_id)
+/** 绑了活动但现在拼不了：写明原因 */
+const blocked = (s: Sku) => whyNoTeam(activityOf(s), now.value)
+/** 列表里直接写出拼团价，不用点进去算；现在不能拼就不写 */
 function teamPrice(s: Sku) {
-  const a = activities.value.find((x) => x.activity_id === s.activity_id)
-  return a?.status === 1 ? groupPrice(Number(s.original_price), a.market_plan ?? null, a.market_expr ?? null) : null
+  const a = activityOf(s)
+  return a && activityView(a, now.value).live ? groupPrice(Number(s.original_price), a.market_plan ?? null, a.market_expr ?? null) : null
 }
 
 /** 手机上从编辑弹窗里删除：先关掉编辑，再确认 */
@@ -67,6 +75,7 @@ const { loading, error, load } = useLoader(
   () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
   (d) => {
     ;[rows.value, activities.value] = d
+    now.value = Date.now()
   },
   { cacheKey: () => 'products' },
 )
@@ -149,6 +158,7 @@ useDrafts(load, () => {
           <strong class="feed-title">{{ s.goods_name }}</strong>
           <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
           <span class="feed-sub" :class="{ muted: !s.activity_id }">{{ s.activity_id ? s.activity_name : '未参加拼团' }}</span>
+          <Badge v-if="blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
           <span v-if="teamPrice(s) !== null" class="feed-state team-price">拼团 {{ fmtMoney(teamPrice(s)) }}</span>
           <span class="feed-meta num">{{ s.goods_id }}<span>更新 {{ fmtShortTime(s.update_time) }}</span></span>
         </button>
@@ -174,7 +184,9 @@ useDrafts(load, () => {
           </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td class="long">
-            <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span></template>
+            <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
+              <span v-if="blocked(s)" class="sub blocked">{{ blocked(s) }}</span>
+              <span v-else-if="teamPrice(s) !== null" class="sub muted">拼团价 {{ fmtMoney(teamPrice(s)) }}</span></template>
             <span v-else class="muted">未参加拼团</span>
           </td>
           <td class="muted">{{ s.source }} / {{ s.channel }}</td>
@@ -208,7 +220,7 @@ useDrafts(load, () => {
         <select v-model="form.activityId" class="input">
           <option value="">不参加拼团</option>
           <option v-for="a in activities" :key="a.activity_id" :value="a.activity_id">
-            {{ a.activity_name }}（#{{ a.activity_id }}{{ a.status === 1 ? '' : '，未生效' }}）
+            {{ a.activity_name }}（#{{ a.activity_id }}{{ activityView(a, now).live ? '' : `，${activityView(a, now).label}` }}）
           </option>
         </select>
       </label>
@@ -257,5 +269,10 @@ useDrafts(load, () => {
   height: 44px;
   border: 1.5px dashed var(--field-line);
   border-radius: 6px;
+}
+.blocked {
+  color: var(--warn);
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 </style>

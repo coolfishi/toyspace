@@ -9,6 +9,7 @@ import Badge from '@/components/Badge.vue'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone } from '@/media'
+import { activityProblem, activityStatus, activityView } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
 
@@ -44,13 +45,6 @@ const plans: Record<string, { label: string; hint: string; placeholder: string }
   ZK: { label: '折扣', hint: '0 到 1 之间，0.8 表示八折', placeholder: '0.8' },
   N: { label: 'N 元购', hint: '直接按这个价格成交', placeholder: '9.9' },
 }
-const statusView: Record<number, { label: string; tone: 'muted' | 'ok' | 'warn' | 'danger' }> = {
-  0: { label: '未生效', tone: 'muted' },
-  1: { label: '生效中', tone: 'ok' },
-  2: { label: '已过期', tone: 'warn' },
-  3: { label: '已废弃', tone: 'danger' },
-}
-
 function describe(plan: string | null, expr: string | null) {
   if (!plan || !expr) return '—'
   if (plan === 'ZJ') return `直减 ¥${expr}`
@@ -58,19 +52,24 @@ function describe(plan: string | null, expr: string | null) {
     const [x, y] = expr.split(',')
     return `满 ¥${x} 减 ¥${y}`
   }
-  if (plan === 'ZK') return `${Number(expr) * 10} 折`
+  if (plan === 'ZK') return `${Number((Number(expr) * 10).toFixed(2))} 折`
   if (plan === 'N') return `${expr} 元购`
   return expr
 }
 
 const activities = ref<Activity[]>([])
+const now = ref(Date.now())
 const discounts = ref<Discount[]>([])
 const busy = ref(false)
+
+/** 有效期下面那行：还剩多久，加上和商品对不上的地方 */
+const aside = (a: Activity) => [activityView(a, now.value).when, activityProblem(a, now.value)].filter(Boolean).join('，')
 
 const { loading, error, load } = useLoader(
   () => Promise.all([api<Activity[]>('/activities'), api<Discount[]>('/discounts')]),
   (d) => {
     ;[activities.value, discounts.value] = d
+    now.value = Date.now()
   },
   { cacheKey: () => 'activities' },
 )
@@ -115,11 +114,12 @@ function duration(min: number) {
 }
 
 const preview = computed(() => {
+  const v = activityView({ status: act.status, start_time: act.startTime, end_time: act.endTime }, Date.now())
   const d = discounts.value.find((x) => x.discount_id === act.discountId)
   const day = (v: string) => (v ? v.slice(5, 10) : '—')
   return {
     title: `${act.target || '—'} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
-    detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${statusView[act.status]?.label ?? ''}。`,
+    detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
 
@@ -272,10 +272,10 @@ useDrafts(load, () => {
           <li v-for="a in activities" :key="a.activity_id" class="act">
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editActivity(a)">
               <strong class="feed-title">{{ a.activity_name }}</strong>
-              <Badge class="feed-end" :tone="statusView[a.status]?.tone ?? 'muted'" :label="statusView[a.status]?.label ?? String(a.status)" />
+              <Badge class="feed-end" :tone="activityView(a, now).tone" :label="activityView(a, now).label" />
               <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ a.valid_time }} 分钟，每人 {{ a.take_limit_count }} 次</span></span>
-              <span class="feed-meta num">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</span>
-              <span class="feed-meta">{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></span>
+              <span class="feed-meta num">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}<span v-if="activityView(a, now).when" class="when" :class="{ soon: activityView(a, now).soon }">{{ activityView(a, now).when }}</span></span>
+              <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
             </button>
             <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" class="act-teams">{{ a.team_count }} 支队伍</RouterLink>
           </li>
@@ -299,12 +299,15 @@ useDrafts(load, () => {
           <tbody>
             <tr v-for="a in activities" :key="a.activity_id">
               <td class="long">{{ a.activity_name }} <span class="muted num">#{{ a.activity_id }}</span></td>
-              <td><Badge :tone="statusView[a.status]?.tone ?? 'muted'" :label="statusView[a.status]?.label ?? String(a.status)" /></td>
+              <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>{{ describe(a.market_plan, a.market_expr) }}</td>
               <td class="num">{{ a.target }}</td>
               <td class="num">{{ a.valid_time }} 分钟</td>
               <td class="num">{{ a.take_limit_count }} 次</td>
-              <td class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</td>
+              <td>
+                <span class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</span>
+                <span v-if="aside(a)" class="sub when" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }">{{ aside(a) }}</span>
+              </td>
               <td class="num">{{ a.sku_count }} /
                 <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{
                   a.team_count
@@ -417,7 +420,7 @@ useDrafts(load, () => {
         <label class="field c3">
           <span>状态</span>
           <select v-model.number="act.status" class="input">
-            <option v-for="(s, k) in statusView" :key="k" :value="Number(k)">{{ s.label }}</option>
+            <option v-for="(s, k) in activityStatus" :key="k" :value="Number(k)">{{ s.label }}</option>
           </select>
         </label>
         <label class="field full-sm c6">
@@ -532,5 +535,19 @@ useDrafts(load, () => {
 /* 发起人先占一个 */
 .seats i:first-child {
   background: var(--violet);
+}
+.when {
+  color: var(--graphite);
+}
+.when.soon,
+.problem {
+  color: var(--warn);
+  font-weight: 700;
+}
+/* 平板卡片里放得下就和有效期同一行，放不下整句换行 */
+@media (max-width: 1260px) {
+  td .when {
+    display: inline-block;
+  }
 }
 </style>
