@@ -35,7 +35,9 @@ def used_chars(app):
         src = open(path, encoding='utf-8').read()
         text += ''.join(re.findall(r'<h[1-3][^>]*>(.*?)</h[1-3]>', src, flags=re.S))
         text += ''.join(re.findall(r'title="([^"]*)"', src))
-        text += ''.join(re.findall(r'title: ["\'`]([^"\'`]*)', src))
+        # title: '甲'、title: 条件 ? '甲' : '乙'，以及算出标题的 xxxTitle = computed(...)
+        for expr in re.findall(r'\btitle: ([^,\n]*)', src) + re.findall(r'\b\w*[tT]itle = computed\((.*?)\n?\}?\)\n', src, flags=re.S):
+            text += ''.join(re.findall(r'["\'`]([^"\'`]*)["\'`]', expr))
     return {ord(c) for c in text if c == '¥' or c > '\u2010'} | set(range(0x20, 0x7F))
 
 

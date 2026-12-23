@@ -308,7 +308,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
     <GoodsStrip
       class="goods"
-      :class="{ waiting: phase === 'waiting' }"
+      :class="{ yields: phase === 'waiting' || phase === 'result' }"
       :image="product.images[0]"
       :line="product.line"
       :name="characterName(product)"
@@ -371,6 +371,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <i v-for="(c, i) in CONFETTI" :key="i" :style="{ left: `${c[0]}%`, top: `${c[1]}%`, rotate: `${c[2]}deg`, '--i': i }" />
         </span>
         <SeatRow v-if="result.seats.total <= 10" v-bind="result.seats" />
+        <!-- 十人以上一个个数不过来，换成进度条 -->
+        <span v-else class="gauge" aria-hidden="true"><i :style="{ width: `${(result.seats.filled / result.seats.total) * 100}%` }" /></span>
         <span class="num">{{ result.seats.filled }}/{{ result.seats.total }}</span>
       </div>
     </template>
@@ -612,6 +614,51 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   background: var(--card);
 }
 
+.gauge {
+  flex: 1;
+  max-width: 220px;
+  height: 24px;
+  overflow: hidden;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--card);
+}
+
+.gauge i {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+  transform-origin: left;
+  animation: grow 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) both;
+}
+
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* 最窄的手机：五个座位也排在一行 */
+@media (max-width: 371px) {
+  .cheer {
+    gap: 12px;
+    padding-inline: 12px;
+  }
+  .cheer :deep(.seats:not(.crowd)) {
+    flex-wrap: nowrap;
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .cheer:not(.full) :deep(.seats:not(.crowd) .seat) {
+    width: 26px;
+    height: 29px;
+  }
+  .cheer.full :deep(.seats:not(.crowd) .seat) {
+    width: 28px;
+    height: 32px;
+  }
+}
+
 .error {
   margin-top: 14px;
   padding: 10px 14px;
@@ -621,10 +668,14 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   font-size: var(--t-sm);
 }
 
-/* 手机横屏：等付款时先看清状态，商品信息让位；出错的原因不压在按钮下面 */
+/* 手机横屏：等付款和付完款时先看清状态，商品信息让位；出错的原因不压在按钮下面 */
 @media (min-width: 561px) and (max-height: 500px) {
-  .goods.waiting {
+  .goods.yields {
     display: none;
+  }
+  .cheer.full {
+    margin-top: 12px;
+    padding-block: 18px;
   }
   .error {
     scroll-margin-bottom: 84px;
