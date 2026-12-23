@@ -770,10 +770,10 @@ nav {
   }
   .tab .pill {
     position: absolute;
-    top: -4px;
-    left: 50%;
+    top: -6px;
+    /* 从右边对齐：数字变长往左长，最右一格也不会伸出屏幕 */
+    right: -5px;
     min-width: 18px;
-    margin-left: 8px;
     padding: 0 5px;
     font-size: 0.6875rem;
     line-height: 18px;
