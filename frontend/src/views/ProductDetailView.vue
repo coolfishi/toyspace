@@ -25,7 +25,7 @@ import { useToastStore } from '@/stores/toast'
 import { recall, remember } from '@/utils/pageCache'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
-import { characterName, formatCountdown, formatPrice } from '@/utils/format'
+import { endsSoon, characterName, formatCountdown, formatPrice } from '@/utils/format'
 import { type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import { foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
@@ -162,8 +162,35 @@ const inviteState = computed(() => {
   return t && t.validEndTime > now.value && t.lockCount < t.targetCount ? (invitedId.value ? 'open' : null) : 'gone'
 })
 
+/** 还在查朋友的团：先占好位置，查到时下面不会被往下推 */
+const inviteLoading = computed(
+  () =>
+    !!invitedId.value &&
+    purchasability.value.ok &&
+    joinedId.value !== invitedId.value &&
+    (state.value === 'loading' || state.value === 'idle' || (state.value === 'login' && !wantedTeam.value && publicLoad.value === 'loading')),
+)
+
 /** 朋友的团能加入时，它就是这一页的主按钮；自己开团和单买退到次要位置 */
 const inviteTeam = computed(() => (inviteState.value === 'open' ? wantedTeam.value : undefined))
+
+/** 朋友的团进不去了：查得到就说清是满员还是结束，查不到才说可能 */
+const inviteGone = computed(() => {
+  const t = wantedTeam.value
+  if (!t) return { head: '没找到朋友的拼团', why: '可能满员或结束了。' }
+  return t.validEndTime <= now.value ? { head: '朋友的团已经结束了', why: '' } : { head: '朋友的团已经满员了', why: '' }
+})
+/** 还能加入的别的团有几个 */
+const otherTeams = computed(
+  () =>
+    (market.value?.teams ?? publicTeams.value ?? []).filter(
+      (t) => t.teamId !== wantedId.value && !t.isMine && t.validEndTime > now.value && t.lockCount < t.targetCount,
+    ).length,
+)
+function seeTeams() {
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  teamsSection.value?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' })
+}
 
 /** 想看的团排最前面 */
 function invitedFirst<T extends Team>(teams: T[]): T[] {
@@ -438,12 +465,20 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <span aria-current="page">{{ product.name }}</span>
     </nav>
 
-    <div v-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
+    <div v-if="inviteLoading" class="invite open" role="status">
+      <p>
+        <span class="from">朋友喊你来拼团</span>
+        <strong>正在看还差几人</strong>
+        <span class="when">稍等一下</span>
+      </p>
+    </div>
+    <div v-else-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
       <p v-if="inviteState === 'open' && wantedTeam">
-        <strong>朋友喊你来拼团</strong>
-        <span>
-          还差 {{ wantedTeam.targetCount - wantedTeam.lockCount }} 人，剩余
-          <time class="num">{{ formatCountdown(wantedTeam.validEndTime - now) }}</time>
+        <span class="from">朋友喊你来拼团</span>
+        <strong>{{ wantedTeam.targetCount - wantedTeam.lockCount === 1 ? '就差你一个' : `还差 ${wantedTeam.targetCount - wantedTeam.lockCount} 人` }}</strong>
+        <span class="when">
+          <span>{{ wantedTeam.ownerLabel }} 的团</span>
+          <span :class="{ soon: endsSoon(wantedTeam.validEndTime - now) }">{{ endsSoon(wantedTeam.validEndTime - now) ? '快结束' : '剩余' }} <time class="num">{{ formatCountdown(wantedTeam.validEndTime - now) }}</time></span>
         </span>
       </p>
       <p v-else-if="inviteState === 'unknown'">
@@ -451,9 +486,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <span>登录后就能看到这个团还差几人。</span>
       </p>
       <p v-else>
-        <strong>没找到朋友的拼团</strong>
-        <span>可能已经满员或结束了。可以加入别的团，也可以自己发起一个。</span>
+        <strong>{{ inviteGone.head }}</strong>
+        <span>{{ inviteGone.why }}{{ otherTeams ? `还有 ${otherTeams} 个团能加入，也能自己开一个。` : '可以自己发起一个，再喊朋友来。' }}</span>
       </p>
+      <!-- 五人以内画座位，一眼看到自己补哪个位置 -->
+      <SeatRow v-if="inviteTeam && inviteTeam.targetCount <= 5" class="invite-seats" :class="{ many: inviteTeam.targetCount > 3 }" :total="inviteTeam.targetCount" :filled="inviteTeam.lockCount" :you="inviteTeam.lockCount + 1" />
+      <button v-if="inviteState === 'gone' && otherTeams" type="button" class="btn btn-secondary btn-small see-teams" @click="seeTeams">看别的团</button>
       <button
         v-if="inviteState === 'open'"
         type="button"
@@ -762,7 +800,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 20px;
+  gap: 12px;
   margin-bottom: 20px;
   padding: 12px 14px 12px 18px;
   border-radius: 14px;
@@ -784,8 +822,68 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   font-weight: 900;
 }
 
-.invite span {
+.invite p span {
   font-size: var(--t-sm);
+}
+
+.invite.open strong {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.invite .when {
+  /* 占位和加载后一样高 */
+  min-height: 1.6rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.invite-seats {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.invite-seats :deep(.seat) {
+  width: 25px;
+  height: 28px;
+}
+
+.invite-seats.many {
+  gap: 3px;
+}
+
+.invite-seats.many :deep(.seat) {
+  width: 19px;
+  height: 22px;
+}
+
+.invite .when .num {
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+.invite .soon {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+/* 宽屏上价格卡里就有同样的座位，这里不重复画；最窄的手机留给文字 */
+@media (min-width: 721px), (max-width: 374px) {
+  .invite-seats {
+    display: none;
+  }
+}
+
+/* 黄底上自己的位置换成白的 */
+.invite-seats :deep(.you) {
+  fill: var(--card);
+}
+
+.invite-seats :deep(.seat:not(.on):not(.you)) {
+  stroke: var(--ink);
 }
 
 .invite .btn {
@@ -1436,7 +1534,7 @@ h1 {
   /* 底部购买栏已经有同一个按钮 */
   .buy .actions:not(.invited),
   .actions .join,
-  .invite .btn,
+  .invite .btn:not(.see-teams),
   .ways .in-bar,
   .dead .ways,
   .locked .btn-block {
