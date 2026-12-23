@@ -1,0 +1,43 @@
+import { sinceText } from '@/trace/gap'
+import { STUCK_MS } from '@/trace/timeline'
+
+interface PaidOrder {
+  status: string
+  market_type: number
+  team_id: string | null
+  settle_status: number
+  pay_time: string | null
+}
+
+export interface WaitTeam {
+  team_id: string
+  status: number
+  target_count: number
+  complete_count: number
+  valid_end_time: string
+}
+
+/** 列表里位置窄，只写到最大的单位：“7 小时 12 分”写成“7 小时” */
+const about = (from: string | null, now: Date) => sinceText(from, now).split(' ').slice(0, 2).join(' ')
+
+/** 付了款还没结果的拼团单，要看队伍才知道是在凑人还是卡住了 */
+export const needsTeam = (o: PaidOrder) => o.status === 'PAY_SUCCESS' && Number(o.market_type) === 1 && Number(o.settle_status) === 1 && !!o.team_id
+
+/**
+ * “支付完成”的拼团单在等什么。alert 是不正常的，要人去看。
+ * 不是这种订单，或者还没查到队伍，返回 null。时限和链路追踪一致
+ */
+export function orderWait(o: PaidOrder, team: WaitTeam | undefined, now: Date): { text: string; alert: boolean } | null {
+  if (o.status !== 'PAY_SUCCESS' || Number(o.market_type) !== 1) return null
+  if (Number(o.settle_status) === 0) {
+    const late = !!o.pay_time && now.getTime() - new Date(o.pay_time).getTime() > STUCK_MS
+    return late ? { text: `付款 ${about(o.pay_time, now)}，没计入拼团`, alert: true } : null
+  }
+  if (!team || !needsTeam(o)) return null
+  const status = Number(team.status)
+  if (status === 1 || status === 3) return { text: '已成团，订单还没更新', alert: true }
+  const past = now.getTime() - new Date(team.valid_end_time).getTime()
+  if (past > STUCK_MS) return { text: `到期 ${about(team.valid_end_time, now)}，还没退款`, alert: true }
+  if (past >= 0 || status === 2) return { text: '没凑齐，等待退款', alert: false }
+  return { text: `还差 ${Math.max(1, team.target_count - team.complete_count)} 人付款`, alert: false }
+}

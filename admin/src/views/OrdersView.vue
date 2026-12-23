@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -17,6 +17,7 @@ import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { orderStatuses, orderView } from '@/orderStatus'
 import { useTodoCounts } from '@/todoCounts'
+import { needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
 interface Order {
   order_id: string
@@ -66,9 +67,31 @@ const { loading, error, load: fetchList } = useLoader(
   },
   (d) => {
     data.value = d
+    loadTeams(d.list)
   },
   { cacheKey: () => JSON.stringify(['orders', ...[page.value, status.value, keyword.value.trim()]]) },
 )
+
+/** 付了款的拼团单，另查各自的队伍：在凑人还是卡住了。查不到就不写，不影响列表 */
+const teams = ref<Record<string, WaitTeam>>({})
+const asking = new Set<string>()
+function loadTeams(list: Order[]) {
+  for (const id of new Set(list.filter(needsTeam).map((o) => o.team_id!))) {
+    if (asking.has(id)) continue
+    asking.add(id)
+    api<Page<WaitTeam>>(`/teams?${new URLSearchParams({ page: '1', pageSize: '5', keyword: id })}`)
+      .then(({ list }) => {
+        const team = list.find((t) => String(t.team_id) === id)
+        if (team) teams.value[id] = team
+      })
+      .catch(() => undefined)
+      .finally(() => asking.delete(id))
+  }
+}
+const now = ref(new Date())
+const ticker = window.setInterval(() => (now.value = new Date()), 30_000)
+onBeforeUnmount(() => window.clearInterval(ticker))
+const wait = (o: Order) => orderWait(o, teams.value[o.team_id ?? ''], now.value)
 
 async function load() {
   memo.save()
@@ -87,9 +110,9 @@ function search() {
   load()
 }
 
-/** 状态下面那行小字：为什么关闭，或者没结算上；退款没有别的原因就写什么时候退的 */
+/** 状态下面那行小字：在等什么、为什么关闭；退款没有别的原因就写什么时候退的 */
 function stateNote(o: Order) {
-  const { note } = orderView(o)
+  const note = wait(o)?.text || orderView(o).note
   return note || (o.status === 'CLOSE' && o.refund_time ? `${fmtShortTime(o.refund_time)} 退回` : '')
 }
 
@@ -148,7 +171,7 @@ useQueryChange(() => {
               <GoodsThumb :id="o.product_id" />
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
-              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="orderView(o).note">，<span class="why">{{ orderView(o).note }}</span></template></span>
+              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="wait(o)?.text || orderView(o).note">，<span class="why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span></template></span>
               <Badge class="feed-state" :tone="orderView(o).tone" :label="orderView(o).label" />
               <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
             </RouterLink>
@@ -189,7 +212,7 @@ useQueryChange(() => {
             </td>
             <td>
               <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
-              <small v-if="stateNote(o)" class="note">{{ stateNote(o) }}</small>
+              <small v-if="stateNote(o)" class="note" :class="{ alert: wait(o)?.alert }">{{ stateNote(o) }}</small>
             </td>
             <td>
               {{ fmtShortTime(o.order_time) }}
@@ -233,11 +256,11 @@ useQueryChange(() => {
               {{ fmtMoney(o.pay_amount) }}
               <span v-if="Number(o.total_amount) !== Number(o.pay_amount)" class="muted sub">原价 {{ fmtMoney(o.total_amount) }}</span>
               <!-- 手机卡片里状态移到了标题行，补充说明跟在金额后面 -->
-              <span v-if="stateNote(o)" class="muted sub on-card">{{ stateNote(o) }}</span>
+              <span v-if="stateNote(o)" class="sub on-card" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
             </td>
             <td>
               <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
-              <span v-if="stateNote(o)" class="muted sub off-card note">{{ stateNote(o) }}</span>
+              <span v-if="stateNote(o)" class="sub off-card note" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
             <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>
@@ -262,7 +285,10 @@ useQueryChange(() => {
 .why {
   display: inline-block;
 }
-.search {
-  width: 260px;
+/* 卡住了，要人去看 */
+.alert,
+.mid small.alert {
+  color: var(--danger);
+  font-weight: 600;
 }
 </style>
