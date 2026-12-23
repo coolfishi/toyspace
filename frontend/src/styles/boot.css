@@ -367,6 +367,24 @@
   }
 }
 
+@media (max-width: 760px) and (max-height: 720px), (min-width: 520px) and (max-width: 760px) {
+  .boot-card > i {
+    aspect-ratio: 16 / 6;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 760px) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-card > i {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) and (max-height: 640px) {
+  .boot-card > i {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
   .boot-top {
     grid-template-columns: minmax(0, 1fr);
@@ -493,6 +511,21 @@
   }
 }
 
+/* 正式模式横屏：二维码在左，标题在右 */
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-card {
+    grid-template-columns: 1fr;
+    max-width: 640px;
+  }
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-card > i {
+    display: none;
+  }
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel {
+    min-height: 212px;
+    padding: 10px 24px 10px 224px;
+  }
+}
+
 @media (min-width: 1000px) and (min-height: 501px) and (max-height: 740px) {
   .boot-copy {
     padding-block: 28px;
@@ -511,5 +544,12 @@
     justify-self: end;
     width: min(100%, 580px);
     margin-top: 44px;
+  }
+}
+
+/* 正式模式电脑版：下面是二维码和一行说明，比演示账号高 */
+@media (min-width: 761px) and (min-height: 501px) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 300px;
   }
 }

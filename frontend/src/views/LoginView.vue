@@ -21,6 +21,7 @@ const isDemo = api.mode === 'demo'
 const redirect = computed(() => safeRedirect(route.query.redirect))
 // 从哪件商品过来，就放哪件的特写
 const fromProduct = computed(() => findProduct(/^\/products\/([\w-]+)/.exec(redirect.value)?.[1] ?? ''))
+const toOrders = computed(() => /^\/orders\b/.test(redirect.value))
 // 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
 const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
 const artId = computed(() => fromProduct.value?.id ?? 'JJ-01')
@@ -122,7 +123,7 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
 
 <template>
   <section class="container login">
-    <div class="card">
+    <div class="card" :class="{ live: !isDemo }">
       <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
         <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId], backgroundImage: artPreview(`${artId}-3`) }" alt="" width="550" height="800" />
       </div>
@@ -131,6 +132,7 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
         <h1>登录玩集</h1>
         <p class="lead">
           <template v-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
+          <template v-else-if="toOrders">登录后就能看到你的订单和拼团进度。</template>
           <template v-else>登录后可以开团、参团和查看订单。</template>
         </p>
 
@@ -389,6 +391,31 @@ h1 {
     text-align: center;
   }
 }
+/* 演示登录：矮屏和小平板先压扁照片，再矮就不放，登录按钮始终在第一屏 */
+@media (max-width: 760px) and (max-height: 720px), (min-width: 520px) and (max-width: 760px) {
+  .art:not(.short) {
+    aspect-ratio: 16 / 6;
+  }
+  .art:not(.short) img {
+    object-position: center var(--face, 13%);
+    background-position: center var(--face, 13%);
+  }
+}
+@media (max-width: 760px) and (max-height: 640px) and (orientation: portrait) {
+  .qr {
+    width: 196px;
+    height: 196px;
+  }
+  .qr img {
+    width: 180px;
+    height: 180px;
+  }
+}
+@media (max-width: 760px) and (max-height: 640px) {
+  .art:not(.short) {
+    display: none;
+  }
+}
 /* 矮一些的手机不放照片，二维码和步骤都在第一屏 */
 @media (max-width: 760px) and (max-height: 760px) {
   .art.short {
@@ -447,9 +474,21 @@ h1 {
   }
 }
 
-/* 更窄的横屏放不下照片，只留登录 */
+/* 横屏手机放不下照片、二维码和步骤三样，只留登录；演示登录没有二维码，宽一些的横屏还放得下照片 */
 @media (max-width: 820px) and (max-height: 500px) and (orientation: landscape) {
-  .art {
+  .art:not(.short) {
+    display: none;
+  }
+  .card {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+  .card.live {
+    grid-template-columns: 1fr;
+    max-width: 640px;
+  }
+  .art.short {
     display: none;
   }
   /* 二维码在左，标题和说明在右 */
@@ -468,7 +507,7 @@ h1 {
     left: 12px;
   }
 }
-@media (max-height: 345px) and (max-width: 820px) and (orientation: landscape) {
+@media (max-height: 345px) and (max-width: 960px) and (orientation: landscape) {
   .panel.with-qr {
     min-height: 190px;
   }
