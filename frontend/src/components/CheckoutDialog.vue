@@ -6,6 +6,7 @@ import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { GROUP_REFUSED } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
+import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice, teamEnded } from '@/utils/format'
@@ -360,7 +361,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
       <details class="help">
         <summary>不想现在付，或支付页打不开？</summary>
-        <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；超时未付的订单会自动关闭。</p>
+        <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；{{ appConfig.payTimeoutMinutes }} 分钟内没付，订单会自动关闭。</p>
         <p>支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
       </details>
     </template>

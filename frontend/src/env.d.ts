@@ -9,6 +9,7 @@ interface ImportMetaEnv {
   readonly VITE_LIVE_SKU_MAP?: string
   readonly VITE_PAY_ALLOWED_ORIGINS?: string
   readonly VITE_REQUEST_TIMEOUT_MS?: string
+  readonly VITE_PAY_TIMEOUT_MINUTES?: string
 }
 
 interface ImportMeta {

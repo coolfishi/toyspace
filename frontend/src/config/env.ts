@@ -10,6 +10,8 @@ export interface AppConfig {
   liveSkuMap: Record<string, string>
   payAllowedOrigins: string[]
   timeoutMs: number
+  /** 下单后多少分钟内要付款，和商城的 PAY_TIMEOUT_MINUTES 一致；演示模式不限时，为 0 */
+  payTimeoutMinutes: number
 }
 
 type EnvLike = Partial<Record<keyof ImportMetaEnv, string>>
@@ -48,6 +50,7 @@ export function readConfig(env: EnvLike = import.meta.env): AppConfig {
       .map((s) => s.trim())
       .filter(Boolean),
     timeoutMs: Number(env.VITE_REQUEST_TIMEOUT_MS) > 0 ? Number(env.VITE_REQUEST_TIMEOUT_MS) : 10000,
+    payTimeoutMinutes: env.VITE_APP_MODE !== 'live' ? 0 : Number(env.VITE_PAY_TIMEOUT_MINUTES) > 0 ? Number(env.VITE_PAY_TIMEOUT_MINUTES) : 30,
   }
 }
 

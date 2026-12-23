@@ -59,6 +59,7 @@ npm run build:live   # 真实模式生产构建
 | `VITE_LIVE_SKU_MAP` | 前端商品 ID 到后端真实 SKU 的映射，例如 `{"JJ-01":"JJ-01"}` |
 | `VITE_PAY_ALLOWED_ORIGINS` | 允许提交支付表单的地址，逗号分隔 |
 | `VITE_REQUEST_TIMEOUT_MS` | 请求超时，默认 10000 |
+| `VITE_PAY_TIMEOUT_MINUTES` | 下单后多少分钟内要付款，只用来提醒买家，默认 30；改了商城的 `PAY_TIMEOUT_MINUTES` 要一起改 |
 | `GBM_PROXY_TARGET` / `MALL_PROXY_TARGET` | 仅本地开发：vite 代理目标，不会打包进前端 |
 
 对接的接口：

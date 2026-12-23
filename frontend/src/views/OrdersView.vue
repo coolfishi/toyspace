@@ -13,6 +13,7 @@ import ProductShelf from '@/components/ProductShelf.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { usePolling } from '@/composables/usePolling'
+import { appConfig } from '@/config/env'
 import { findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
 import { submitPayForm } from '@/services/live/payForm'
@@ -24,6 +25,7 @@ import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
+import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
@@ -98,6 +100,54 @@ function isUnpaid(o: Order) {
   return o.status === 'PAY_WAIT' || o.status === 'CREATE'
 }
 
+// 还能付多久：按分钟显示，十几秒走一次就够
+const tick = ref(Date.now())
+const ticker = setInterval(() => {
+  tick.value = Date.now()
+  // 时限刚过的几分钟里商城会把订单关掉，停在页面上时跟着变
+  const since = (o: Order) => tick.value - o.orderTime - appConfig.payTimeoutMinutes * 60_000
+  const closing = appConfig.payTimeoutMinutes > 0 && orders.value.some((o) => isUnpaid(o) && since(o) > 0 && since(o) < 5 * 60_000)
+  if (closing && !document.hidden && !loadingMore.value && state.value === 'ready') refreshLoaded().catch(() => undefined)
+}, 15_000)
+onBeforeUnmount(() => clearInterval(ticker))
+watch(orders, () => (tick.value = Date.now()))
+
+/** 商城说已经付不了的订单（过了时限、拼团结束了）：列表里还没关，但不能再让人去付 */
+const unpayable = ref(new Map<string, string>())
+const payLeft = (o: Order) => (unpayable.value.has(o.orderId) ? null : payDeadline(o, appConfig.payTimeoutMinutes, tick.value))
+const canPay = (o: Order) => isUnpaid(o) && !isConfirming(o) && !teamEnded(o, clock.value) && !unpayable.value.has(o.orderId)
+function noteOf(o: Order) {
+  if (isUnpaid(o) && !teamEnded(o, clock.value)) return unpayable.value.get(o.orderId) ?? payLeft(o)?.text ?? orderStatusView(o, clock.value).note
+  return orderStatusView(o, clock.value).note
+}
+/** 窄屏上按钮或拼团面板已经说清楚的说明不重复；付款时限要一直看得到 */
+function isSpare(o: Order) {
+  if (isUnpaid(o)) return !teamEnded(o, clock.value) && !payLeft(o) && !unpayable.value.has(o.orderId)
+  return o.team?.state === 'open' && isTeamShown(o)
+}
+
+/** 去付款被拒：已经付过是好消息，和刚付完一样亮出结果；付不了的收起按钮、写明原因 */
+async function onPayRefused(o: Order, e: unknown) {
+  const code = isApiError(e) ? e.code : undefined
+  // 订单状态可能已经变化（已付款、已超时关闭），刷新一次
+  await refreshLoaded().catch(() => undefined)
+  const latest = orders.value.find((x) => x.orderId === o.orderId)
+  if (code === 'ORDER_PAID') {
+    if (latest && !isUnpaid(latest)) {
+      paidOrder.value = latest
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } else toast.show('这笔订单已经付过款，状态马上更新。', 'success')
+    return
+  }
+  if (code === 'ORDER_CLOSED' || code === 'TEAM_ENDED') {
+    if (latest && isUnpaid(latest))
+      unpayable.value = new Map(unpayable.value).set(o.orderId, code === 'TEAM_ENDED' ? '拼团已结束，不用再付款；取消后可以重新下单' : '已过付款时限，可以重新下单')
+    toast.show(code === 'TEAM_ENDED' ? '拼团已经结束，不用再付款。' : '已过付款时限，可以重新下单。', 'info')
+    return
+  }
+  toast.show(errorMessage(e), 'error')
+}
+
 async function payOrder(o: Order) {
   if (!session.user || paying.value) return
   paying.value = o.orderId
@@ -122,9 +172,7 @@ async function payOrder(o: Order) {
   } catch (e) {
     payWindow?.close()
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
-    toast.show(errorMessage(e), 'error')
-    // 订单状态可能已经变化（已付款、已超时关闭），刷新一次
-    await refreshLoaded().catch(() => undefined)
+    await onPayRefused(o, e)
   } finally {
     paying.value = null
   }
@@ -488,7 +536,7 @@ onMounted(async () => {
             </p>
             <p class="status">
               <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o, clock).label }}</span>
-              <span v-if="orderStatusView(o, clock).note && !isConfirming(o)" class="note" :class="{ spare: (isUnpaid(o) && !teamEnded(o, clock)) || (o.team?.state === 'open' && isTeamShown(o)) }">{{ orderStatusView(o, clock).note }}</span>
+              <span v-if="noteOf(o) && !isConfirming(o)" class="note" :class="{ spare: isSpare(o), soon: payLeft(o)?.soon }">{{ noteOf(o) }}</span>
               <button
                 v-if="inTeam(o)"
                 type="button"
@@ -505,7 +553,7 @@ onMounted(async () => {
             <PriceTag :value="o.payAmount" />
             <div class="acts">
               <button
-                v-if="isUnpaid(o) && !isConfirming(o) && !teamEnded(o, clock)"
+                v-if="canPay(o)"
                 type="button"
                 class="btn btn-primary btn-small"
                 :disabled="!!paying"
@@ -522,7 +570,7 @@ onMounted(async () => {
               >
                 {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
               </button>
-              <RouterLink v-if="o.status === 'CLOSE' && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+              <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
                 重新下单
               </RouterLink>
             </div>
@@ -763,6 +811,11 @@ h1 {
 .note {
   font-size: var(--t-xs);
   color: var(--graphite);
+}
+
+.note.soon {
+  color: var(--danger);
+  font-weight: 700;
 }
 
 .tone-wait .badge {
