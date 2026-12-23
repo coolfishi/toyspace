@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, reactive } from 'vue'
+import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import { orderView } from '@/orderStatus'
+import { teamView } from '@/teamStatus'
 import { cacheGeneration, recall, remember } from '@/pageCache'
 
 /** 概览下半屏：最近的订单和还在拼的队伍。各自加载，一边失败不影响另一边 */
@@ -59,6 +60,11 @@ onMounted(() => {
   if (!orders.rows) loadOrders()
   if (!teams.rows) loadTeams()
 })
+const now = ref(Date.now())
+const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
+onBeforeUnmount(() => window.clearInterval(ticker))
+const ends = (t: Team) => teamView({ ...t, status: 0 }, now.value)
+
 defineExpose({
   refresh() {
     loadOrders(true)
@@ -114,7 +120,7 @@ defineExpose({
             <i class="done" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
           </span>
           <span class="muted num">{{ t.team_id }}</span>
-          <span class="muted num end">截止 {{ fmtShortTime(t.valid_end_time) }}</span>
+          <span class="num end remain" :class="{ soon: ends(t).soon }" :title="`${fmtShortTime(t.valid_end_time)} 截止`">{{ ends(t).remain ? `剩 ${ends(t).remain}` : '刚刚到期' }}</span>
         </RouterLink>
       </li>
     </ul>
@@ -257,5 +263,9 @@ time {
   .teams {
     grid-area: teams;
   }
+}
+.remain.soon {
+  color: var(--danger);
+  font-weight: 700;
 }
 </style>

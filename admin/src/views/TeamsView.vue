@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
@@ -13,6 +13,7 @@ import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { onRow } from '@/rowClick'
 import { usePhone, useTablet } from '@/media'
+import { teamStatus, teamView } from '@/teamStatus'
 
 interface Team {
   team_id: string
@@ -25,14 +26,6 @@ interface Team {
   pay_price: number
   valid_start_time: string
   valid_end_time: string
-}
-
-const teamStatus: Record<string, { label: string; tone: 'violet' | 'ok' | 'danger' | 'muted' }> = {
-  0: { label: '拼团中', tone: 'violet' },
-  timeout: { label: '已超时', tone: 'muted' },
-  1: { label: '已成团', tone: 'ok' },
-  2: { label: '已失败', tone: 'danger' },
-  3: { label: '已成团（含退单）', tone: 'ok' },
 }
 
 const route = useRoute()
@@ -89,10 +82,11 @@ async function loadMembers(teamId: string) {
   }
 }
 
-/** 状态 0 且已过截止时间：显示为已超时 */
-function statusKey(t: Team): string {
-  return t.status === 0 && new Date(t.valid_end_time).getTime() <= Date.now() ? 'timeout' : String(t.status)
-}
+// 剩余时间半分钟走一次，不用刷新页面
+const now = ref(Date.now())
+const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
+onBeforeUnmount(() => window.clearInterval(ticker))
+const view = (t: Team) => teamView(t, now.value)
 
 /** 清掉筛选条件，回到全部 */
 function reset() {
@@ -143,15 +137,16 @@ useQueryChange(() => {
         <li v-for="t in data.list" :key="t.team_id">
           <button type="button" class="feed-row foldable" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
             <strong class="feed-title">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</strong>
-            <Badge class="feed-end" :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" />
+            <Badge class="feed-end" :tone="view(t).tone" :label="view(t).label" />
             <span class="feed-line">
               <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
                 <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                 <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
               </span>
-              <span aria-hidden="true"><b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款<template v-if="statusKey(t) === '0' && t.lock_count > t.complete_count">，{{ t.lock_count - t.complete_count }} 人待付</template></span>
+              <span aria-hidden="true"><b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款</span>
+              <span v-if="view(t).note" class="note" :class="{ alert: view(t).alert }">{{ view(t).note }}</span>
             </span>
-            <span class="feed-meta num">{{ t.team_id }}<span>截止 {{ fmtShortTime(t.valid_end_time) }}</span></span>
+            <span class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
           </button>
           <div v-if="expanded === t.team_id" class="feed-detail">
             <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
@@ -168,7 +163,7 @@ useQueryChange(() => {
             <th>状态</th>
             <th>进度</th>
             <th class="num">拼团价</th>
-            <th>开始和截止</th>
+            <th>时间</th>
             <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
@@ -179,18 +174,19 @@ useQueryChange(() => {
                 <b>{{ t.activity_name ?? '—' }}</b> <span class="muted num">#{{ t.activity_id }}</span>
                 <small class="num"><CopyId :value="t.team_id" name="队伍号" /></small>
               </td>
-              <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
+              <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
               <td>
                 <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
                   <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
                 <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b>
-                <small>{{ t.lock_count }} 人锁单</small>
+                <small v-if="view(t).note" :class="{ alert: view(t).alert }">{{ view(t).note }}</small>
               </td>
               <td class="num">{{ fmtMoney(t.pay_price) }}</td>
               <td>
-                {{ fmtShortTime(t.valid_start_time) }}
+                <span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span>
+                <template v-else>{{ fmtShortTime(t.valid_start_time) }} 开始</template>
                 <small>{{ fmtShortTime(t.valid_end_time) }} 截止</small>
               </td>
               <td>
@@ -215,7 +211,7 @@ useQueryChange(() => {
             <th>队伍</th>
             <th>活动</th>
             <th class="state">状态</th>
-            <th class="num">进度（付款 / 锁单 / 目标）</th>
+            <th>进度</th>
             <th class="num">拼团价</th>
             <th>开始</th>
             <th>截止</th>
@@ -227,17 +223,24 @@ useQueryChange(() => {
             <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
               <td class="num"><CopyId :value="t.team_id" name="队伍号" /></td>
               <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
-              <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
-              <td class="num">
+              <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
+              <td>
                 <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
                   <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
-                {{ t.complete_count }} / {{ t.lock_count }} / {{ t.target_count }}
+                <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款
+                <span v-if="view(t).note" class="sub" :class="view(t).alert ? 'alert' : 'muted'">{{ view(t).note }}</span>
               </td>
               <td class="num">{{ fmtMoney(t.pay_price) }}</td>
               <td class="muted">{{ fmtShortTime(t.valid_start_time) }}</td>
-              <td class="muted">{{ fmtShortTime(t.valid_end_time) }}</td>
+              <td>
+                <template v-if="view(t).remain">
+                  <span class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span>
+                  <span class="sub muted">{{ fmtShortTime(t.valid_end_time) }}</span>
+                </template>
+                <span v-else class="muted">{{ fmtShortTime(t.valid_end_time) }}</span>
+              </td>
               <td>
                 <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
@@ -287,6 +290,23 @@ useQueryChange(() => {
 }
 .bar.paid {
   background: var(--violet);
+}
+.note {
+  margin-left: auto;
+  color: var(--graphite);
+  white-space: nowrap;
+}
+.remain {
+  color: var(--ink);
+  font-weight: 700;
+}
+.remain.soon {
+  color: var(--danger);
+}
+.alert,
+.mid small.alert {
+  color: var(--warn);
+  font-weight: 700;
 }
 .detail > td {
   background: var(--row-hover);
