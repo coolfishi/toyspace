@@ -10,6 +10,7 @@ import { setupLoadFailure } from './router/loadFailure'
 import { preloadPages, setupRouteProgress } from './router/routeProgress'
 import { toast } from './toast'
 import './styles/base.css'
+import './styles/boot.css'
 
 const router = createRouter({
   history: createWebHistory('/admin'),

@@ -1,0 +1,246 @@
+/*
+ * 启动画面（index.html 里的静态外壳）。
+ * 没登录：登录页的黄底；已登录：侧栏（手机是顶栏）、页面标题和内容占位。
+ * 位置照着 App.vue、LoginView.vue 和 Loading.vue 来，那边改了这里要跟着改。
+ */
+.boot {
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  min-height: 100vh;
+  line-height: 1;
+  background: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
+}
+
+.boot p {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 2.5rem;
+}
+
+.boot-run {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 0 / 35% 100%, rgba(22, 26, 58, 0.16);
+  animation: boot-run 1s ease-in-out infinite alternate;
+}
+
+@keyframes boot-run {
+  to {
+    background-position: 100% 0, 0 0;
+  }
+}
+
+.boot-side,
+.boot-main {
+  display: none;
+}
+
+.signed-in .boot {
+  display: block;
+  /* 新版浏览器里它对普通块也生效，会把内容居中 */
+  place-content: normal;
+  padding-left: var(--sidebar);
+  background: none;
+}
+
+.signed-in .boot > p,
+.signed-in .boot-run {
+  display: none;
+}
+
+.signed-in .boot-side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  width: var(--sidebar);
+  padding: 22px 24px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.boot-side span {
+  font-family: var(--font-title);
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+.boot-side span + span {
+  font-family: var(--font-figure);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+  color: var(--sticker);
+}
+
+.signed-in .boot-main {
+  display: block;
+  max-width: 1704px;
+  padding: 28px 32px 0;
+}
+
+.boot-main h1 {
+  height: 37px;
+  margin: 0;
+  font-size: 2rem;
+}
+
+.boot-main i {
+  display: block;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  animation: boot-breathe 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes boot-breathe {
+  to {
+    opacity: 0.6;
+  }
+}
+
+.boot-list {
+  margin-top: 72px;
+}
+
+/* 一行行的分隔线 */
+.boot-list i {
+  --row: 49px;
+  height: calc(var(--row) * 6 - 1px);
+  background: repeating-linear-gradient(var(--panel) 0 calc(var(--row) - 1px), var(--line) 0 var(--row));
+}
+
+@media (max-width: 1260px) {
+  .boot-list i {
+    --row: 64px;
+  }
+}
+
+.boot-cards {
+  display: none;
+  grid-template-columns: repeat(17, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.boot-cards i {
+  grid-column: span 5;
+  height: 138px;
+}
+
+.boot-cards i:first-child {
+  grid-column: span 7;
+  background: var(--ink);
+}
+
+.boot-cards i:nth-child(n + 4) {
+  height: 210px;
+}
+
+.boot-cards i:nth-child(4) {
+  grid-column: span 10;
+}
+
+.boot-cards i:nth-child(5) {
+  grid-column: span 7;
+}
+
+.boot-cards i:nth-child(6) {
+  display: none;
+}
+
+@media (min-width: 1261px) {
+  .boot-cards i:nth-child(4) {
+    grid-column: span 7;
+  }
+  .boot-cards i:nth-child(5) {
+    grid-column: span 5;
+  }
+  .boot-cards i:nth-child(6) {
+    display: block;
+  }
+}
+
+.boot-main.overview .boot-list {
+  display: none;
+}
+
+.boot-main.overview .boot-cards {
+  display: grid;
+}
+
+/* 平板和手机：侧栏收成顶栏，标题写在顶栏里 */
+@media (max-width: 1000px) {
+  .signed-in .boot {
+    padding-left: 0;
+  }
+  .signed-in .boot-side {
+    inset: 0 0 auto;
+    width: auto;
+    height: 56px;
+    padding: 0;
+  }
+  .boot-side span {
+    display: none;
+  }
+  .signed-in .boot-main {
+    padding: 0 16px;
+  }
+  .boot-main h1 {
+    position: relative;
+    z-index: 1;
+    height: 56px;
+    padding: 14px 0 0 38px;
+    color: #fff;
+    font-size: 1.5rem;
+    line-height: 28px;
+  }
+  .boot-cards {
+    margin-top: 16px;
+  }
+}
+
+@media (max-width: 720px) {
+  .boot-main h1 {
+    padding-left: 0;
+  }
+  .boot-list {
+    margin-top: 124px;
+  }
+  .boot-list i {
+    --row: 75px;
+  }
+  .boot-cards {
+    grid-template-columns: 1fr 1fr;
+  }
+  .boot-cards i {
+    grid-column: auto;
+  }
+  .boot-cards i:first-child,
+  .boot-cards i:nth-child(n + 4) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 手机竖屏底部标签栏的位置 */
+@media (max-width: 720px) and (orientation: portrait) {
+  .signed-in .boot::after {
+    content: '';
+    position: fixed;
+    inset: auto 0 0;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    background: var(--panel);
+    box-shadow: 0 -1px 0 var(--line);
+  }
+}
+
+@media (max-height: 500px) and (max-width: 1000px) {
+  .signed-in .boot-side {
+    height: 48px;
+  }
+  .boot-main h1 {
+    height: 48px;
+    padding-top: 10px;
+  }
+}
