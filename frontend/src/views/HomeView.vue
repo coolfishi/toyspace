@@ -14,7 +14,7 @@ import { api, errorMessage } from '@/services'
 import { recall, remember } from '@/utils/pageCache'
 import { fillSlots } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId } from '@/types'
-import { characterName, endsSoon, formatCountdown } from '@/utils/format'
+import { characterName, endsSoon, formatCountdown, formatPrice } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -329,8 +329,8 @@ watch(
               <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
             <span class="team-go">
-              去参团
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+              <span v-if="t.payPrice" class="team-price" :class="{ long: formatPrice(t.payPrice).length > 5 }"><span class="visually-hidden">拼团价</span><b class="num">¥{{ formatPrice(t.payPrice) }}</b></span>
+              <span class="go">去参团<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
             </span>
           </RouterLink>
         </li>
@@ -866,9 +866,10 @@ h2 {
   color: var(--danger);
 }
 
-/* 副券用贴纸黄，一眼看出能点 */
+/* 副券用贴纸黄，一眼看出能点；价格和货架上的贴纸同色 */
 .team-go {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
@@ -877,6 +878,31 @@ h2 {
   font-family: var(--font-display);
   font-size: 1.25rem;
   white-space: nowrap;
+}
+
+.team-price {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.team-price b {
+  font-weight: 400;
+}
+
+/* 四位数还带小数：收小一档，不顶到撕线 */
+.team-price.long b {
+  font-size: 0.72em;
+}
+
+/* 有了价格，按钮的字收小一级 */
+.team-price + .go {
+  font-size: 1.125rem;
+}
+
+.go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .team-go svg {
@@ -1183,6 +1209,12 @@ h2 {
   }
   .team-go {
     font-size: min(1.0625rem, 6vw);
+  }
+  .team-price {
+    font-size: min(1.5rem, 7.5vw);
+  }
+  .team-price + .go {
+    font-size: min(1rem, 5.5vw);
   }
 }
 

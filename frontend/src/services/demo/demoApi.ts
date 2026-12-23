@@ -299,6 +299,7 @@ export function createDemoApi(options: DemoOptions): ShopApi & { reset(): void }
           completeCount: team.completeCount,
           validEndTime: team.validEndTime,
           isMine: false,
+          payPrice: findProduct(team.productId)?.demoPrice.group,
         }))
     },
 

@@ -58,6 +58,8 @@ export interface MarketInfo {
 
 export interface ActiveTeam extends Team {
   productId: string
+  /** 拼团价。接口没有返回时不显示，不另外查：查价接口限制每人每秒一次 */
+  payPrice?: number
 }
 
 export type PurchaseType = 'single' | 'open' | 'join'
