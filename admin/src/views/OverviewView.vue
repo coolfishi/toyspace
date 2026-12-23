@@ -466,14 +466,31 @@ code {
 @media (min-width: 1261px) {
   .columns {
     grid-template-areas:
-      'today todo setup'
-      'orders orders setup'
-      'orders orders teams';
-    grid-template-rows: auto 1fr auto;
+      'today todo teams'
+      'orders orders setup';
+    grid-template-rows: auto auto;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
   .columns > .stack {
     display: contents;
+  }
+  /* 两块并排，行数少的一边把行距放宽，不在底下空一块 */
+  .today,
+  .todo {
+    display: flex;
+    flex-direction: column;
+  }
+  .today ul,
+  .todo ul {
+    flex: 1;
+    display: grid;
+    grid-auto-rows: minmax(auto, 80px);
+  }
+  .attention.today li,
+  .attention.todo li {
+    display: grid;
+    align-items: stretch;
+    justify-content: stretch;
   }
   .today {
     grid-area: today;
