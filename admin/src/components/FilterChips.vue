@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import { fmtCount } from '@/api'
 
 /** 状态筛选：所有选项直接排出来，点一下就切换；放不下时横着滑 */
-const props = defineProps<{ modelValue: string; options: { value: string; label: string }[]; label: string }>()
+const props = defineProps<{ modelValue: string; options: { value: string; label: string; /** 要处理的数量，有才显示 */ count?: number; tone?: 'warn' | 'danger' }[]; label: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string]; change: [] }>()
 
 const row = ref<HTMLElement | null>(null)
@@ -29,7 +30,7 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
 <template>
   <div ref="row" class="chips" role="group" :aria-label="label">
     <button v-for="o in options" :key="o.value" type="button" class="chip" :aria-pressed="o.value === modelValue" @click="pick(o.value)">
-      {{ o.label }}
+      {{ o.label }}<span v-if="o.count" class="n num" :class="o.tone">{{ fmtCount(o.count) }}</span>
     </button>
   </div>
 </template>
@@ -62,6 +63,27 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
   white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
+}
+.n {
+  display: inline-block;
+  min-width: 20px;
+  margin: 0 -4px 0 6px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--plinth);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.n.warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.n.danger {
+  background: var(--danger);
+  color: #fff;
 }
 .chip[aria-pressed='true'] {
   background: var(--panel);

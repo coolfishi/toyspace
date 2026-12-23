@@ -50,17 +50,41 @@ const data = ref<Page<Task> | null>(null)
 const phone = usePhone()
 const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (t) => t.create_time))
-const options = [{ value: '', label: '全部' }, ...Object.entries(statusView).map(([value, s]) => ({ value, label: s.label }))]
+/** 要人处理的排在前面，手机上不用滑就看得到 */
+const todo = ref<Record<string, number>>({})
+const options = computed(() => [
+  { value: '', label: '全部' },
+  { value: '3', label: '失败', count: todo.value['3'], tone: 'danger' as const },
+  { value: '2', label: '待重试', count: todo.value['2'], tone: 'warn' as const },
+  { value: '0', label: '待发送' },
+  { value: '1', label: '已送达' },
+])
 const retrying = ref<number | null>(null)
 const shown = ref<number | null>(null)
 
 const { loading, error, load: fetchList } = useLoader(
-  () => api<Page<Task>>(`/notify-tasks?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value })}`),
+  () => {
+    countTodo()
+    return api<Page<Task>>(`/notify-tasks?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value })}`)
+  },
   (d) => {
     data.value = d
   },
   { cacheKey: () => JSON.stringify(['notify', ...[page.value, status.value]]) },
 )
+
+/** 失败和待重试各有几条；读不到就不显示数字，不影响列表 */
+async function countTodo() {
+  await Promise.all(
+    ['3', '2'].map(async (s) => {
+      try {
+        todo.value[s] = (await api<Page<Task>>(`/notify-tasks?${new URLSearchParams({ page: '1', pageSize: '1', status: s })}`)).total
+      } catch {
+        delete todo.value[s]
+      }
+    }),
+  )
+}
 
 async function load() {
   memo.save()
@@ -82,6 +106,13 @@ async function retry(t: Task) {
     retrying.value = null
   }
 }
+
+const empty = computed(() => {
+  if (status.value === '3') return { title: '没有失败的通知', detail: '现在没有需要手动重新发送的。' }
+  if (status.value === '2') return { title: '没有待重试的通知', detail: undefined }
+  if (status.value) return { title: '没有符合条件的通知任务', detail: undefined }
+  return { title: '还没有通知任务', detail: '拼团成团或退单后，会在这里生成通知。' }
+})
 
 /** 清掉筛选条件，回到全部 */
 function reset() {
@@ -109,8 +140,8 @@ useQueryChange(() => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status ? '没有符合条件的通知任务' : '还没有通知任务'" :detail="status ? undefined : '拼团成团或退单后，会在这里生成通知。'">
-    <button v-if="status" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  <StateNote v-else-if="data && !data.list.length" :title="empty.title" :detail="empty.detail">
+    <button v-if="status" type="button" class="btn btn-secondary" @click="reset">看全部通知</button>
   </StateNote>
   <template v-else-if="data">
     <!-- 手机：一条一行，点开看参数；没送达的把“重新发送”露在外面 -->
@@ -118,14 +149,14 @@ useQueryChange(() => {
       <section v-for="g in days" :key="g.day" :aria-label="g.day">
         <h2 class="feed-day">{{ g.day }}</h2>
         <ul>
-          <li v-for="{ row: t, time } in g.items" :key="t.id">
+          <li v-for="{ row: t, time } in g.items" :key="t.id" :class="{ bad: t.notify_status === 3 }">
             <button type="button" class="feed-row foldable" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
               <strong class="feed-title">{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '通知' }}</strong>
               <Badge class="feed-end" :tone="statusView[t.notify_status]?.tone ?? 'muted'" :label="statusView[t.notify_status]?.label ?? String(t.notify_status)" />
               <span class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，发送 {{ t.notify_count }} 次</span>
               <span class="feed-meta num"><time>{{ time }}</time>队伍 {{ t.team_id }}</span>
             </button>
-            <div v-if="shown === t.id || t.notify_status !== 1" class="feed-detail" :class="{ slim: shown !== t.id }">
+            <div v-if="shown === t.id || t.notify_status > 1" class="feed-detail" :class="{ slim: shown !== t.id }">
               <template v-if="shown === t.id">
                 <NotifyParams :json="t.parameter_json" />
                 <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}</p>
@@ -155,7 +186,7 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.id">
-            <tr>
+            <tr :class="{ bad: t.notify_status === 3 }">
               <td class="name">
                 <b>{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '—' }}</b> <span class="muted num">#{{ t.id }}</span>
                 <small>队伍 <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍" class="num">{{ t.team_id }}</RouterLink></small>
@@ -207,7 +238,7 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.id">
-            <tr>
+            <tr :class="{ bad: t.notify_status === 3 }">
               <td class="num">{{ t.id }}</td>
               <td>{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '—' }}</td>
               <td class="num">
@@ -218,8 +249,7 @@ useQueryChange(() => {
               <td class="num">{{ t.notify_count }}</td>
               <td class="muted">{{ fmtShortTime(t.create_time) }}</td>
               <td class="muted">{{ fmtShortTime(t.update_time) }}</td>
-              <td>
-                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">参数</button>
+              <td class="ops">
                 <button
                   v-if="t.notify_status !== 1"
                   type="button"
@@ -229,6 +259,7 @@ useQueryChange(() => {
                 >
                   {{ retrying === t.id ? '发送中' : '重新发送' }}
                 </button>
+                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">参数</button>
               </td>
             </tr>
             <tr v-if="shown === t.id" class="detail">
@@ -245,6 +276,15 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
+/* 失败的一条左边加红线，扫一眼就能找到 */
+.feed li.bad,
+tr.bad > td:first-child {
+  box-shadow: inset 4px 0 0 var(--danger);
+}
+.ops {
+  text-align: right;
+  white-space: nowrap;
+}
 .detail > td {
   background: var(--row-hover);
 }
