@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityAlerts, activityProblem, activityView, extendEnd, whyNoTeam } from '@/activityStatus'
+import { activityAlerts, activityProblem, activityView, extendEnd, formConflict, whyNoTeam } from '@/activityStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const DAY = 86_400_000
@@ -58,5 +58,15 @@ describe('延长结束时间', () => {
     expect(extendEnd('2026-12-25T18:30', 7, now)).toBe('2027-01-01T18:30')
     expect(extendEnd('2026-12-01T00:00', 30, now)).toBe('2027-01-22T12:00')
     expect(extendEnd('', 7, now)).toBe('2026-12-30T12:00')
+  })
+})
+
+describe('表单里时间和状态对不上', () => {
+  it('延长了却还是已过期：给改状态；开着但时间过了：提醒延长', () => {
+    expect(formConflict(act(2, -60, 30), NOW)).toMatchObject({ fix: true })
+    expect(formConflict(act(1, -60, -3), NOW)).toMatchObject({ fix: false })
+  })
+  it('对得上的、自己关掉的不提醒', () => {
+    for (const a of [act(1, -1, 30), act(1, 3, 30), act(2, -60, -3), act(0, -1, 30), act(3, -1, 30)]) expect(formConflict(a, NOW)).toBeNull()
   })
 })

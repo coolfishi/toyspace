@@ -11,7 +11,7 @@ import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityProblem, activityStatus, activityView, extendEnd, extensions } from '@/activityStatus'
+import { activityProblem, activityStatus, activityView, extendEnd, extensions, formConflict } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
@@ -129,6 +129,18 @@ const preview = computed(() => {
     detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
+
+const conflict = computed(() =>
+  act.startTime && act.endTime ? formConflict({ status: act.status, start_time: act.startTime, end_time: act.endTime }, Date.now()) : null,
+)
+// 手机上提醒在按钮下面看不见的地方，一出现就露出来
+const conflictBox = ref<HTMLElement | null>(null)
+watch(conflictBox, (el) => {
+  // 刚打开的表单从头看，不自己往下跳
+  if (!actDirty.value) return
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  el?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+}, { flush: 'post' })
 
 function newActivity() {
   newAct.reset()
@@ -591,6 +603,10 @@ useDrafts(load, () => {
         <span class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
         <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
+      <div v-if="conflict" ref="conflictBox" class="conflict" role="status">
+        <p>{{ conflict.text }}</p>
+        <button v-if="conflict.fix" type="button" class="btn" @click="act.status = 1">改成生效中</button>
+      </div>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
     <template #actions="{ close }">
@@ -657,6 +673,26 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 600;
+}
+.conflict p {
+  flex: 1 1 14em;
+  margin: 0;
+}
+.conflict .btn {
+  border: 1.5px solid currentColor;
+  background: transparent;
+  color: inherit;
+}
 .extend {
   display: flex;
   gap: 8px;

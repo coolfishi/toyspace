@@ -79,3 +79,14 @@ export function extendEnd(end: string, days: number, now = Date.now()): string {
   d.setDate(d.getDate() + days)
   return toLocalInput(d)
 }
+
+/**
+ * 编辑表单里要当场说的：时间和状态对不上，存了买家也拼不了。
+ * “未生效”“已废弃”是自己关的，不提醒。fix 表示改一下状态就好
+ */
+export function formConflict(a: ActivityLike, now: number): { text: string; fix: boolean } | null {
+  const v = activityView({ ...a, status: 1 }, now)
+  if (Number(a.status) === 2 && !v.over) return { text: '结束时间还没到，但状态是“已过期”，买家不能拼团。', fix: true }
+  if (Number(a.status) === 1 && v.over) return { text: '结束时间已经过了，买家不能拼团。要继续就把结束时间往后延。', fix: false }
+  return null
+}
