@@ -16,6 +16,7 @@ import SkeletonCards from '@/components/SkeletonCards.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
+import { usePolling } from '@/composables/usePolling'
 import { categoryName, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
 import { ACTIVITY_CLOSED } from '@/services/http'
@@ -254,6 +255,41 @@ watch(
   },
 )
 onBeforeUnmount(() => clearTimeout(deadline))
+
+/** 列表里的团还差几人：只更新正在显示的，不添新的，免得看着看着列表变长 */
+async function refreshCounts() {
+  if (state.value === 'login') return loadPublicTeams(true)
+  if (state.value !== 'ready' || !market.value) return
+  const id = props.goodsId
+  const all = await api.listActiveTeams(PUBLIC_LIMIT)
+  if (!all || id !== props.goodsId || !market.value) return
+  const { teams, activityId } = market.value
+  const mine = all.filter((t) => t.productId === id && t.activityId === activityId)
+  // 原来没有团，现在有人开了
+  if (!teams.length) return mine.length ? refreshMarket() : undefined
+  const next = mergeTeams(teams, [], { teams: mine, complete: all.length < PUBLIC_LIMIT }, checkoutOpen.value ? pending.value?.teamId : null)
+  market.value = { ...market.value, teams: next }
+}
+
+// 拼团列表在屏幕里时每半分钟更新一次；开着透视时不查，免得刷掉正在看的记录
+const teamsSection = ref<HTMLElement | null>(null)
+const countsWatcher = usePolling(async () => {
+  if (!document.hidden && !xrayEnabled.value) await refreshCounts()
+  return false
+}, 30_000)
+let teamsSeen: IntersectionObserver | undefined
+watch(
+  teamsSection,
+  (el) => {
+    teamsSeen?.disconnect()
+    countsWatcher.stop()
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    teamsSeen = new IntersectionObserver(([e]) => (e.isIntersecting ? countsWatcher.start() : countsWatcher.stop()))
+    teamsSeen.observe(el)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => teamsSeen?.disconnect())
 
 function onUnauthorized() {
   session.logout()
@@ -511,7 +547,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         </template>
       </section>
 
-      <section id="teams" class="team-block" aria-labelledby="teams-title">
+      <section id="teams" ref="teamsSection" class="team-block" aria-labelledby="teams-title">
           <h2 id="teams-title">
             正在拼团
             <XrayNote
