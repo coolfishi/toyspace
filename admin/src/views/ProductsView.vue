@@ -11,8 +11,8 @@ import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityView, hasPrice, whyNoTeam } from '@/activityStatus'
-import { groupPrice } from '@/price'
+import { activityView, hasPrice, sellRank, troubleFirst, whyNoTeam } from '@/activityStatus'
+import { groupPrice, priceDoubt } from '@/price'
 import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
 
@@ -57,6 +57,38 @@ const preview = computed(() => {
     note: whyNoTeam(activity, now.value),
   }
 })
+/** 编辑时现在卖的样子：改了什么、差多少，都和它比 */
+const was = computed(() => {
+  const s = rows.value.find((r) => r.goods_id === editing.value)
+  return s ? { single: Number(s.original_price), group: teamPrice(s), sellable: hasPrice(activityOf(s)) } : null
+})
+const next = computed(() => {
+  const activity = activities.value.find((a) => a.activity_id === form.activityId)
+  const live = !!activity && activityView(activity, now.value).live
+  return { single: Number(form.originalPrice), group: live ? preview.value.group : null, sellable: hasPrice(activity) }
+})
+const doubt = computed(() => priceDoubt(next.value, was.value))
+/** 正在卖的商品改完就买不了了 */
+const stops = computed(() => !!was.value?.sellable && !next.value.sellable)
+const moved = (a: number | null | undefined, b: number | null) => a !== null && a !== undefined && b !== a
+
+/** 刚存好的那一行亮一下，一眼找得到 */
+const savedId = ref('')
+let savedTimer: ReturnType<typeof setTimeout> | undefined
+function flash(id: string) {
+  savedId.value = id
+  clearTimeout(savedTimer)
+  savedTimer = setTimeout(() => (savedId.value = ''), 2400)
+}
+onBeforeUnmount(() => clearTimeout(savedTimer))
+/** 存好后说清楚改成了多少 */
+function savedText() {
+  const n = next.value
+  const single = moved(was.value?.single, n.single) ? `原价 ${fmtMoney(was.value!.single)} 改为 ${fmtMoney(n.single)}` : ''
+  const group = moved(was.value?.group, n.group) && n.group !== null ? `拼团价 ${fmtMoney(was.value!.group)} 改为 ${fmtMoney(n.group)}` : ''
+  const changes = [single, group].filter(Boolean).join('，')
+  return stops.value ? '商品已保存，买家现在买不了它' : changes ? `已保存：${changes.replace(/\.00/g, '')}` : '商品已保存'
+}
 
 /**
  * 商城的商品写在前端配置里，图片也在那边：取不到图，就是商城里还没有这件，买家看不到。
@@ -108,11 +140,27 @@ function askDelete() {
   open.value = false
 }
 
+/** 保存、删除后的重新加载 */
+let stay = false
+async function reload() {
+  stay = true
+  await load()
+  stay = false
+}
+/** 买不了的、只能单独买的各几件，没有就不说 */
+const trouble = computed(() => {
+  const count = (r: number) => rows.value.filter((s) => sellRank(activityOf(s), now.value) === r).length
+  return [count(0) && `${count(0)} 件买家买不了`, count(1) && `${count(1)} 件只能单独买`].filter(Boolean).join('，')
+})
+
 const { loading, error, load } = useLoader(
   () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
   (d) => {
-    ;[rows.value, activities.value] = d
     now.value = Date.now()
+    activities.value = d[1]
+    // 刚改完的留在原位，不从手指底下挪走；下次打开或刷新再重排
+    const at = new Map(stay ? rows.value.map((s, i) => [s.goods_id, i]) : [])
+    rows.value = at.size ? [...d[0]].sort((a, b) => (at.get(a.goods_id) ?? -1) - (at.get(b.goods_id) ?? -1)) : troubleFirst(d[0], activityOf, now.value)
   },
   { cacheKey: () => 'products' },
 )
@@ -142,9 +190,11 @@ async function save(ev: Event) {
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
     if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
     else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
-    toast(editing.value ? '商品已保存' : unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
+    const id = form.goodsId.trim()
+    toast(editing.value ? savedText() : unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
-    await load()
+    await reload()
+    flash(id)
   } catch (e) {
     keepDraft('sku', e, editing.value, form)
     formError.value = priceRefused(Number(form.originalPrice), editing.value ? editError(e) : (e as Error).message)
@@ -163,7 +213,7 @@ async function remove() {
     await api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' })
     toast('商品已删除')
     confirmDelete.value = null
-    await load()
+    await reload()
   } catch (e) {
     deleteError.value = e instanceof Error ? e.message : '删除失败'
   } finally {
@@ -188,6 +238,8 @@ useDrafts(load, () => {
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
+  <p v-if="trouble && !error" class="trouble" role="status"><b>{{ trouble }}</b><span>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</span></p>
+
   <Loading v-if="loading && !rows.length" pic />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
@@ -197,7 +249,7 @@ useDrafts(load, () => {
   <div v-else-if="phone" class="feed">
     <ul>
       <li v-for="s in rows" :key="s.goods_id">
-        <button type="button" class="feed-row with-thumb" aria-haspopup="dialog" @click="edit(s)">
+        <button type="button" class="feed-row with-thumb" :class="{ saved: savedId === s.goods_id }" aria-haspopup="dialog" @click="edit(s)">
           <GoodsThumb :id="s.goods_id" @art="onArt" />
           <strong class="feed-title">{{ s.goods_name }}</strong>
           <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
@@ -222,7 +274,7 @@ useDrafts(load, () => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="s in rows" :key="s.goods_id" class="go" @click="onRow($event, () => edit(s))">
+        <tr v-for="s in rows" :key="s.goods_id" class="go" :class="{ saved: savedId === s.goods_id }" @click="onRow($event, () => edit(s))">
           <td class="with-pic">
             <GoodsThumb :id="s.goods_id" @art="onArt" />
             <b>{{ s.goods_name }}</b>
@@ -232,7 +284,7 @@ useDrafts(load, () => {
           <td class="name">
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
               <small v-if="blocked(s)" class="blocked">{{ blocked(s) }}</small>
-              <small v-else-if="teamPrice(s) !== null">拼团价 {{ fmtMoney(teamPrice(s)) }}</small></template>
+              <small v-else-if="teamPrice(s) !== null" class="team-price">拼团价 {{ fmtMoney(teamPrice(s)) }}</small></template>
             <span v-else class="blocked">{{ blocked(s) }}</span>
           </td>
           <td>
@@ -260,7 +312,7 @@ useDrafts(load, () => {
         </tr>
       </thead>
       <tbody>
-        <tr v-for="s in rows" :key="s.goods_id">
+        <tr v-for="s in rows" :key="s.goods_id" :class="{ saved: savedId === s.goods_id }">
           <td class="goods">
             <GoodsThumb :id="s.goods_id" @art="onArt" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></span></span>
           </td>
@@ -268,7 +320,7 @@ useDrafts(load, () => {
           <td class="long">
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
               <span v-if="blocked(s)" class="sub blocked">{{ blocked(s) }}</span>
-              <span v-else-if="teamPrice(s) !== null" class="sub muted">拼团价 {{ fmtMoney(teamPrice(s)) }}</span></template>
+              <span v-else-if="teamPrice(s) !== null" class="sub team-price">拼团价 {{ fmtMoney(teamPrice(s)) }}</span></template>
             <span v-else class="blocked">{{ blocked(s) }}</span>
           </td>
           <td class="muted">{{ s.source }} / {{ s.channel }}</td>
@@ -301,6 +353,8 @@ useDrafts(load, () => {
         <span>原价（元）</span>
         <input v-model="form.originalPrice" name="originalPrice" inputmode="decimal" enterkeyhint="done" :aria-invalid="!!err.originalPrice" class="input" type="number" min="0.01" step="0.01" required />
         <small v-if="err.originalPrice" class="bad">{{ err.originalPrice }}</small>
+        <!-- 写在这一格下面，手机键盘弹着也看得到 -->
+        <small v-else-if="doubt" class="unlisted" role="status">{{ doubt }}，看看是不是打错了。</small>
       </label>
       <label class="field">
         <span>拼团活动</span>
@@ -310,7 +364,7 @@ useDrafts(load, () => {
             {{ a.activity_name }}（#{{ a.activity_id }}{{ activityView(a, now).live ? '' : `，${activityView(a, now).label}` }}）
           </option>
         </select>
-        <small v-if="!hasPrice(activities.find((a) => a.activity_id === form.activityId))" :class="{ unlisted: dirty }">要绑“生效中”的活动，商城里才有价格、才能买。</small>
+        <small v-if="!hasPrice(activities.find((a) => a.activity_id === form.activityId))" :class="{ unlisted: dirty }" role="status">{{ stops ? '保存后，买家就买不了这件商品了。' : '要绑“生效中”的活动，商城里才有价格、才能买。' }}</small>
       </label>
       <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
       <div class="preview" aria-live="polite">
@@ -318,7 +372,8 @@ useDrafts(load, () => {
         <span v-else class="blank" aria-hidden="true" />
         <p>
           <strong>{{ form.goodsName || '商品名称' }}</strong><br />
-          单买 {{ preview.single }}<template v-if="preview.group !== null">，拼团价 <b>{{ fmtMoney(preview.group) }}</b></template>
+          <span class="cost">单买 <s v-if="next.single > 0 && moved(was?.single, next.single)">{{ fmtMoney(was!.single) }}</s> {{ preview.single }}<template v-if="preview.group !== null">，</template></span>
+          <span v-if="preview.group !== null" class="cost">拼团价 <s v-if="next.group !== null && moved(was?.group, next.group)">{{ fmtMoney(was!.group) }}</s> <b>{{ fmtMoney(preview.group) }}</b></span>
           <span v-if="preview.note" class="muted">（{{ preview.note }}）</span>
         </p>
       </div>
@@ -346,7 +401,36 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
-.team-price {
+.preview s {
+  color: var(--graphite);
+}
+.cost {
+  display: inline-block;
+}
+/* 刚存好的那一行亮一下再褪掉；操作那一格自己有底色，单独来 */
+.saved,
+.saved.saved > td:last-child {
+  animation: saved 2.4s ease-out;
+}
+@keyframes saved {
+  0%,
+  45% {
+    background-color: #fff3c4;
+    background-image: none;
+  }
+}
+.trouble {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-bottom: 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.875rem;
+}
+.team-price.team-price {
   color: var(--violet);
   font-size: 0.8125rem;
   font-weight: 700;

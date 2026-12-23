@@ -6,6 +6,7 @@ import { refundReason } from '@/orderStatus'
 
 export interface TraceOrder {
   order_id: string
+  user_id?: string
   product_id?: string
   product_name: string
   order_time: string
@@ -85,8 +86,8 @@ export interface Step {
   tone: Tone
   /** 还在等的步骤：已经等了多久 */
   waited?: string
-  /** 这一步能去通知任务页处理时，带上对应的状态筛选 */
-  notifyStatus?: number
+  /** 这一步能靠重发处理时，要重发的那条通知 */
+  resend?: TraceNotify
 }
 
 export interface Timeline {
@@ -104,14 +105,14 @@ const REFUND_CATEGORY: Record<string, string> = {
 function notifyResult(n: TraceNotify): { text: string; tone: Tone } {
   const via = n.notify_type === 'MQ' ? 'MQ 消息' : 'HTTP 回调'
   if (n.notify_status === 1) return { text: `${via}已送达（共发送 ${n.notify_count} 次）`, tone: 'ok' }
-  if (n.notify_status === 3) return { text: `${via}发送失败（已尝试 ${n.notify_count} 次），可在“通知任务”页手动重发`, tone: 'fail' }
+  if (n.notify_status === 3) return { text: `${via}发送失败（已尝试 ${n.notify_count} 次）`, tone: 'fail' }
   if (n.notify_status === 2) return { text: `${via}发送失败，每天 0 点自动重试（已尝试 ${n.notify_count} 次）`, tone: 'warn' }
   return { text: `${via}待发送`, tone: 'wait' }
 }
 
 /** 点了有用的才给入口：待重试的 MQ 本来就在排队 */
 function needsResend(n: TraceNotify | undefined) {
-  return n && n.notify_status > 1 && resendMode(n) ? n.notify_status : undefined
+  return n && n.notify_status > 1 && resendMode(n) ? n : undefined
 }
 
 function params(n: TraceNotify): Record<string, unknown> {
@@ -266,7 +267,7 @@ export function buildTimeline(
         at: settleTask?.create_time ?? null,
         source: settleTask ? '通知任务' : '拼团库',
         tone: r?.tone ?? 'ok',
-        notifyStatus: needsResend(settleTask),
+        resend: needsResend(settleTask),
       })
       if (settleTask && settleTask.notify_status === 1) {
         steps.push({
@@ -314,7 +315,7 @@ export function buildTimeline(
       at: refundTask?.create_time ?? null,
       source: refundTask ? '通知任务' : '拼团库',
       tone: r?.tone ?? 'ok',
-      notifyStatus: needsResend(refundTask),
+      resend: needsResend(refundTask),
     })
   }
   if (paid && refunded) {
@@ -353,7 +354,7 @@ export function focusStep(steps: Step[]): number {
   for (const tone of ['fail', 'warn', 'wait'] as const) {
     const hits = steps.map((_, i) => i).filter((i) => steps[i].tone === tone)
     // 同样严重时，先指向能动手处理的
-    const i = hits.filter((i) => steps[i].notifyStatus).pop() ?? hits.pop()
+    const i = hits.filter((i) => steps[i].resend).pop() ?? hits.pop()
     if (i !== undefined) return i
   }
   return -1

@@ -247,22 +247,16 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 主按钮写在最后：并排时在右边；字长、字大放不下时往上折，折到最上面一行 */
 .actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap-reverse;
   gap: 12px;
   margin-top: 24px;
 }
 
 .actions :deep(.btn) {
   flex: 1 1 160px;
-}
-
-/* 按钮竖着排时，主按钮放最上面，不用往下翻 */
-@media (max-width: 371px) {
-  .actions :deep(.btn-primary) {
-    order: -1;
-  }
 }
 
 @media (max-width: 560px) {

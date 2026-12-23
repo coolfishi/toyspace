@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampZoom, zoomAt } from '@/composables/usePhotoZoom'
+import { clampZoom, zoomAt, wheelFactor } from '@/composables/usePhotoZoom'
 
 const photo = { width: 390, height: 567 }
 const room = { width: 390, height: 844 }
@@ -18,4 +18,13 @@ describe('大图放大', () => {
     expect(clampZoom({ scale: 9, x: 0, y: 0 }, photo, room).scale).toBe(3)
     expect(clampZoom({ scale: 0.4, x: 5, y: 5 }, photo, room)).toEqual({ scale: 1, x: 0, y: 0 })
   })
+})
+
+it('滚轮：往上放大、往下缩小，来回一下回到原来；猛转一下也不会一步到顶', () => {
+  const at = (deltaY: number, ctrlKey = false, deltaMode = 0) => wheelFactor({ deltaY, deltaMode, ctrlKey })
+  expect(at(-100)).toBeGreaterThan(1)
+  expect(at(-100) * at(100)).toBeCloseTo(1)
+  expect(at(-5000)).toBe(at(-120))
+  expect(at(-3, false, 1)).toBeCloseTo(at(-48))
+  expect(at(-5, true)).toBeGreaterThan(at(-5))
 })

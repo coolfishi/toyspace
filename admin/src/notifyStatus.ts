@@ -1,3 +1,4 @@
+import { fmtShortTime } from '@/api'
 import type { Tone } from '@/orderStatus'
 
 export interface NotifyLike {
@@ -40,4 +41,21 @@ export function notifyNote(t: NotifyLike): { effect: string; next: string } | nu
   if (t.notify_status === 2) next = `每天 0 点自动重试，还剩 ${Math.max(1, MAX_SENDS - t.notify_count)} 次`
   if (t.notify_status === 3) next = '已停止自动重试，要手动重发'
   return { effect, next }
+}
+
+/** 一串没送达的合起来看：发给谁的、集中在什么时候、重发前先查什么 */
+export function undelivered(list: (NotifyLike & { create_time: string })[]): { where: string; when: string; check: string } | null {
+  if (list.length < 2) return null
+  const mq = list.filter((t) => t.notify_type === 'MQ').length
+  const http = list.length - mq
+  const times = list.map((t) => new Date(t.create_time).getTime()).filter((t) => !Number.isNaN(t))
+  const from = fmtShortTime(new Date(Math.min(...times)))
+  const to = fmtShortTime(new Date(Math.max(...times)))
+  const [fromDay] = from.split(' ')
+  const [toDay, toTime = ''] = to.split(' ')
+  return {
+    where: !mq ? '都是发给商城的' : !http ? '都是发给消息队列的' : `${http} 条发给商城，${mq} 条发给消息队列`,
+    when: !times.length ? '' : from === to ? `${from} 产生` : `${from} 到 ${fromDay === toDay ? toTime : to} 之间产生`,
+    check: `先确认${!mq ? '商城服务' : !http ? '消息队列' : '商城服务和消息队列'}正常，再重发`,
+  }
 }

@@ -507,8 +507,17 @@
     margin-bottom: 18px;
   }
   .boot-orders i {
-    height: 200px;
-    background-size: 72px 92px;
+    height: 155px;
+    background-position: 14px 14px;
+    background-size: 72px 127px;
+  }
+}
+
+/* 时间和订单号各占一行，和 SkeletonCards 一致 */
+@media (max-width: 372px) {
+  .boot-orders i {
+    height: 178px;
+    background-size: 72px 150px;
   }
 }
 

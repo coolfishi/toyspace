@@ -91,12 +91,24 @@ export function createMysqlStore(mall: Pool, gbm: Pool): OrderStore {
         `SELECT * FROM pay_order
          WHERE user_id = ? AND product_id = ? AND market_type = ? AND status = 'PAY_WAIT'
            AND order_time > DATE_SUB(NOW(), INTERVAL 15 MINUTE)
-         ORDER BY id DESC LIMIT 5`,
+         ORDER BY id DESC`,
         [userId, productId, marketType],
       )
-      // 开团（teamId 为空）不复用已加入别人队伍的单，参团只复用同一队伍的单
-      const match = rows.map(rowToOrder).find((o) => (teamId ? o.teamId === teamId : true))
-      return match ?? null
+      const orders = rows.map(rowToOrder)
+      if (marketType === 0) return orders[0] ?? null
+      // 参团只复用同一队伍的单
+      if (teamId) return orders.find((o) => o.teamId === teamId) ?? null
+      // 开团只复用自己开团的单：每个队伍的第一条拼团明细就是开团那笔，out_trade_no 即商城订单号。
+      // 不过滤退单（status=2），否则团长退单后会把后来参团的人误认成开团者
+      const teamIds = [...new Set(orders.flatMap((o) => o.teamId ?? []))]
+      if (!teamIds.length) return null
+      const [openers] = await gbm.query<Row[]>(
+        `SELECT out_trade_no FROM group_buy_order_list
+         WHERE id IN (SELECT MIN(id) FROM group_buy_order_list WHERE team_id IN (?) GROUP BY team_id)`,
+        [teamIds],
+      )
+      const opened = new Set(openers.map((r) => String(r.out_trade_no)))
+      return orders.find((o) => opened.has(o.orderId)) ?? null
     },
 
     async listByUser(userId, beforeId, size) {

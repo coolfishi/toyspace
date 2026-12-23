@@ -12,9 +12,9 @@ import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { recall, remember } from '@/utils/pageCache'
-import { fillSlots } from '@/utils/teamList'
+import { fillSlots, pickTeams, rankTeams } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId } from '@/types'
-import { characterName, endsSoon, formatCountdown } from '@/utils/format'
+import { characterName, endsSoon, formatCountdown, formatPrice } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -92,7 +92,15 @@ const seenTeams = recall<ActiveTeam[] | null>('home-teams')
 const teams = ref<ActiveTeam[] | null>(seenTeams ?? null)
 const teamsState = ref<'loading' | 'ready' | 'error'>(seenTeams === undefined ? 'loading' : 'ready')
 const teamsError = ref('')
+/** 四个位置放不下的，点“再看”才露出来；从商品页返回时还是展开的 */
+const seenMore = recall<{ rest: ActiveTeam[]; open: boolean; who: string }>('home-teams-more')
+const restTeams = ref<ActiveTeam[]>(seenMore?.rest ?? [])
+const allOpen = ref(seenMore?.open ?? false)
+/** 展开后只看哪一件商品的，空是全部 */
+const who = ref(seenMore?.who ?? '')
 const TEAM_SLOTS = 4
+/** 多取一些再挑：接口按“占了几成”排，大团差两人会排在小团差一人前面 */
+const TEAM_POOL = 20
 
 // 占位张数用上次看到的团数，多数时候加载完高度不变，下面的内容不跳
 const COUNT_KEY = 'toyspace.home.teams'
@@ -110,7 +118,9 @@ let freshAt = 0
 async function loadTeams() {
   teamsState.value = 'loading'
   try {
-    teams.value = await api.listActiveTeams(TEAM_SLOTS)
+    const all = await api.listActiveTeams(TEAM_POOL)
+    teams.value = all && pickTeams(all, TEAM_SLOTS)
+    restTeams.value = all ? rankTeams(all.filter((t) => !teams.value!.includes(t))) : []
     freshAt = Date.now()
     teamsState.value = 'ready'
     try {
@@ -128,9 +138,35 @@ async function loadTeams() {
 const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
 
 const liveTeams = computed(() => (teams.value ?? []).filter((t) => t.validEndTime > now.value))
+const liveRest = computed(() => restTeams.value.filter((t) => t.validEndTime > now.value))
+const everyTeam = computed(() => [...liveTeams.value, ...liveRest.value])
+const whoOptions = computed(() =>
+  products.flatMap((p) => {
+    const count = everyTeam.value.filter((t) => t.productId === p.id).length
+    return count ? [{ id: p.id, name: characterName(p), count }] : []
+  }),
+)
+/** 正在看的那件一个团都不剩了，就回到全部 */
+const whoNow = computed(() => (whoOptions.value.some((o) => o.id === who.value) ? who.value : ''))
+const shownTeams = computed(() =>
+  allOpen.value ? everyTeam.value.filter((t) => !whoNow.value || t.productId === whoNow.value) : liveTeams.value,
+)
+async function foldAll() {
+  allOpen.value = false
+  who.value = ''
+  await nextTick()
+  // 收起后这一段变短，停在它的开头，不会落到下面几段去
+  const top = teamsSection.value?.getBoundingClientRect().top ?? 0
+  if (top < 0) teamsSection.value?.scrollIntoView({ block: 'start' })
+}
+const oneLeft = computed(() => liveTeams.value.some((t) => t.targetCount - t.lockCount === 1))
 
 onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
-onBeforeUnmount(() => teamsState.value === 'ready' && remember('home-teams', teams.value))
+onBeforeUnmount(() => {
+  if (teamsState.value !== 'ready') return
+  remember('home-teams', teams.value)
+  remember('home-teams-more', { rest: restTeams.value, open: allOpen.value, who: who.value })
+})
 useBackOnline(() => {
   if (teamsState.value === 'error') loadTeams()
 })
@@ -144,14 +180,33 @@ function pinnedTeam(): string | null {
   return card?.dataset.team ?? null
 }
 
+/** 还在的团留在原位只换人数，空出来的位置补上最好凑齐的 */
+function refill(before: ActiveTeam[], fresh: ActiveTeam[]) {
+  const shown = new Set(before.map((t) => t.teamId))
+  const kept = fresh.filter((t) => shown.has(t.teamId))
+  const onShelf = new Set(kept.map((t) => t.productId))
+  const rest = fresh.filter((t) => !shown.has(t.teamId))
+  const other = pickTeams(rest.filter((t) => !onShelf.has(t.productId)), TEAM_SLOTS)
+  const same = pickTeams(rest.filter((t) => onShelf.has(t.productId)), TEAM_SLOTS)
+  return fillSlots(before, [...kept, ...other, ...same], TEAM_SLOTS, pinnedTeam())
+}
+
 /** 悄悄换成最新的拼团：离开一阵子回来、看着看着有团到点了，或一直停在这一段 */
 let refreshing: Promise<void> | null = null
 function refreshTeams(): Promise<void> {
   if (teamsState.value !== 'ready') return Promise.resolve()
   refreshing ??= api
-    .listActiveTeams(TEAM_SLOTS)
+    .listActiveTeams(TEAM_POOL)
     .then((fresh) => {
-      teams.value = fresh && fillSlots(teams.value ?? [], fresh, TEAM_SLOTS, pinnedTeam())
+      if (fresh && allOpen.value) {
+        // 展开着看时整列都留在原位
+        const all = fillSlots([...(teams.value ?? []), ...restTeams.value], rankTeams(fresh), TEAM_POOL, pinnedTeam())
+        teams.value = all.slice(0, TEAM_SLOTS)
+        restTeams.value = all.slice(TEAM_SLOTS)
+      } else {
+        teams.value = fresh && refill(teams.value ?? [], fresh)
+        restTeams.value = rankTeams((fresh ?? []).filter((t) => !teams.value?.some((x) => x.teamId === t.teamId)))
+      }
       freshAt = Date.now()
     })
     // 没换成就留着原来的，到点的团会自己收起来
@@ -286,7 +341,7 @@ watch(
     <div class="container">
       <div class="teams-head">
         <h2 id="teams-title">正在拼团</h2>
-        <p v-if="teamsState === 'loading' || liveTeams.length">补上最后一个名额，马上成团。</p>
+        <p v-if="teamsState === 'loading' || liveTeams.length">{{ oneLeft ? '补上最后一个名额，马上成团。' : '人齐就成团，到期没凑齐原路退款。' }}</p>
       </div>
       <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock
@@ -308,8 +363,13 @@ watch(
       >
         <a href="#shelf" class="btn btn-primary btn-small">去货架挑一件</a>
       </StateBlock>
-      <ul v-else class="team-strip">
-        <li v-for="t in liveTeams" :key="t.teamId">
+      <template v-else>
+      <div v-if="allOpen && whoOptions.length > 1" class="who" role="group" aria-label="按手办筛选拼团">
+        <button type="button" :aria-pressed="!whoNow" @click="who = ''">全部 <span class="num">{{ everyTeam.length }}</span></button>
+        <button v-for="o in whoOptions" :key="o.id" type="button" :aria-pressed="whoNow === o.id" @click="who = o.id">{{ o.name }} <span class="num">{{ o.count }}</span></button>
+      </div>
+      <ul class="team-strip">
+        <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
             :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
@@ -324,17 +384,22 @@ watch(
                 <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
-                <span class="left">还差 {{ t.targetCount - t.lockCount }} 人</span>
+                <span class="left">还差 <b>{{ t.targetCount - t.lockCount }}</b> 人</span>
               </span>
               <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
             <span class="team-go">
-              去参团
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+              <span v-if="t.payPrice" class="team-price" :class="{ long: formatPrice(t.payPrice).length > 5 }"><span class="visually-hidden">拼团价</span><b class="num">¥{{ formatPrice(t.payPrice) }}</b></span>
+              <span class="go">去参团<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
             </span>
           </RouterLink>
         </li>
       </ul>
+      <p v-if="liveRest.length || allOpen" class="more-teams">
+        <button v-if="allOpen" type="button" @click="foldAll">收起</button>
+        <button v-else type="button" @click="allOpen = true">再看 {{ liveRest.length }} 个拼团</button>
+      </p>
+      </template>
     </div>
   </section>
 
@@ -758,6 +823,63 @@ h2 {
   }
 }
 
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.who button,
+.more-teams button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: 12px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.who .num {
+  margin-left: 2px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.who button[aria-pressed='true'] {
+  border-color: var(--sticker);
+  background: var(--sticker);
+  color: var(--ink);
+}
+
+.who button[aria-pressed='true'] .num {
+  color: inherit;
+}
+
+.more-teams {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.more-teams button {
+  min-width: 220px;
+}
+
+.who button:focus-visible,
+.more-teams button:focus-visible {
+  outline: 3px solid var(--sticker);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .who button:not([aria-pressed='true']):hover,
+  .more-teams button:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
 /* 拼团票：左边票根是手办，右边副券撕线，上下各咬一个半圆缺口 */
 .team-card {
   --series: var(--naruto);
@@ -823,7 +945,15 @@ h2 {
 }
 
 .left {
+  color: var(--ink);
+  font-size: var(--t-sm);
+  font-weight: 700;
   white-space: nowrap;
+}
+
+.left b {
+  color: var(--violet);
+  font-size: 1.1em;
 }
 
 .seats {
@@ -866,9 +996,10 @@ h2 {
   color: var(--danger);
 }
 
-/* 副券用贴纸黄，一眼看出能点 */
+/* 副券用贴纸黄，一眼看出能点；价格和货架上的贴纸同色 */
 .team-go {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
@@ -877,6 +1008,31 @@ h2 {
   font-family: var(--font-display);
   font-size: 1.25rem;
   white-space: nowrap;
+}
+
+.team-price {
+  font-size: 1.75rem;
+  line-height: 1.15;
+}
+
+.team-price b {
+  font-weight: 400;
+}
+
+/* 四位数还带小数：收小一档，不顶到撕线 */
+.team-price.long b {
+  font-size: 0.72em;
+}
+
+/* 有了价格，按钮的字收小一级 */
+.team-price + .go {
+  font-size: 1.125rem;
+}
+
+.go {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .team-go svg {
@@ -1105,6 +1261,17 @@ h2 {
   }
 }
 
+/* 小平板和手机横屏：两列时图和副券让一点，倒计时放得进一行 */
+@media (min-width: 721px) and (max-width: 819px) {
+  .team-card {
+    --stub: 6.375rem;
+    grid-template-columns: 84px minmax(0, 1fr) var(--stub);
+  }
+  .team-body {
+    padding-inline: 12px 8px;
+  }
+}
+
 @media (max-width: 720px) {
   .team-strip {
     grid-template-columns: 1fr;
@@ -1183,6 +1350,12 @@ h2 {
   }
   .team-go {
     font-size: min(1.0625rem, 6vw);
+  }
+  .team-price {
+    font-size: min(1.5rem, 7.5vw);
+  }
+  .team-price + .go {
+    font-size: min(1rem, 5.5vw);
   }
 }
 

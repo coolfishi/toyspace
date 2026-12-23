@@ -5,10 +5,12 @@ import { api, fmtCount, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
+import OverviewTodo, { type Todo } from '@/components/OverviewTodo.vue'
 import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
 import { activityAlerts, type ActivityLike } from '@/activityStatus'
 import { buyerImpact } from '@/switches'
+import { findStuck } from '@/stuckOrders'
 import { usePhone } from '@/media'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
@@ -29,6 +31,30 @@ const data = ref<Overview | null>(null)
 /** 活动这边要提醒的；没查到就不提，不影响别的数字 */
 const plan = ref<ReturnType<typeof activityAlerts> | null>(null)
 
+/** 付了款却卡住的订单：另外查，不拖慢上面的数字；没查到就留着上次的 */
+const stuck = ref<Awaited<ReturnType<typeof findStuck>> | null>(null)
+const checkStuck = () => findStuck(api).then((r) => (stuck.value = r)).catch(() => undefined)
+/** 只有一笔就直接看它的链路，多笔去列表里找标红的 */
+const stuckTo = computed(() =>
+  stuck.value?.ids.length === 1 ? { path: '/trace', query: { orderId: stuck.value.ids[0] } } : { path: '/orders', query: { status: 'PAY_SUCCESS' } },
+)
+
+/** 商品买不了的，页面顶上已经整条提醒时，这里不再重复 */
+const todos = computed<Todo[]>(() => {
+  const d = data.value
+  if (!d) return []
+  const list: Todo[] = [
+    { key: 'refund', label: '退款处理中的订单', count: d.pendingRefunds, to: { path: '/orders', query: { status: 'WAIT_REFUND' } } },
+    { key: 'notify', label: '发送失败的通知', count: d.failedNotifies, to: { path: '/notify', query: { status: '3' } } },
+  ]
+  if (stuck.value?.ids.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: stuck.value.partial ? '只查了最近的' : undefined, count: stuck.value.ids.length, to: stuckTo.value })
+  const p = plan.value
+  if (p?.dead && !p.none) list.push({ key: 'dead', label: '买家买不了的商品', note: '没有开着的活动', count: p.dead, to: '/products' })
+  if (p?.singleOnly && !p.none) list.push({ key: 'single', label: '只能单独买的商品', note: '活动已结束', count: p.singleOnly, to: '/products' })
+  if (p?.soon) list.push({ key: 'soon', label: '快到期的活动', note: `最早还剩 ${p.left}`, count: p.soon, soon: true, to: '/activities' })
+  return list
+})
+
 const recent = ref<InstanceType<typeof OverviewRecent> | null>(null)
 // 概览常开着看，每分钟更新一次
 const { loading, error, load } = useLoader(
@@ -37,6 +63,7 @@ const { loading, error, load } = useLoader(
     data.value = d
     plan.value = activities && activityAlerts(activities, d.skuCount, Date.now())
     recent.value?.refresh()
+    void checkStuck()
   },
   { every: 60_000, cacheKey: () => 'overview' },
 )
@@ -87,6 +114,11 @@ function dccView(d: Overview['dcc'][number]): { text: string; tone?: Tone } {
 }
 /** 切量没放满，多半是灰度时忘了调回来 */
 const cut = computed(() => data.value?.dcc.find((d) => d.key === 'cutRange' && buyerImpact(d, d.value)))
+/** 顶上有提醒时，手机上就不再说“没有要处理的事” */
+const alerted = computed(() => {
+  const d = data.value
+  return !!d && (downgraded.value || !!cut.value || !d.integrations.alipay || !d.integrations.wechat || !d.skuCount || !!plan.value?.none)
+})
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
 
 // 导航上的待办数和这里的“需要处理”是同一份
@@ -124,6 +156,9 @@ onMounted(load)
       <RouterLink to="/activities">去拼团活动看看</RouterLink>
     </div>
 
+    <!-- 手机上先看有没有事，再看数字 -->
+    <OverviewTodo v-if="phone && !(alerted && todos.every((x) => !x.count))" :items="todos" brief />
+
     <section class="figures" aria-label="今日经营">
       <div class="figure main">
         <p class="label">今日已付款</p>
@@ -159,41 +194,7 @@ onMounted(load)
           <p v-else class="none">今天还没有订单。</p>
         </section>
 
-        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies || plan?.dead || plan?.singleOnly }" aria-labelledby="att-title">
-          <h2 id="att-title">需要处理</h2>
-          <ul>
-            <li>
-              <RouterLink :to="{ path: '/orders', query: { status: 'WAIT_REFUND' } }" class="row">
-                <span>退款处理中的订单</span>
-                <span class="num count" :class="{ zero: !data.pendingRefunds }">{{ fmtCount(data.pendingRefunds) }}</span>
-              </RouterLink>
-            </li>
-            <li>
-              <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="row">
-                <span>发送失败的通知</span>
-                <span class="num count" :class="{ zero: !data.failedNotifies }">{{ fmtCount(data.failedNotifies) }}</span>
-              </RouterLink>
-            </li>
-            <li v-if="plan?.dead">
-              <RouterLink to="/products" class="row">
-                <span>买家买不了的商品，<span class="keep">没有开着的活动</span></span>
-                <span class="num count">{{ fmtCount(plan.dead) }}</span>
-              </RouterLink>
-            </li>
-            <li v-if="plan?.singleOnly">
-              <RouterLink to="/products" class="row">
-                <span>只能单独买的商品，<span class="keep">活动已结束</span></span>
-                <span class="num count">{{ fmtCount(plan.singleOnly) }}</span>
-              </RouterLink>
-            </li>
-            <li v-if="plan?.soon">
-              <RouterLink to="/activities" class="row">
-                <span>快到期的活动，<span class="keep">最早还剩 {{ plan.left }}</span></span>
-                <span class="num count soon">{{ fmtCount(plan.soon) }}</span>
-              </RouterLink>
-            </li>
-          </ul>
-        </section>
+        <OverviewTodo v-if="!phone" class="todo" :items="todos" />
       </div>
 
       <section class="attention setup" aria-labelledby="int-title">
@@ -333,17 +334,7 @@ onMounted(load)
 .attention li:last-child {
   border-bottom: 0;
 }
-.attention .count {
-  min-width: 36px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--danger-bg);
-  color: var(--danger);
-  font-weight: 700;
-  text-align: center;
-}
 /* 整行都能点，左右撑到卡片边 */
-.attention.todo li,
 .attention.today li {
   display: block;
   padding: 0;
@@ -378,14 +369,6 @@ onMounted(load)
   .row:hover {
     background: var(--row-hover);
   }
-}
-.attention .count.soon {
-  background: var(--warn-bg);
-  color: var(--warn);
-}
-.attention .count.zero {
-  background: var(--ok-bg);
-  color: var(--ok);
 }
 .attention li {
   display: flex;
@@ -447,17 +430,31 @@ code {
     max-width: 1640px;
   }
 }
-@media (min-width: 1261px) {
+/* 平板和电脑：数字下面先放每天要看的，不常变的接入状态靠后；同一行的卡片上下对齐 */
+@media (min-width: 721px) {
   .columns {
     grid-template-areas:
-      'today todo setup'
-      'orders orders setup'
-      'orders orders teams';
-    grid-template-rows: auto 1fr auto;
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+      'today todo'
+      'teams setup'
+      'orders orders';
   }
   .columns > .stack {
     display: contents;
+  }
+  /* 两块并排，行数少的一边把行距放宽，不在底下空一块 */
+  .today {
+    display: flex;
+    flex-direction: column;
+  }
+  .today ul {
+    flex: 1;
+    display: grid;
+    grid-auto-rows: minmax(auto, 80px);
+  }
+  .attention.today li {
+    display: grid;
+    align-items: stretch;
+    justify-content: stretch;
   }
   .today {
     grid-area: today;
@@ -469,10 +466,12 @@ code {
     grid-area: setup;
   }
 }
-/* 手机和平板：有待办就排到今日订单前面 */
-@media (max-width: 1000px) {
-  .todo.urgent {
-    order: -1;
+@media (min-width: 1261px) {
+  .columns {
+    grid-template-areas:
+      'today todo teams'
+      'orders orders setup';
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
 }
 @media (max-width: 720px) {
@@ -487,6 +486,9 @@ code {
   }
   .columns {
     grid-template-columns: 1fr;
+  }
+  .columns > .stack {
+    grid-template-rows: auto;
   }
 }
 @media (max-width: 480px) {

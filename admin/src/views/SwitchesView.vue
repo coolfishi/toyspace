@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter, type RouteLocationNormalized } from 'vue-router'
 import { AdminError, api } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -34,6 +35,32 @@ async function loadOwn() {
 }
 
 const dirty = (item: Item) => drafts.value[item.key] !== (item.value ?? '')
+
+/** 改了没保存就离开：先问一句，免得以为已经生效 */
+const unsaved = computed(() => items.value.filter(dirty))
+const shown = (item: Item, value: string | null) => (value ? `${value}${item.kind === 'range' ? '%' : ''}` : '空')
+const router = useRouter()
+const leavingTo = ref<RouteLocationNormalized | null>(null)
+let letGo = false
+// 用全局守卫而不是 onBeforeRouteLeave：要排在“后退先关弹窗”的后面
+const unguard = router.beforeEach((to, from) => {
+  if (to.path === from.path) return
+  // 登录失效、退出登录时不拦
+  if (letGo || to.path === '/login' || !unsaved.value.length) return
+  leavingTo.value = to
+  return false
+})
+onBeforeUnmount(unguard)
+function leave() {
+  letGo = true
+  if (leavingTo.value) router.push(leavingTo.value.fullPath)
+}
+/** 刷新、关掉标签页时由浏览器来问 */
+const onUnload = (e: BeforeUnloadEvent) => {
+  if (unsaved.value.length) e.preventDefault()
+}
+window.addEventListener('beforeunload', onUnload)
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
 /** 换上新读到的值；还没保存的输入留着 */
 function take(list: Item[]) {
@@ -202,7 +229,7 @@ onMounted(() => {
           <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)" :aria-busy="saving === item.key">{{ saving === item.key ? '保存中' : '保存' }}</button>
           <p v-if="dirty(item) && saving !== item.key" class="unsaved">
             <b v-if="item.kind === 'text' && buyerImpact(item, drafts[item.key], own)">{{ buyerImpact(item, drafts[item.key], own) }}。</b>
-            还没保存，现在是 {{ item.value ? `${item.value}${item.kind === 'range' ? '%' : ''}` : '空' }}
+            还没保存，现在是 {{ shown(item, item.value) }}
             <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
           </p>
         </form>
@@ -217,6 +244,14 @@ onMounted(() => {
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="!!saving" @click="pending = null">取消</button>
       <button type="button" class="btn btn-danger" :disabled="!!saving" :aria-busy="!!saving" @click="pending && apply(pending.item, pending.value)">{{ saving ? '保存中' : pending?.ask.action }}</button>
+    </template>
+  </AdminModal>
+
+  <AdminModal :open="!!leavingTo" title="改动还没保存" @close="leavingTo = null">
+    <p v-for="i in unsaved" :key="i.key">{{ i.label }}改成了 {{ shown(i, drafts[i.key]) }}，还没生效，现在仍是 {{ shown(i, i.value) }}。</p>
+    <template #actions>
+      <button type="button" class="btn btn-danger" @click="leave">不保存，离开</button>
+      <button type="button" class="btn btn-primary" @click="leavingTo = null">继续编辑</button>
     </template>
   </AdminModal>
 </template>

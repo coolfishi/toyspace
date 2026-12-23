@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
+import { useSlow } from '@/composables/useSlow'
 import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -27,13 +28,20 @@ import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
+import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
+import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
+import { nextPins, pinnedFirst } from '@/utils/orderPin'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { isRefundSlow, nextRefundSeen, readRefundSeen, saveRefundSeen } from '@/utils/refundWatch'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
 const PAGE_SIZE = 5
+/** 往下翻时一次多拿几笔 */
+const MORE_SIZE = 10
+/** 商城一次最多给这么多 */
+const MAX_SIZE = 50
 
 const session = useSessionStore()
 const toast = useToastStore()
@@ -51,6 +59,9 @@ const seen = recall<SeenOrders>('orders')
 const orders = ref<Order[]>(seen?.orders ?? [])
 const lastId = ref<string | null>(seen?.lastId ?? null)
 const hasMore = ref(seen?.hasMore ?? false)
+/** 提到最前面的待付款订单；只影响显示，加载和刷新仍按 orders 的顺序 */
+const pins = ref(nextPins([], orders.value, appConfig.payTimeoutMinutes))
+const listed = computed(() => pinnedFirst(orders.value, pins.value))
 const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')
 const loadingMore = ref(false)
 const loadError = ref('')
@@ -58,6 +69,12 @@ const moreError = ref('')
 
 const refundTarget = ref<Order | null>(null)
 const refunding = ref(false)
+const refundSlowly = useSlow(refunding)
+/** 退单没等到结果，正在看订单变了没有 */
+const rechecking = ref(false)
+// 弹窗矮的时候（手机横屏）提示可能在按钮后面，滚出来给人看见
+const refundLine = ref<HTMLElement | null>(null)
+watch(refundLine, (el) => el?.scrollIntoView?.({ block: 'nearest' }))
 const refundError = ref('')
 
 const pendingPay = ref(readPendingPayment())
@@ -116,7 +133,11 @@ const ticker = setInterval(() => {
   if (closing && !document.hidden && !loadingMore.value && state.value === 'ready') refreshLoaded().catch(() => undefined)
 }, 15_000)
 onBeforeUnmount(() => clearInterval(ticker))
-watch(orders, () => (tick.value = Date.now()))
+watch(orders, (list) => {
+  tick.value = Date.now()
+  // 翻页翻出来的不提，正看着的内容不会往下跳
+  if (!loadingMore.value) pins.value = nextPins(pins.value, list, appConfig.payTimeoutMinutes, tick.value)
+}, { flush: 'sync' })
 
 // 等到结果的订单（成团、没凑齐退款、退款到账）：离开期间变的，回来也要说一声
 const newsIds = ref<string[]>([])
@@ -139,6 +160,26 @@ watch(orders, (list) => {
   saveAwaited(awaited)
   refundSeen.value = nextRefundSeen(refundSeen.value, list)
   saveRefundSeen(refundSeen.value)
+})
+
+// 朋友付款加入、还没凑齐：说一声，并在队伍里标出是谁；离开期间加入的回来也标
+let joined = readJoined()
+const fresh = ref(new Map<string, string[]>())
+watch(orders, (list) => {
+  const news = joinedSince(joined, list)
+  joined = nextJoined(joined, list)
+  saveJoined(joined)
+  if (!news.length) return
+  const next = new Map(fresh.value)
+  for (const n of news) next.set(n.order.orderId, [...(next.get(n.order.orderId) ?? []), ...n.labels])
+  fresh.value = next
+  // 刚付完款的那笔，顶上的结果条自己会变
+  const told = news.filter((n) => n.order.orderId !== paidOrder.value?.orderId)
+  if (told.length > 1) toast.show(`${told.length} 个拼团有朋友加入了`, 'success')
+  else if (told.length) {
+    const { order, labels } = told[0]
+    toast.show(`“${titleOf(order).name}”又有 ${labels.length} 人付款加入，还差 ${order.team!.targetCount - order.team!.completeCount} 人`, 'success')
+  }
 })
 
 /** 商城说已经付不了的订单（过了时限、拼团结束了）：列表里还没关，但不能再让人去付 */
@@ -204,6 +245,11 @@ async function payOrder(o: Order) {
   } catch (e) {
     payWindow?.close()
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
+    // 没连上：马上说，不等刷新列表。支付页没打开，钱没有动过
+    if (isApiError(e) && (e.kind === 'network' || e.kind === 'timeout')) {
+      toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error')
+      return
+    }
     await onPayRefused(o, e)
   } finally {
     paying.value = null
@@ -234,22 +280,25 @@ async function settleCashier(action: 'confirm' | 'cancel') {
   }
 }
 
-// 拼团进度面板：拼团中的订单默认展开，其余按需点开
+// 拼团进度面板：付了款、在等人的默认展开，其余按需点开。没付款时先收着，只突出“去付款”
 const toggled = ref(seen?.toggled ?? new Set<string>())
 /** 退款或关闭的订单已经不在队伍里：不再显示队伍，更不能喊朋友来 */
 function inTeam(o: Order) {
   return !!o.team && o.status !== 'CLOSE' && o.status !== 'WAIT_REFUND'
 }
 function teamOpenByDefault(o: Order) {
-  return inTeam(o) && o.team?.state === 'open'
+  return inTeam(o) && o.team?.state === 'open' && !isUnpaid(o)
 }
+/** 付款前后分开记：付款前点开过，付完照样展开 */
+const toggleKey = (o: Order) => (isUnpaid(o) ? `${o.orderId}:unpaid` : o.orderId)
 function isTeamShown(o: Order) {
-  return inTeam(o) && teamOpenByDefault(o) !== toggled.value.has(o.orderId)
+  return inTeam(o) && teamOpenByDefault(o) !== toggled.value.has(toggleKey(o))
 }
 function toggleTeam(o: Order) {
   const next = new Set(toggled.value)
-  if (next.has(o.orderId)) next.delete(o.orderId)
-  else next.add(o.orderId)
+  const key = toggleKey(o)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
   toggled.value = next
 }
 
@@ -296,6 +345,7 @@ onBeforeUnmount(() => {
 })
 
 useBackOnline(() => {
+  if (moreError.value) loadMore()
   if (state.value === 'error') loadFirst()
   else if (outdated.value) refreshSeen()
   else if (refundUnsure) {
@@ -317,7 +367,7 @@ async function loadMore() {
   loadingMore.value = true
   moreError.value = ''
   try {
-    const page = await api.listOrders(session.user, lastId.value, PAGE_SIZE)
+    const page = await api.listOrders(session.user, lastId.value, MORE_SIZE)
     const known = new Set(orders.value.map((o) => o.orderId))
     orders.value = [...orders.value, ...page.orders.filter((o) => !known.has(o.orderId))]
     lastId.value = page.lastId
@@ -329,6 +379,21 @@ async function loadMore() {
     loadingMore.value = false
   }
 }
+
+// 快翻到底时自己接着加载；没加载出来就停下，等人点重试
+const moreBox = ref<HTMLElement | null>(null)
+let nearEnd: IntersectionObserver | undefined
+watch(
+  [moreBox, hasMore, loadingMore, moreError],
+  () => {
+    nearEnd?.disconnect()
+    if (!moreBox.value || !hasMore.value || loadingMore.value || moreError.value) return
+    nearEnd = new IntersectionObserver((seen) => seen.some((x) => x.isIntersecting) && loadMore(), { rootMargin: '0px 0px 600px' })
+    nearEnd.observe(moreBox.value)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => nearEnd?.disconnect())
 
 /** 等待中的那笔订单有结果了就收尾 */
 function settlePending() {
@@ -350,15 +415,16 @@ function settlePending() {
 /** 静默刷新已加载的订单（用于退款处理中、待确认支付） */
 async function refreshLoaded(): Promise<boolean> {
   if (!session.user) return true
-  const size = Math.max(PAGE_SIZE, orders.value.length)
+  const size = Math.min(MAX_SIZE, Math.max(PAGE_SIZE, orders.value.length))
   const page = await api.listOrders(session.user, null, size)
   const waiting = new Set(orders.value.filter((o) => o.status === 'WAIT_REFUND').map((o) => o.orderId))
-  orders.value = page.orders
+  const merged = mergeRefreshed({ orders: orders.value, lastId: lastId.value, hasMore: hasMore.value }, page)
+  orders.value = merged.orders
   const back = page.orders.filter((o) => waiting.has(o.orderId) && isRefunded(o) && !newsIds.value.includes(o.orderId))
   if (back.length) toast.show(`¥${formatPrice(back.reduce((sum, o) => sum + o.payAmount, 0))} 已原路退回`, 'success')
   followRefundTarget()
-  lastId.value = page.lastId
-  hasMore.value = page.hasMore
+  lastId.value = merged.lastId
+  hasMore.value = merged.hasMore
   settlePending()
   return !needsWatching.value
 }
@@ -443,6 +509,7 @@ async function doRefund() {
     const unsure = isUnsure(e)
     if (unsure || (isApiError(e) && e.kind === 'http')) {
       // 没等到结果不等于没受理：看一眼订单现在的状态
+      rechecking.value = true
       const checked = await refreshLoaded().then(() => true, () => false)
       const now = orders.value.find((o) => o.orderId === target.orderId)
       if (now && now.status !== target.status) {
@@ -459,6 +526,7 @@ async function doRefund() {
     refundError.value = errorMessage(e)
   } finally {
     refunding.value = false
+    rechecking.value = false
   }
 }
 
@@ -543,7 +611,7 @@ onMounted(async () => {
           v-if="paid.waiting && paid.order.team && paid.order.productId"
           type="button"
           class="btn btn-primary btn-small"
-          @click="invite(paid.order.productId, paid.order.team.teamId)"
+          @click="invite(paid.order.productId, paid.order.team.teamId, { ...paid.order.team, price: paid.order.payAmount })"
         >
           邀请朋友
         </button>
@@ -587,7 +655,7 @@ onMounted(async () => {
 
     <template v-else>
       <ul class="list">
-        <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`">
+        <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
           <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
             <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
@@ -654,11 +722,13 @@ onMounted(async () => {
             class="team"
             :team="o.team"
             :product-id="o.productId"
+            :price="o.payAmount"
+            :fresh="fresh.get(o.orderId)"
           />
         </li>
       </ul>
 
-      <div class="more">
+      <div ref="moreBox" class="more">
         <p v-if="moreError" class="more-error" role="alert">{{ moreError }}</p>
         <button v-if="hasMore" type="button" class="btn btn-secondary" :disabled="loadingMore" :aria-busy="loadingMore" @click="loadMore">
           <span v-if="loadingMore" class="spinner" aria-hidden="true" />
@@ -703,14 +773,15 @@ onMounted(async () => {
           <br v-if="refundTeamNote" />{{ refundTeamNote }}
         </p>
       </template>
-      <p v-if="refundError" class="refund-error" role="alert">{{ refundError }}</p>
+      <p v-if="rechecking || refundSlowly" ref="refundLine" class="refund-wait" role="status">{{ rechecking ? '没有等到结果，正在核对这笔订单处理了没有。' : '网络有点慢，还在等结果，请不要关闭页面。' }}</p>
+      <p v-if="refundError" ref="refundLine" class="refund-error" role="alert">{{ refundError }}</p>
       <template #actions>
         <button type="button" class="btn btn-secondary" :disabled="refunding" data-autofocus @click="refundTarget = null">
           保留订单
         </button>
         <button type="button" class="btn btn-primary" :disabled="refunding" :aria-busy="refunding" @click="doRefund">
           <span v-if="refunding" class="spinner" aria-hidden="true" />
-          {{ refunding ? '正在提交' : refundIsCancel ? '取消订单' : '确认退单' }}
+          {{ rechecking ? '正在核对' : refunding ? '正在提交' : refundIsCancel ? '取消订单' : '确认退单' }}
         </button>
       </template>
     </BaseModal>
@@ -1021,6 +1092,20 @@ h1 {
   margin-top: 16px;
 }
 
+.refund-wait,
+.refund-error {
+  scroll-margin-bottom: 96px;
+}
+
+.refund-wait {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--violet-mist);
+  color: var(--violet);
+  font-size: var(--t-sm);
+}
+
 .refund-error {
   margin-top: 12px;
   padding: 10px 14px;
@@ -1050,7 +1135,7 @@ h1 {
     right: 14px;
   }
   .name {
-    padding-right: 92px;
+    padding-right: calc(4rem + 28px);
   }
   .status {
     margin-top: 4px;
@@ -1086,6 +1171,30 @@ h1 {
   }
   .side > :first-child {
     margin-right: auto;
+  }
+  /* 不用付款的订单收紧一些，待付款的更显眼 */
+  .slim {
+    row-gap: 2px;
+  }
+  .slim .thumb {
+    grid-row: 1 / span 2;
+    align-self: stretch;
+    height: auto;
+    min-height: 92px;
+  }
+  .slim .side {
+    grid-column: 2;
+    align-self: end;
+    min-height: 40px;
+    margin-bottom: -6px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .slim.tone-closed .side {
+    margin: 4px 0 -2px;
+  }
+  .slim .team {
+    margin-top: 12px;
   }
 }
 

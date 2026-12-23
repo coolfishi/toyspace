@@ -119,6 +119,13 @@ describe('首页正在拼团', () => {
       { teamId: '11112222', productId: 'JJ-01', activityId: 1, targetCount: 3, lockCount: 2, completeCount: 2, validEndTime: 1893456000000, ownerLabel: 'sa****27', isMine: false },
     ])
   })
+
+  it('首页拼团：接口带了拼团价就用，写成字符串也认', async () => {
+    const row = { teamId: '1', productId: '7001', activityId: 1, targetCount: 3, lockCount: 2, completeCount: 2, validEndTime: 1893456000000, ownerLabel: 'a' }
+    mockFetch(() => ({ code: '0000', data: [{ ...row, payPrice: '169.00' }, { ...row, payPrice: null }] }))
+    const teams = await createLiveApi(config, async () => {}).listActiveTeams(4)
+    expect(teams!.map((t) => t.payPrice)).toEqual([169, undefined])
+  })
 })
 
 describe('订单', () => {

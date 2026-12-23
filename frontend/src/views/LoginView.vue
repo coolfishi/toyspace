@@ -12,7 +12,7 @@ import type { User } from '@/types'
 import { artPreview, findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
-import { safeRedirect } from '@/utils/intent'
+import { peekIntent, safeRedirect } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import { clearLoginScene, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, type LoginScene } from '@/utils/loginScene'
 
@@ -27,6 +27,8 @@ const redirect = computed(() => safeRedirect(route.query.redirect))
 const fromProduct = computed(() => findProduct(/^\/products\/([\w-]+)/.exec(redirect.value)?.[1] ?? ''))
 // 朋友的邀请链接：回去就是加入那个团
 const invited = computed(() => !!fromProduct.value && !!invitedTeamId(new URL(redirect.value, window.location.origin).searchParams.get('team')))
+/** 点了参团、开团才来登录的：回去接着确认 */
+const intent = computed(() => (fromProduct.value ? peekIntent(fromProduct.value.id) : null))
 const toOrders = computed(() => /^\/orders\b/.test(redirect.value))
 // 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
 const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
@@ -38,8 +40,8 @@ const error = ref('')
 function finish(user: User) {
   clearLoginScene()
   session.login(user)
-  // 回到朋友的团时加入按钮就在页面顶部，提示条会盖住它；右上角变成“退出”已经看得出登录了
-  if (!invited.value) toast.show(`已登录：${user.displayName}`, 'success')
+  // 回到朋友的团时加入按钮就在页面顶部，接着确认下单时弹窗会打开，提示条会盖住它们；右上角变成“退出”已经看得出登录了
+  if (!invited.value && !intent.value) toast.show(`已登录：${user.displayName}`, 'success')
   // 就是从那一页点过来的：退回去，停在原来的位置，也不多留一条重复的浏览记录
   if (window.history.state?.back === redirect.value) router.back()
   else router.replace(redirect.value)
@@ -166,7 +168,9 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
       <div class="panel" :class="{ 'with-qr': showsQr }">
         <h1>登录玩集</h1>
         <p class="lead">
-          <template v-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
+          <template v-if="fromProduct && invited && intent?.type === 'join'">登录后接着加入朋友的“{{ characterName(fromProduct) }}”拼团，确认后再下单。</template>
+          <template v-else-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
+          <template v-else-if="fromProduct && intent">登录后接着{{ { join: '加入', open: '发起', single: '购买' }[intent.type] }}“{{ characterName(fromProduct) }}”{{ intent.type === 'single' ? '' : '的拼团' }}，确认后再下单。</template>
           <template v-else-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
           <template v-else-if="toOrders">登录后就能看到你的订单和拼团进度。</template>
           <template v-else>登录后可以开团、参团和查看订单。</template>
@@ -215,17 +219,17 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
           <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
           <div class="qr-tip">
-            <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
+            <p v-if="inWechat">长按二维码，选“识别图中二维码”，再回到这个页面就登录好了。第一次要先关注公众号。</p>
             <!-- 手机上没法扫自己的屏幕 -->
             <template v-else-if="touch">
               <ol class="steps">
                 <li>截屏，存下这个二维码</li>
                 <li>打开微信“扫一扫”，从相册选这张截图</li>
-                <li>关注公众号，再回到这里，会自动登录</li>
+                <li>回到这里，会自动登录</li>
               </ol>
-              <p class="other">用另一台手机时，直接扫码就行。</p>
+              <p class="other">第一次要先关注公众号。用另一台手机扫也行。</p>
             </template>
-            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
+            <p v-else>用微信扫码，登录会自动完成。第一次要先关注公众号。</p>
           </div>
         </div>
 

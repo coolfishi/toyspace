@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
@@ -11,8 +11,10 @@ import Pager from '@/components/Pager.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
-import { notifyNote, notifyStatus, resendMode } from '@/notifyStatus'
+import { notifyNote, notifyStatus, resendMode, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
+import { resendOne, sendNotify } from '@/resend'
+import { resendAll, tallyText } from '@/resendAll'
 import { toast } from '@/toast'
 import { useTodoCounts } from '@/todoCounts'
 
@@ -81,14 +83,47 @@ async function load() {
   memo.restoreScroll()
 }
 
+/** 这一页里能重发的：只在看“失败”或“待重试”时给，免得在全部里误点 */
+const resendable = computed(() => (status.value === '3' || status.value === '2' ? (data.value?.list ?? []).filter((t) => String(t.notify_status) === status.value && resendMode(t)) : []))
+/** 发送途中条数一直在变，说明停在开始时的样子 */
+const held = ref<ReturnType<typeof undelivered>>(null)
+const digest = computed(() => (batch.value ? held.value : undelivered(resendable.value)))
+/** 全部重发走到哪了；null 是没在发 */
+const batch = ref<{ done: number; total: number; stopping: boolean } | null>(null)
+let left = false
+onBeforeUnmount(() => (left = true))
+
+async function retryAll() {
+  const tasks = resendable.value.filter((t) => !retrying.value.has(t.id))
+  if (batch.value || !tasks.length) return
+  held.value = undelivered(resendable.value)
+  batch.value = { done: 0, total: tasks.length, stopping: false }
+  const tally = await resendAll(
+    tasks,
+    async (t) => {
+      retrying.value.add(t.id)
+      try {
+        const result = await sendNotify(t.id)
+        // 发一条变一条，看得出发到哪了；全部发完再刷新列表
+        t.notify_status = result === 'success' ? 1 : 2
+        return result
+      } finally {
+        retrying.value.delete(t.id)
+      }
+    },
+    { cancelled: () => left || !!batch.value?.stopping, onProgress: (n) => batch.value && (batch.value.done = n.done) },
+  )
+  batch.value = null
+  if (left) return
+  toast(tallyText(tally, tasks.length), tally.failed || tally.stopped === 'error' ? 'error' : undefined)
+  await load()
+}
+
 async function retry(t: Task) {
   if (retrying.value.has(t.id)) return
   retrying.value.add(t.id)
   try {
-    const res = await api<{ result: 'success' | 'failed' | 'queued' }>(`/notify-tasks/${t.id}/retry`, { method: 'POST' })
-    if (res.result === 'success') toast('已重新发送，对方已确认收到')
-    else if (res.result === 'queued') toast('已排队，0 点会重新发送')
-    else toast('还是没有送达，0 点会自动再试', 'error')
+    await resendOne(t.id)
     await load()
   } catch (e) {
     toast(e instanceof Error ? e.message : '重试失败', 'error')
@@ -126,6 +161,18 @@ useQueryChange(() => {
     <span v-if="!phone" class="muted about">成团和退单结果会通知给商城（HTTP）或消息队列（MQ）</span>
   </div>
 
+  <!-- 攒了一串没送达的：一次发完，不用一条条点 -->
+  <div v-if="batch || (!error && resendable.length > 1)" class="batch">
+    <p role="status">
+      <template v-if="batch">{{ batch.stopping ? '发完手上这条就停' : '正在重发' }} <b class="num">{{ batch.done }}/{{ batch.total }}</b></template>
+      <template v-else>{{ data && data.total > data.list.length ? '这一页' : '' }}有 <b class="num">{{ resendable.length }}</b> 条可以重发</template>
+    </p>
+    <button v-if="batch" type="button" class="btn btn-secondary" :disabled="batch.stopping" @click="batch.stopping = true">停下</button>
+    <button v-else type="button" class="btn btn-secondary" @click="retryAll">全部重发</button>
+    <p v-if="digest" class="digest"><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
+    <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
+  </div>
+
   <Loading v-if="loading && !data" day />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
@@ -154,7 +201,7 @@ useQueryChange(() => {
               </template>
               <div v-if="shown === t.id || resendMode(t)" class="feed-actions">
                 <RouterLink v-if="shown === t.id" :to="{ path: '/teams', query: { keyword: t.team_id } }" class="btn btn-soft">查看队伍</RouterLink>
-                <button v-if="resendMode(t)" type="button" class="btn btn-soft" :disabled="retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
+                <button v-if="resendMode(t)" type="button" class="btn btn-soft" :disabled="!!batch || retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
                   {{ resendText(t) }}
                 </button>
               </div>
@@ -194,7 +241,7 @@ useQueryChange(() => {
                 <small>{{ fmtShortTime(t.update_time) }} 更新</small>
               </td>
               <td>
-                <button v-if="resendMode(t)" type="button" class="btn btn-link" :disabled="retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
+                <button v-if="resendMode(t)" type="button" class="btn btn-link" :disabled="!!batch || retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
                   {{ resendText(t) }}
                 </button>
                 <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
@@ -248,7 +295,7 @@ useQueryChange(() => {
                   v-if="resendMode(t)"
                   type="button"
                   class="btn btn-link"
-                  :disabled="retrying.has(t.id)"
+                  :disabled="!!batch || retrying.has(t.id)"
                   :aria-busy="retrying.has(t.id)"
                   @click="retry(t)"
                 >
@@ -276,6 +323,47 @@ useQueryChange(() => {
   .about {
     flex-basis: 100%;
   }
+}
+.batch {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 14px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  overflow: hidden;
+}
+.batch p {
+  margin: 0;
+}
+.batch .digest {
+  flex: 1 0 100%;
+  padding: 0 8px 4px 0;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+/* 放不下时整句换行 */
+.digest span {
+  display: inline-block;
+}
+.batch .track {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--plinth);
+}
+.batch .track i {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+  transform-origin: left;
+  transition: transform 0.2s ease-out;
 }
 /* 没送达的影响和接下来会怎样 */
 .note {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupPrice } from '../src/price'
+import { groupPrice, priceDoubt, priceRows, rowsDoubt } from '../src/price'
 
 describe('拼团价预览', () => {
   it('直减，最低 1 分钱', () => {
@@ -24,5 +24,37 @@ describe('拼团价预览', () => {
     expect(groupPrice(199, 'MJ', '200')).toBeNull()
     expect(groupPrice(199, 'ZK', 'abc')).toBeNull()
     expect(groupPrice(199, null, null)).toBeNull()
+  })
+})
+
+describe('改价看着不对', () => {
+  const was = { single: 199, group: 169 }
+  it('少打、多打一位都要提醒，平常的调价不打扰', () => {
+    expect(priceDoubt({ single: 1990, group: 1960 }, was)).toContain('一倍以上')
+    expect(priceDoubt({ single: 80, group: 50 }, was)).toContain('一倍以上')
+    expect(priceDoubt({ single: 189, group: 159 }, was)).toBe('')
+    expect(priceDoubt({ single: 199, group: 60 }, was)).toContain('拼团价和现在差了')
+  })
+  it('优惠把拼团价减到底，新增时也提醒；没填完不说', () => {
+    expect(priceDoubt({ single: 19.9, group: 0.01 }, null)).toContain('0.01')
+    expect(priceDoubt({ single: 1999, group: null }, null)).toBe('')
+    expect(priceDoubt({ single: NaN, group: null }, was)).toBe('')
+  })
+})
+
+describe('改优惠会影响哪些商品', () => {
+  const skus = [
+    { goods_id: 'A', goods_name: '鸣人', original_price: '199.00' },
+    { goods_id: 'B', goods_name: '小挂件', original_price: 40 },
+  ]
+  const cut = (n: string) => ({ market_plan: 'ZJ', market_expr: n })
+  it('逐件列出前后的拼团价；规则没填好就没有新价', () => {
+    expect(priceRows(skus, cut('30'), cut('35')).map((r) => [r.was, r.now])).toEqual([[169, 164], [10, 5]])
+    expect(priceRows(skus, cut('30'), null)[0]).toMatchObject({ was: 169, now: null })
+  })
+  it('有一件不对就指出是哪件；没变的不说', () => {
+    expect(rowsDoubt(priceRows(skus, cut('30'), cut('50')))).toContain('“小挂件”减完优惠')
+    expect(rowsDoubt(priceRows(skus, cut('50'), cut('50')))).toBe('')
+    expect(rowsDoubt(priceRows(skus, cut('30'), cut('28')))).toBe('')
   })
 })

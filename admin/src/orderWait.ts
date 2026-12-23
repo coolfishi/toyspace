@@ -1,7 +1,7 @@
 import { sinceText } from '@/trace/gap'
 import { STUCK_MS } from '@/trace/timeline'
 
-interface PaidOrder {
+export interface PaidOrder {
   status: string
   market_type: number
   team_id: string | null

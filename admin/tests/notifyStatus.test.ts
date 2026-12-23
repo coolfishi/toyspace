@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { notifyNote, resendMode } from '@/notifyStatus'
+import { notifyNote, resendMode, undelivered } from '@/notifyStatus'
 
 const task = (notify_status: number, notify_type = 'HTTP', notify_count = 1, notify_category = 'trade_settlement') => ({
   notify_status,
@@ -32,5 +32,21 @@ describe('通知任务要不要人处理', () => {
     expect(notifyNote(task(3, 'MQ', 6, 'trade_paid2refund'))?.effect).toContain('名额')
     expect(notifyNote(task(0))?.effect).toBe('')
     expect(notifyNote(task(1))).toBeNull()
+  })
+})
+
+describe('一串没送达的合起来看', () => {
+  const t = (notify_type: string, create_time: string) => ({ notify_type, create_time, notify_status: 3, notify_count: 6, notify_category: 'trade_settlement' })
+  it('都发给同一处时说清楚，同一天只写一次日期', () => {
+    expect(undelivered([t('HTTP', '2026-12-22T11:05:00+08:00'), t('HTTP', '2026-12-22T10:20:00+08:00')])).toEqual({
+      where: '都是发给商城的',
+      when: '12-22 10:20 到 11:05 之间产生',
+      check: '先确认商城服务正常，再重发',
+    })
+  })
+  it('两边都有就分开数；只有一条不用合起来说', () => {
+    const r = undelivered([t('HTTP', '2026-12-21T10:20:00+08:00'), t('MQ', '2026-12-22T10:20:00+08:00'), t('MQ', '2026-12-22T10:20:00+08:00')])
+    expect(r).toMatchObject({ where: '1 条发给商城，2 条发给消息队列', when: '12-21 10:20 到 12-22 10:20 之间产生' })
+    expect(undelivered([t('MQ', '2026-12-22T10:20:00+08:00')])).toBeNull()
   })
 })

@@ -1,8 +1,28 @@
+import { formatPrice } from './format'
+
 /** 邀请链接：带上队伍号，朋友打开商品页就能直接看到这个团 */
 export function inviteUrl(productId: string, teamId: string, base = import.meta.env.BASE_URL, origin = window.location.origin): string {
   const url = new URL(`${base.replace(/\/$/, '')}/products/${encodeURIComponent(productId)}`, origin)
   url.searchParams.set('team', teamId)
   return url.href
+}
+
+export interface InviteTeam {
+  targetCount: number
+  lockCount: number
+  validEndTime: number
+  /** 拼团价：没登录的人在页面上看不到，跟着话一起带过去 */
+  price?: number
+}
+
+/** 跟着链接一起发的话：朋友不用点开就知道多少钱、几人团、还差几个、几点截止 */
+export function inviteText(name: string, team?: InviteTeam | null): string {
+  const price = team?.price ? `拼团价 ¥${formatPrice(team.price)}，` : ''
+  const left = team ? team.targetCount - team.lockCount : 0
+  if (!team || left <= 0) return `一起拼「${name}」，${price}人齐就成团。`
+  const d = new Date(team.validEndTime)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `一起拼「${name}」，${price}${team.targetCount} 人成团，还差 ${left} 人，${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())} 截止。`
 }
 
 /** 地址栏里的队伍号；格式不对就当没有 */

@@ -18,7 +18,12 @@ import type { Tone } from '@/orderStatus'
 import { usePhone, useTablet } from '@/media'
 
 /** 一个队伍的成员和各自的订单 */
-defineProps<{ rows?: Member[]; error?: string }>()
+const props = defineProps<{
+  rows?: Member[]
+  error?: string
+  /** 队伍超时了：付过的在等退款，没付的已经付不了 */
+  over?: boolean
+}>()
 defineEmits<{ retry: [] }>()
 
 const phone = usePhone()
@@ -28,7 +33,11 @@ const memberStatus: Record<number, { label: string; tone: Tone }> = {
   1: { label: '已付款', tone: 'ok' },
   2: { label: '已退单', tone: 'muted' },
 }
-const look = (m: Member) => memberStatus[m.status] ?? { label: String(m.status), tone: 'muted' as Tone }
+const overStatus: typeof memberStatus = {
+  0: { label: '没付款', tone: 'muted' },
+  1: { label: '等退款', tone: 'warn' },
+}
+const look = (m: Member) => (props.over && overStatus[m.status]) || memberStatus[m.status] || { label: String(m.status), tone: 'muted' as Tone }
 /** 没付款的写什么时候占的名额，付过的写付款时间 */
 const when = (m: Member) => (m.out_trade_time ? `${fmtShortTime(m.out_trade_time)} 付款` : `${fmtShortTime(m.create_time)} 锁单`)
 
@@ -46,7 +55,7 @@ function mask(id: string) {
   <p v-else-if="!rows.length" class="hint muted">这个队伍没有成员记录。</p>
   <ul v-else-if="phone" class="members">
     <li v-for="m in rows" :key="m.order_id">
-      <span class="num">{{ mask(m.user_id) }} <b>{{ fmtMoney(m.pay_price) }}</b></span>
+      <span class="num who">{{ mask(m.user_id) }} <b>{{ fmtMoney(m.pay_price) }}</b></span>
       <Badge :tone="look(m).tone" :label="look(m).label" />
       <RouterLink v-if="/^\d{12}$/.test(m.out_trade_no)" :to="{ path: '/trace', query: { orderId: m.out_trade_no } }" class="num">{{ m.out_trade_no }}</RouterLink>
       <span v-else class="muted num">{{ m.out_trade_no }}</span>
@@ -92,8 +101,10 @@ function mask(id: string) {
   padding: 10px 12px;
   font-size: 0.8125rem;
 }
-.members li b {
-  margin-left: 6px;
+.members .who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
 }
 .members li > :nth-child(even) {
   justify-self: end;

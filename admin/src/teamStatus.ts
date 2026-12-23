@@ -28,6 +28,22 @@ export function remainText(ms: number): string {
   return h % 24 ? `${Math.floor(h / 24)} 天 ${h % 24} 小时` : `${Math.floor(h / 24)} 天`
 }
 
+/** 还在拼的按截止时间排，最急的在前（接口只会按最新的排） */
+export function soonestFirst<T extends Pick<TeamLike, 'valid_end_time'>>(teams: T[]): T[] {
+  return [...teams].sort((a, b) => new Date(a.valid_end_time).getTime() - new Date(b.valid_end_time).getTime())
+}
+
+/** 超时了钱还没退完：付款人数会随退款减到 0 */
+export const isRefundLeft = (t: TeamLike, now: number) => teamView(t, now).alert
+
+/** 已超时的：钱还没退完的提到前面，等得最久的在最前；其余保持原来的顺序 */
+export function refundLeftFirst<T extends TeamLike>(teams: T[], now: number): T[] {
+  return [...soonestFirst(teams.filter((t) => isRefundLeft(t, now))), ...teams.filter((t) => !isRefundLeft(t, now))]
+}
+
+/** 接口一页最多给这么多；还在拼的、已超时的一次拿满，才排得出谁最急 */
+export const MAX_PAGE = 100
+
 /**
  * 一个队伍现在怎么样。
  * remain 只有还在拼的才有；note 说还差什么；alert 是要人留意的：

@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { withForget } from '@/services'
 import type { ShopApi } from '@/services/types'
 import { useSessionStore } from '@/stores/session'
-import { forgetAll, recall, remember } from '@/utils/pageCache'
+import { forgetAll, recall, recallPrice, remember, rememberPrice } from '@/utils/pageCache'
 
 beforeEach(() => {
   forgetAll()
@@ -19,6 +19,22 @@ describe('刚看过的页面内容', () => {
     vi.advanceTimersByTime(61_000)
     expect(recall('orders')).toBeUndefined()
     vi.useRealTimers()
+  })
+
+  it('看过的价格留半小时；活动关了、换账号就不再写', () => {
+    vi.useFakeTimers()
+    rememberPrice('NR-01', { original: 199, group: 169 })
+    vi.advanceTimersByTime(29 * 60_000)
+    expect(recallPrice('NR-01')?.group).toBe(169)
+    vi.advanceTimersByTime(61_000)
+    expect(recallPrice('NR-01')).toBeNull()
+    vi.useRealTimers()
+    rememberPrice('NR-01', { original: 199, group: 169 })
+    rememberPrice('NR-01', null)
+    expect(recallPrice('NR-01')).toBeNull()
+    rememberPrice('NR-01', { original: 199, group: 169 })
+    forgetAll()
+    expect(recallPrice('NR-01')).toBeNull()
   })
 
   it('登录、退出时清空，不会看到别人的订单', () => {

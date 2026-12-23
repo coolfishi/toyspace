@@ -201,14 +201,14 @@ export function createLiveApi(config: AppConfig, fetchDelay = (ms: number) => ne
 
     async listActiveTeams(limit) {
       const data = await request<
-        { teamId: string; productId: string; activityId: number; targetCount: number; lockCount: number; completeCount: number; validEndTime: number; ownerLabel: string }[]
+        { teamId: string; productId: string; activityId: number; targetCount: number; lockCount: number; completeCount: number; validEndTime: number; ownerLabel: string; payPrice?: number | string | null }[]
       >(mallUrl('/api/v1/mall/active_teams'), { method: 'GET', query: { limit: String(limit) }, timeoutMs: config.timeoutMs })
       // 只展示前端有商品资料的队伍；后端 SKU 映射回前端商品 ID
       return (data ?? [])
         .map((t): ActiveTeam | null => {
           const productId = reverseSku.get(String(t.productId))
           if (!productId || !findProduct(productId)) return null
-          return { ...t, productId, validEndTime: Number(t.validEndTime), isMine: false }
+          return { ...t, productId, validEndTime: Number(t.validEndTime), payPrice: Number(t.payPrice) || undefined, isMine: false }
         })
         .filter((t): t is ActiveTeam => t !== null)
     },

@@ -19,17 +19,28 @@ export function saveIntent(intent: Omit<PurchaseIntent, 'savedAt'>) {
   }
 }
 
-export function takeIntent(productId: string): PurchaseIntent | null {
+/** 只看不取：登录页用来说回去后接着做什么 */
+export function peekIntent(productId: string): PurchaseIntent | null {
   try {
-    const raw = window.sessionStorage.getItem(INTENT_KEY)
-    if (!raw) return null
-    const intent = JSON.parse(raw) as PurchaseIntent
-    if (intent.productId !== productId) return null
-    window.sessionStorage.removeItem(INTENT_KEY)
-    return Date.now() - intent.savedAt < INTENT_TTL_MS ? intent : null
+    const intent = JSON.parse(window.sessionStorage.getItem(INTENT_KEY) ?? 'null') as PurchaseIntent | null
+    return intent?.productId === productId && Date.now() - intent.savedAt < INTENT_TTL_MS ? intent : null
   } catch {
     return null
   }
+}
+
+export function clearIntent() {
+  try {
+    window.sessionStorage.removeItem(INTENT_KEY)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function takeIntent(productId: string): PurchaseIntent | null {
+  const intent = peekIntent(productId)
+  if (intent) clearIntent()
+  return intent
 }
 
 /** 只允许站内相对路径，避免登录后被带去外部地址 */

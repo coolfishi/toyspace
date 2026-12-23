@@ -29,7 +29,8 @@ export class Check {
   money(key: string, label: string): number {
     const v = Number(this.body[key])
     if (!Number.isFinite(v) || v <= 0 || v > 99_999_999) this.fail(`${label}应大于 0。`)
-    if (Math.round(v * 100) !== v * 100) this.fail(`${label}最多两位小数。`)
+    // 不用 v * 100 判断：19.99 * 100 === 1998.9999999999998，会误拒合法价格
+    if (Number(v.toFixed(2)) !== v) this.fail(`${label}最多两位小数。`)
     return v
   }
 

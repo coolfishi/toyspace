@@ -19,8 +19,12 @@ withDefaults(
   <div class="loading" :class="[kind, { pic, day, bare }]" role="status">
     <span class="visually-hidden">正在加载…</span>
     <template v-if="kind === 'overview'">
-      <div v-for="i in 3" :key="i" class="panel figure" aria-hidden="true"><i /><i class="big" /><i /></div>
-      <div v-for="i in 3" :key="`b${i}`" class="panel block" aria-hidden="true"><i class="title" /><i v-for="j in 4" :key="j" /></div>
+      <div class="figures" aria-hidden="true">
+        <div v-for="i in 3" :key="i" class="panel figure"><i /><i class="big" /><i /></div>
+      </div>
+      <div class="blocks" aria-hidden="true">
+        <div v-for="(n, area) in { today: 3, todo: 3, teams: 3, setup: 6, orders: 5 }" :key="area" class="panel block" :class="area"><i class="title" /><i v-for="j in n" :key="j" /></div>
+      </div>
     </template>
     <template v-else>
       <div v-if="kind === 'settings'" class="banner" aria-hidden="true"><i /></div>
@@ -136,19 +140,19 @@ i {
   display: none;
 }
 
-/* 概览：三个数字，下面两块明细 */
+/* 概览：三个数字，下面几块明细。分栏和每块的高度跟 OverviewView 一致，数据到了不跳 */
 .overview {
-  display: grid;
-  grid-template-columns: repeat(17, minmax(0, 1fr));
-  gap: 14px;
   max-width: 1640px;
 }
+.figures {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  gap: 14px;
+}
 .figure {
-  grid-column: span 5;
   padding: 24px 20px;
 }
 .figure:nth-of-type(1) {
-  grid-column: span 7;
   background: var(--ink);
 }
 .figure:nth-of-type(1) i {
@@ -163,49 +167,88 @@ i {
   margin: 14px 0;
   max-width: 220px;
 }
+.blocks {
+  display: grid;
+  grid-template-areas:
+    'today todo'
+    'teams setup'
+    'orders orders';
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 14px;
+}
 .block {
-  grid-column: span 7;
-  padding: 22px 20px;
-}
-.figure + .block {
-  grid-column: span 10;
-}
-.block:last-child {
-  display: none;
-}
-.block i + i {
-  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px 20px 32px;
 }
 .block .title {
   width: 110px;
   height: 22px;
 }
-
-/* 宽屏下面是三块，和上面三个数字对齐 */
+.today {
+  grid-area: today;
+  min-height: 302px;
+}
+.todo {
+  grid-area: todo;
+}
+.teams {
+  grid-area: teams;
+}
+.setup {
+  grid-area: setup;
+  min-height: 325px;
+}
+.orders {
+  grid-area: orders;
+  min-height: 367px;
+}
 @media (min-width: 1261px) {
-  .figure + .block {
-    grid-column: span 7;
+  .blocks {
+    grid-template-areas:
+      'today todo teams'
+      'orders orders setup';
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
-  .block {
-    grid-column: span 5;
-  }
-  .block:last-child {
-    display: block;
+  .today {
+    min-height: 315px;
   }
 }
-
+/* 手机：一块一块往下排，待办在最上面，多半只有一行 */
 @media (max-width: 720px) {
-  .overview {
+  .overview,
+  .blocks {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+  }
+  .blocks {
+    display: contents;
+  }
+  .overview .todo {
+    order: -1;
+    justify-content: center;
+    min-height: 48px;
+    padding-block: 0;
+  }
+  .todo i:not(.title) {
+    display: none;
+  }
+  .figures {
     grid-template-columns: 1fr 1fr;
   }
-  .figure,
-  .figure:nth-of-type(1),
-  .block,
-  .figure + .block {
+  .figure:nth-of-type(1) {
     grid-column: 1 / -1;
   }
-  .figure:not(:nth-of-type(1)) {
-    grid-column: auto;
+  .block.orders,
+  .block.teams {
+    display: none;
+  }
+  .today {
+    min-height: 243px;
   }
 }
 

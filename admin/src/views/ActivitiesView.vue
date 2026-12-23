@@ -4,6 +4,7 @@ import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
+import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { activityErrors, discountErrors, exprError, useFormCheck } from '@/formCheck'
@@ -12,7 +13,7 @@ import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityProblem, activityStatus, activityView, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
-import { groupPrice } from '@/price'
+import { groupPrice, priceRows, rowsDoubt } from '@/price'
 import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
 
@@ -77,6 +78,11 @@ const { loading, error, load } = useLoader(
   { cacheKey: () => 'activities' },
 )
 
+/** 商品只在编辑时用来算影响，打开表单时才取；取不到就不列，不影响保存 */
+const skus = ref<{ goods_id: string; goods_name: string; original_price: number | string; activity_id: number | null }[]>([])
+const loadSkus = () => api<typeof skus.value>('/skus').then((l) => (skus.value = l)).catch(() => undefined)
+const ruleOf = (id: string) => discounts.value.find((d) => d.discount_id === id) ?? null
+
 // ---- 活动编辑 ----
 const actOpen = ref(false)
 const phone = usePhone()
@@ -130,6 +136,15 @@ const preview = computed(() => {
     detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
+
+/** 换了优惠：绑着的商品拼团价跟着变。活动没开着时没有拼团价，不列 */
+const actRows = computed(() => {
+  const before = activities.value.find((a) => a.activity_id === actEditing.value)
+  if (!before || before.discount_id === act.discountId) return []
+  if (!activityView({ status: act.status, start_time: act.startTime, end_time: act.endTime }, now.value).live) return []
+  return priceRows(skus.value.filter((s) => s.activity_id === before.activity_id), activityView(before, now.value).live ? ruleOf(before.discount_id) : null, ruleOf(act.discountId))
+})
+const actDoubt = computed(() => rowsDoubt(actRows.value))
 
 /** 正在编辑的活动还有几个团在拼；没查到是 null */
 const ongoing = ref<number | null>(null)
@@ -195,6 +210,7 @@ function editActivity(a: Activity) {
   actError.value = ''
   actOpen.value = true
   countOngoing(a)
+  loadSkus()
 }
 
 const newAct = safeCreate(async () => (await api<Activity[]>('/activities')).map((a) => ({ id: a.activity_id, name: a.activity_name })))
@@ -207,7 +223,8 @@ async function saveActivity(ev: Event) {
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
     if (actEditing.value) await api(`/activities/${actEditing.value}`, { method: 'PUT', body })
     else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
-    toast(actEditing.value ? '活动已保存' : '活动已创建')
+    const moved = actRows.value.filter((x) => x.now !== x.was).length
+    toast(!actEditing.value ? '活动已创建' : moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
     actOpen.value = false
     await load()
   } catch (e) {
@@ -250,6 +267,14 @@ watch(disOpen, () => Object.keys(exprs).forEach((k) => delete exprs[k]))
 /** 拿常见的原价举例 */
 const SAMPLE = 199
 const samplePrice = computed(() => (exprError(dis.marketPlan, dis.marketExpr) ? null : groupPrice(SAMPLE, dis.marketPlan, dis.marketExpr)))
+/** 正在用这条优惠的商品 */
+const disRows = computed(() => {
+  if (!disEditing.value) return []
+  const live = new Set(activities.value.filter((a) => a.discount_id === disEditing.value && activityView(a, now.value).live).map((a) => a.activity_id))
+  const next = exprError(dis.marketPlan, dis.marketExpr) ? null : { market_plan: dis.marketPlan, market_expr: dis.marketExpr }
+  return priceRows(skus.value.filter((s) => s.activity_id !== null && live.has(s.activity_id)), ruleOf(disEditing.value), next)
+})
+const disDoubt = computed(() => rowsDoubt(disRows.value))
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
@@ -265,6 +290,7 @@ function editDiscount(d: Discount) {
   Object.assign(dis, { discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
   disError.value = ''
   disOpen.value = true
+  loadSkus()
 }
 
 const newDis = safeCreate(async () => (await api<Discount[]>('/discounts')).map((d) => ({ id: d.discount_id, name: d.discount_name })))
@@ -276,7 +302,8 @@ async function saveDiscount(ev: Event) {
   try {
     if (disEditing.value) await api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis })
     else await newDis.run(dis.discountName, discounts.value.map((d) => d.discount_id), () => api('/discounts', { method: 'POST', body: dis }))
-    toast(disEditing.value ? '优惠已保存' : '优惠已创建')
+    const moved = disRows.value.filter((x) => x.now !== x.was).length
+    toast(!disEditing.value ? '优惠已创建' : moved ? `优惠已保存，${moved} 件商品的拼团价已经变了` : '优惠已保存')
     disOpen.value = false
     await load()
   } catch (e) {
@@ -368,7 +395,7 @@ useDrafts(load, () => {
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editActivity(a)">
               <strong class="feed-title">{{ a.activity_name }}</strong>
               <Badge class="feed-end" :tone="activityView(a, now).tone" :label="activityView(a, now).label" />
-              <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ a.valid_time }} 分钟，每人 {{ a.take_limit_count }} 次</span></span>
+              <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</span></span>
               <span class="feed-meta num">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}<span v-if="activityView(a, now).when" class="when" :class="{ soon: activityView(a, now).soon }">{{ activityView(a, now).when }}</span></span>
               <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
             </button>
@@ -398,7 +425,7 @@ useDrafts(load, () => {
               <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>
                 <b>{{ describe(a.market_plan, a.market_expr) }}</b>，{{ a.target }} 人团
-                <small>限时 {{ a.valid_time }} 分钟，每人 {{ a.take_limit_count }} 次</small>
+                <small>限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</small>
               </td>
               <td>
                 {{ fmtShortTime(a.start_time) }}
@@ -445,7 +472,7 @@ useDrafts(load, () => {
               <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>{{ describe(a.market_plan, a.market_expr) }}</td>
               <td class="num">{{ a.target }}</td>
-              <td class="num">{{ a.valid_time }} 分钟</td>
+              <td class="num">{{ duration(a.valid_time) }}</td>
               <td class="num">{{ a.take_limit_count }} 次</td>
               <td>
                 <span class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</span>
@@ -574,6 +601,8 @@ useDrafts(load, () => {
             <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ d.discount_name }}（{{ describe(d.market_plan, d.market_expr) }}）</option>
           </select>
           <small v-if="actErr.discountId" class="bad">{{ actErr.discountId }}</small>
+          <small v-else-if="actDoubt" class="doubt" role="status">{{ actDoubt }}，看看是不是选错了。</small>
+          <small v-else-if="actRows.length">{{ actRows.length }} 件商品的拼团价会跟着变，见下面。</small>
         </label>
         <label class="field c3">
           <span>成团人数</span>
@@ -586,12 +615,18 @@ useDrafts(load, () => {
           <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
           <small v-else>取消和退款的也算。</small>
         </label>
-        <label class="field c3">
+        <div class="c3">
+        <label class="field">
           <span>拼团时长（分钟）</span>
           <input v-model.number="act.validTime" name="validTime" inputmode="numeric" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
           <small v-if="actErr.validTime" class="bad">{{ actErr.validTime }}</small>
           <small v-else>到期没凑齐自动退款。</small>
         </label>
+          <!-- 常用的几档，不用自己换算成分钟 -->
+          <div class="extend" role="group" aria-label="常用拼团时长">
+            <button v-for="m in [60, 720, 1440]" :key="m" type="button" :aria-pressed="Number(act.validTime) === m" @click="act.validTime = m">{{ duration(m) }}</button>
+          </div>
+        </div>
         <label class="field c3">
           <span>状态</span>
           <select v-model.number="act.status" class="input">
@@ -620,6 +655,7 @@ useDrafts(load, () => {
         <span class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
         <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
+      <PriceImpact v-if="actRows.length" :rows="actRows" />
       <div v-if="conflict" ref="conflictBox" class="conflict" role="status">
         <p>{{ conflict.text }}</p>
         <button v-if="conflict.fix" type="button" class="btn" @click="act.status = 1">{{ conflict.back ? '改回生效中' : '改成生效中' }}</button>
@@ -654,19 +690,22 @@ useDrafts(load, () => {
           <label>减 <input v-model="mjCut" name="marketExpr" class="input" inputmode="decimal" placeholder="10" maxlength="12" :aria-invalid="!!disErr.marketExpr" /></label>
         </span>
         <small v-if="disErr.marketExpr" class="bad">{{ disErr.marketExpr }}</small>
-        <small v-else>{{ planInfo?.hint }}</small>
+        <small v-else-if="disDoubt" class="doubt" role="status">{{ disDoubt }}，看看是不是打错了。</small>
+        <small v-else>{{ planInfo?.hint }}{{ disRows.length ? `；${disRows.length} 件商品在用` : '' }}</small>
       </div>
       <label v-else class="field">
         <span>规则</span>
         <input v-model="dis.marketExpr" name="marketExpr" :aria-invalid="!!disErr.marketExpr" class="input" inputmode="decimal" :placeholder="planInfo?.placeholder" maxlength="32" required />
         <small v-if="disErr.marketExpr" class="bad">{{ disErr.marketExpr }}</small>
-          <small v-else>{{ planInfo?.hint }}</small>
+        <small v-else-if="disDoubt" class="doubt" role="status">{{ disDoubt }}，看看是不是打错了。</small>
+        <small v-else>{{ planInfo?.hint }}{{ disRows.length ? `；${disRows.length} 件商品在用` : '' }}</small>
       </label>
       <label class="field">
         <span>说明（选填）</span>
         <input v-model="dis.discountDesc" autocomplete="off" enterkeyhint="done" class="input" maxlength="256" />
       </label>
-      <div class="preview" aria-live="polite">
+      <PriceImpact v-if="disRows.length" :rows="disRows" />
+      <div v-else class="preview" aria-live="polite">
         <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>
         <p v-else class="muted">填好规则后，这里会算出拼团价。</p>
       </div>
@@ -691,6 +730,10 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
+.field small.doubt {
+  color: var(--warn);
+  font-weight: 700;
+}
 .extend {
   display: flex;
   gap: 8px;
@@ -712,6 +755,18 @@ useDrafts(load, () => {
 }
 .extend button:active {
   transform: translateY(1px);
+}
+.extend button[aria-pressed='true'] {
+  background: var(--violet);
+  color: #fff;
+}
+/* 半行宽的手机上三档要放得下 */
+.c3 .extend {
+  gap: 6px;
+}
+.c3 .extend button {
+  padding: 0 2px;
+  font-size: 0.8125rem;
 }
 @media (pointer: coarse) {
   .extend button {

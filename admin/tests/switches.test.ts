@@ -33,4 +33,13 @@ describe('运行开关的影响', () => {
     expect(buyerImpact(limit, 'close')).toBe('')
     expect(guardOff(item('cacheSwitch', '1', { on: '0', off: '1' }))).toContain('数据库')
   })
+
+  it('关掉限流和缓存都要确认，打开不用', () => {
+    const cache = item('cacheSwitch', '0', { kind: 'switch', on: '0', off: '1' })
+    const limit = item('rateLimiterSwitch', 'open', { kind: 'switch', on: 'open', off: 'close' })
+    expect(confirmFor(cache, '1')?.action).toBe('关闭缓存')
+    expect(confirmFor(cache, '0')).toBeNull()
+    expect(confirmFor(limit, 'close')?.action).toBe('关闭限流')
+    expect(confirmFor(limit, 'open')).toBeNull()
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adviceFor, pickOrderId } from '../src/trace/advice'
+import { adviceFor, pickKeyword, pickOrderId } from '../src/trace/advice'
 import type { TraceNotify, TraceOrder, TraceTeam } from '../src/trace/timeline'
 
 const NOW = new Date('2026-09-28T12:00:00+08:00')
@@ -25,10 +25,10 @@ describe('要不要处理、怎么回买家', () => {
   })
   it('成团通知失败：要处理；MQ 说明要等到 0 点', () => {
     const formed = team({ status: 1, complete_count: 2 })
-    expect(adviceFor(order(), formed, [task({})], NOW)).toMatchObject({ todo: true, notifyStatus: 3 })
+    expect(adviceFor(order(), formed, [task({})], NOW)).toMatchObject({ todo: true, resend: { notify_status: 3 } })
     expect(adviceFor(order(), formed, [task({ notify_type: 'MQ' })], NOW).act).toContain('0 点')
     // 待重试的 MQ 点了也不会提前，不给入口
-    expect(adviceFor(order(), formed, [task({ notify_type: 'MQ', notify_status: 2 })], NOW).notifyStatus).toBeUndefined()
+    expect(adviceFor(order(), formed, [task({ notify_type: 'MQ', notify_status: 2 })], NOW).resend).toBeUndefined()
   })
   it('通知算送达了、订单却没变：刚送达先等，过了 5 分钟说明不会再补', () => {
     const formed = team({ status: 1, complete_count: 2 })
@@ -36,7 +36,7 @@ describe('要不要处理、怎么回买家', () => {
     const a = adviceFor(order(), formed, [task({ notify_status: 1, update_time: t('11:40') })], NOW)
     expect(a).toMatchObject({ todo: true, reply: expect.stringContaining('等待发货') })
     expect(a.act).toContain('不会再补')
-    expect(a.notifyStatus).toBeUndefined()
+    expect(a.resend).toBeUndefined()
   })
   it('到期没退款：刚到期先等，超过半小时要查', () => {
     expect(adviceFor(order(), team({ valid_end_time: t('11:55') }), [], NOW).todo).toBe(false)
@@ -47,7 +47,7 @@ describe('要不要处理、怎么回买家', () => {
     const a = adviceFor(o, team(), [], NOW)
     expect(a.reply).toContain('因为拼团到期未成团，已在 9 月 28 日 11:00 退款 ¥169.00')
     expect(a.todo).toBe(false)
-    expect(adviceFor(o, team(), [task({ notify_category: 'trade_paid2refund' })], NOW)).toMatchObject({ todo: true, notifyStatus: 3 })
+    expect(adviceFor(o, team(), [task({ notify_category: 'trade_paid2refund' })], NOW)).toMatchObject({ todo: true, resend: { notify_status: 3 } })
   })
   it('没付款但拼团已截止：不劝买家去付款', () => {
     const o = order({ status: 'PAY_WAIT', pay_time: null, settle_status: 0 })
@@ -61,4 +61,11 @@ it('从一句话里认出订单号', () => {
   expect(pickOrderId(' 1000 0000 0001 ')).toBe('100000000001')
   expect(pickOrderId('手机 13800000000 订单 100000000001')).toBe('100000000001')
   expect(pickOrderId(' 12345 ')).toBe('12345')
+})
+
+it('订单列表的搜索词：一整句话只留订单号，编号原样', () => {
+  expect(pickKeyword('你好，订单号：1000 0000 0001 怎么还没发货')).toBe('100000000001')
+  expect(pickKeyword(' 82345671 ')).toBe('82345671')
+  expect(pickKeyword('oUser-100000000001')).toBe('oUser-100000000001')
+  expect(pickKeyword('怎么还没发货')).toBe('怎么还没发货')
 })

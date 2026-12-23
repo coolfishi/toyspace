@@ -2,15 +2,17 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
+import { useSlow } from '@/composables/useSlow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
-import { GROUP_REFUSED, TEAM_FULL, isUnsure } from '@/services/http'
+import { GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice, teamEnded } from '@/utils/format'
 import { nextAwaited, readAwaited, saveAwaited } from '@/utils/orderNews'
+import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import { isWechat } from '@/utils/wechat'
@@ -26,6 +28,8 @@ const props = defineProps<{
   user: User
   /** 几人成团；还没查到时为空 */
   targetCount?: number | null
+  /** 去登录的工夫已经满员或结束的团 */
+  missedTeam?: string | null
 }>()
 const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': []; 'buy-single': [] }>()
 
@@ -52,6 +56,8 @@ const inWechat = isWechat()
 const notYet = ref(false)
 /** 查询本身没连上服务器：不能说成“还没收到付款” */
 const cannotCheck = ref(false)
+/** 还没付的这笔订单，查到后按它的下单时间算还能付多久 */
+const unpaidOrder = ref<Order | null>(null)
 
 /** 拼团这条路走不通（活动停了、次数用完了）：再点确认也一样，换成单独购买 */
 const refused = ref('')
@@ -76,12 +82,16 @@ const showSeats = computed(() => !!seats.value && seats.value.total <= 5)
 // 弹窗开着的时候，团可能到点、也可能被别人补满
 const now = useNow()
 const refusedTeam = ref<string | null>(null)
+/** 被拒的团是结束了，不是满员 */
+const refusedEnded = ref(false)
 const teamGone = computed(() => {
   if (props.request?.type !== 'join' || phase.value !== 'confirm' || busy.value) return null
   const t = team.value
   if (t?.isMine) return null
-  if (t && t.validEndTime <= now.value) return '这个拼团刚刚结束了'
-  if ((t && t.lockCount >= t.targetCount) || (refusedTeam.value && refusedTeam.value === props.request.teamId)) return '这个拼团刚刚满员了'
+  if (!t && props.missedTeam && props.missedTeam === props.request.teamId) return '没找到你刚才选的拼团，可能满员或结束了'
+  const turnedDown = !!refusedTeam.value && refusedTeam.value === props.request.teamId
+  if ((t && t.validEndTime <= now.value) || (turnedDown && refusedEnded.value)) return '这个拼团刚刚结束了'
+  if ((t && t.lockCount >= t.targetCount) || turnedDown) return '这个拼团刚刚满员了'
   return null
 })
 function buySingle() {
@@ -94,22 +104,29 @@ function openOwn() {
   emit('open-own')
 }
 
+/** 确认前先说这一下的结果，其余的放小字 */
 const copy = computed(() => {
   switch (props.request?.type) {
     case 'single':
-      return { title: '确认单独购买', action: '确认购买', note: '按原价购买，不参与拼团。' }
+      return { title: '确认单独购买', action: '确认购买', lead: '按原价购买，不用等人凑齐' }
     case 'join':
       return {
         title: '确认参与拼团',
         action: '确认参团',
-        note: team.value
-          ? `加入 ${team.value.ownerLabel} 的拼团，${leftAfterMe.value > 0 ? `你加入后还差 ${leftAfterMe.value} 人` : '你正好补上最后一个名额'}。`
-          : '加入这个拼团。',
+        lead: !team.value ? '加入这个拼团' : leftAfterMe.value > 0 ? `你加入后还差 ${leftAfterMe.value} 人` : '你正好补上最后一个名额',
       }
     default:
-      return { title: '确认发起拼团', action: '确认开团', note: '付款后拼团开始计时，人齐即成团。' }
+      return {
+        title: '确认发起拼团',
+        action: '确认开团',
+        lead: props.targetCount && props.targetCount > 1 ? `再有 ${props.targetCount - 1} 人加入就成团` : '人齐就成团',
+      }
   }
 })
+const joinLeft = computed(() => (props.request?.type === 'join' && team.value ? team.value.validEndTime - now.value : 0))
+const saved = computed(() =>
+  props.request?.type === 'single' || refused.value ? 0 : props.market.originalPrice - props.market.payPrice,
+)
 
 // 到没到期单独算，免得每秒都把结果重画一遍
 const expired = computed(() => !!paidOrder.value && teamEnded(paidOrder.value, now.value))
@@ -154,7 +171,8 @@ function handleError(e: unknown) {
 
 /** 同一件商品没付款的订单后端会接着用，超时后再点一次是安全的 */
 function handleCheckoutError(e: unknown) {
-  if (isApiError(e) && TEAM_FULL.includes(e.code ?? '') && props.request?.type === 'join') {
+  if (isApiError(e) && [...TEAM_FULL, TEAM_ENDED].includes(e.code ?? '') && props.request?.type === 'join') {
+    refusedEnded.value = e.code === TEAM_ENDED
     refusedTeam.value = props.request.teamId ?? null
     emit('stale')
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
@@ -182,6 +200,7 @@ async function confirm() {
       payOrderId.value = res.orderId
       notYet.value = false
       cannotCheck.value = false
+      unpaidOrder.value = null
       if (payWindow && !payWindow.closed) {
         submitPayForm(res.form, PAY_WINDOW)
         phase.value = 'waiting'
@@ -249,7 +268,10 @@ async function checkPayment(): Promise<boolean> {
   checking.value = true
   try {
     const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
+    // 等结果时已经点了“重新下单”，这次查到的不算
+    if (phase.value !== 'waiting') return true
     cannotCheck.value = false
+    unpaidOrder.value = found
     if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
       error.value = ''
       paidOrder.value = found
@@ -277,6 +299,22 @@ watch(paidOrder, (o) => {
 })
 
 const poller = usePolling(checkPayment, 5000, 15 * 60_000)
+const payLeft = computed(() =>
+  phase.value === 'waiting' && unpaidOrder.value ? payDeadline(unpaidOrder.value, appConfig.payTimeoutMinutes, now.value) : null,
+)
+
+/** 没付成的，回到确认这一步再来一次；团已经满员或结束时那里会换成自己开团 */
+function orderAgain() {
+  poller.stop()
+  teamWatcher.stop()
+  error.value = ''
+  order.value = null
+  paidOrder.value = null
+  payOrderId.value = undefined
+  cancelled.value = false
+  refusedTeam.value = null
+  phase.value = 'confirm'
+}
 
 /** 付款后结果还会变：等人凑齐，或者等商城更新 */
 function unsettled(o: Order) {
@@ -328,6 +366,9 @@ const CONFETTI = [
   [58, 90, -15], [66, 7, 30], [74, 80, -50], [79, 24, 10], [87, 60, 55], [92, 14, -30], [95, 84, 25],
 ]
 
+/** 提交了几秒还没回音：说一声还在等，别让人以为卡住了 */
+const slow = useSlow(busy)
+
 const locked = computed(() => busy.value || phase.value === 'cashier')
 </script>
 
@@ -341,6 +382,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       :name="characterName(product)"
       :sub="product.size.replace(/（.*?）/g, '')"
       :price="amount"
+      :saved="phase === 'confirm' ? saved : 0"
       :tone="request?.type === 'single' || refused ? 'ink' : 'violet'"
     />
 
@@ -349,14 +391,22 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
       <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
       <p v-else-if="teamGone" class="gone" role="alert"><strong>{{ teamGone }}</strong>可以自己开一团，价格一样，再喊朋友来凑齐。</p>
-      <div v-else class="plan" :class="{ seated: showSeats }">
+      <div v-else class="plan" :class="{ seated: showSeats, many: showSeats && seats!.total > 3 }">
         <SeatRow v-if="seats && showSeats" v-bind="seats" />
         <div>
-          <p>{{ copy.note }}</p>
-          <p v-if="request?.type !== 'single'" class="refund">到期没凑齐，付的钱原路退回。</p>
+          <p class="lead">{{ copy.lead }}</p>
+          <p v-if="team && joinLeft > 0" class="fact" :class="{ soon: endsSoon(joinLeft) }">
+            <span>{{ team.ownerLabel }} 的团</span>
+            <span>{{ endsSoon(joinLeft) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(joinLeft) }}</span></span>
+          </p>
+          <!-- 时限从下单算起，不是付款后 -->
+          <p v-if="request?.type === 'open'" class="fact">点了确认就开始计时，到期没凑齐原路退款。</p>
+          <p v-else-if="request?.type === 'join'" class="fact">
+            {{ joinLeft > 0 && endsSoon(joinLeft) ? '付款也要赶在到期前，没成团原路退款。' : '到期没凑齐，付的钱原路退回。' }}
+          </p>
         </div>
       </div>
-      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
+      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused && !slow" class="hint">确认后在新打开的页面付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">
@@ -368,7 +418,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       <p class="checking" aria-live="polite">
         <span class="spinner" aria-hidden="true" />
         <span>
-          {{ checking ? '正在查询订单…' : '等待付款中' }}
+          {{ checking && asking ? '正在查询订单…' : '等待付款中' }}
+          <small v-if="payLeft" class="deadline" :class="{ soon: payLeft.soon }">{{ payLeft.text }}</small>
           <small v-if="cannotCheck">没连上服务器，暂时查不到付款结果。网络恢复后会自动再查，不用重复付款。</small>
           <small v-else-if="notYet">还没收到付款结果。付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
         </span>
@@ -392,7 +443,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <path d="M16 24h16" stroke="#fff" stroke-width="4" stroke-linecap="round" />
         </svg>
         <div>
-          <p aria-live="polite">{{ result.detail }}</p>
+          <div aria-live="polite">
+            <p v-if="result.lead" class="lead">{{ result.lead }}</p>
+            <p :class="{ fact: result.lead }">{{ result.detail }}</p>
+          </div>
           <p v-if="timeLeft > 0" class="time-left" :class="{ soon: endsSoon(timeLeft) }">
             剩余 <span class="num">{{ formatCountdown(timeLeft) }}</span>
           </p>
@@ -410,6 +464,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </div>
     </template>
 
+    <p v-if="slow" ref="errorLine" class="hint slow" role="status">网络有点慢，还在等结果，请不要关闭页面。</p>
     <p v-if="error" ref="errorLine" class="error" role="alert">{{ error }}</p>
 
     <template #actions>
@@ -445,9 +500,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </template>
       <template v-else>
         <RouterLink to="/orders" class="btn btn-secondary" @click="emit('close')">查看订单</RouterLink>
-        <button v-if="inviteTeamId" type="button" class="btn btn-primary" data-autofocus @click="invite(product.id, inviteTeamId)">
+        <button v-if="inviteTeamId" type="button" class="btn btn-primary" data-autofocus @click="invite(product.id, inviteTeamId, paidOrder?.team && { ...paidOrder.team, price: paidOrder.payAmount })">
           邀请朋友
         </button>
+        <button v-else-if="result?.retry" type="button" class="btn btn-primary" data-autofocus @click="orderAgain">重新下单</button>
         <button v-else type="button" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</button>
       </template>
     </template>
@@ -475,15 +531,41 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   height: 45px;
 }
 
-.plan .refund {
+.plan .lead {
+  font-weight: 700;
+}
+
+.plan .fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
   margin-top: 2px;
   font-size: var(--t-sm);
   color: var(--graphite);
 }
 
+.fact .num {
+  font-size: 1.0625rem;
+  color: var(--ink);
+}
+
+.fact.soon > :last-child,
+.fact.soon .num {
+  color: var(--danger);
+}
+
 /* 位置多时排在文字上面 */
 @media (max-width: 480px) {
   .plan.seated {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    gap: 10px;
+  }
+}
+
+@media (min-width: 481px) and (min-height: 501px) {
+  .plan.many {
     grid-template-columns: 1fr;
     justify-items: start;
     gap: 10px;
@@ -531,6 +613,26 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   color: var(--ink);
   font-size: var(--t-sm);
   font-weight: 400;
+}
+
+.checking .deadline.soon {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.result .lead {
+  font-weight: 700;
+}
+
+.result .fact {
+  font-size: var(--t-sm);
+  color: var(--graphite);
+}
+
+.slow,
+.error {
+  /* 滚出来时别停在底部按钮后面 */
+  scroll-margin-bottom: 96px;
 }
 
 .hint.warn {
@@ -723,6 +825,13 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   background: var(--danger-bg);
   color: var(--danger);
   font-size: var(--t-sm);
+}
+
+/* 又窄又矮的手机：等付款时三个按钮叠着放，商品条让位才都露得出来 */
+@media (max-width: 371px) and (max-height: 620px) {
+  .goods.yields {
+    display: none;
+  }
 }
 
 /* 手机横屏：等付款和付完款时先看清状态，商品信息让位；出错的原因不压在按钮下面 */

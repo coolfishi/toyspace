@@ -19,3 +19,49 @@ export function groupPrice(original: number, plan: string | null, expr: string |
   else return null
   return Math.max(MIN, Number(clean(price).toFixed(2)))
 }
+
+export interface Selling {
+  /** 单买价 */
+  single: number
+  /** 拼团价；没绑活动或算不出来是 null */
+  group: number | null
+}
+
+/** 差出一倍以上，多半是多打或少打了一位 */
+const farOff = (was: number, now: number) => now > was * 2 || now < was / 2
+
+/** 填的价格看着不对：拼团价减到底了，或者和原来差太多。没问题返回空 */
+export function priceDoubt(now: Selling, was: Selling | null): string {
+  if (!(now.single > 0)) return ''
+  if (now.group !== null && now.group <= MIN && now.single > MIN) return `减完优惠，拼团价只剩 ¥${MIN}`
+  if (was && farOff(was.single, now.single)) return '原价和现在差了一倍以上'
+  if (was && was.group !== null && now.group !== null && farOff(was.group, now.group)) return '拼团价和现在差了一倍以上'
+  return ''
+}
+
+type Rule = { market_plan: string | null; market_expr: string | null }
+export interface PriceRow {
+  id: string
+  name: string
+  single: number
+  was: number | null
+  /** 规则没填好时是 null */
+  now: number | null
+}
+/** 同一批商品，换规则前后各卖多少 */
+export function priceRows(skus: { goods_id: string; goods_name: string; original_price: number | string }[], was: Rule | null, now: Rule | null): PriceRow[] {
+  return skus.map((s) => {
+    const single = Number(s.original_price)
+    const at = (r: Rule | null) => (r ? groupPrice(single, r.market_plan, r.market_expr) : null)
+    return { id: s.goods_id, name: s.goods_name, single, was: at(was), now: at(now) }
+  })
+}
+/** 几件里只要有一件看着不对就说，指出是哪件 */
+export function rowsDoubt(rows: PriceRow[]): string {
+  for (const r of rows) {
+    if (r.now === r.was) continue
+    const why = priceDoubt({ single: r.single, group: r.now }, { single: r.single, group: r.was })
+    if (why) return `“${r.name}”${why}`
+  }
+  return ''
+}

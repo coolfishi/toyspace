@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
@@ -14,7 +14,7 @@ import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { onRow } from '@/rowClick'
 import { usePhone, useTablet } from '@/media'
-import { teamStatus, teamView } from '@/teamStatus'
+import { isRefundLeft, MAX_PAGE, refundLeftFirst, soonestFirst, teamStatus, teamView } from '@/teamStatus'
 
 interface Team {
   team_id: string
@@ -37,15 +37,21 @@ const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Team> | null>(null)
 const phone = usePhone()
 const tablet = useTablet()
-const options = [{ value: '', label: '全部' }, ...Object.entries(teamStatus).map(([value, s]) => ({ value, label: s.label }))]
+// 要留意的靠前：手机上只露得出前几个
+const STATUS_ORDER = ['0', 'timeout', '1', '3', '2']
+const options = [{ value: '', label: '全部' }, ...STATUS_ORDER.map((value) => ({ value, label: teamStatus[value].label }))]
 const expanded = ref<string | null>(null)
+/** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
+const shownStatus = ref('')
 const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
 
 const { loading, error, load: fetchList } = useLoader(
-  () => api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`),
+  () => api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: String(['0', 'timeout'].includes(status.value) ? MAX_PAGE : 20), status: status.value, keyword: keyword.value.trim() })}`),
   (d) => {
-    data.value = d
+    const list = status.value === '0' ? soonestFirst(d.list) : status.value === 'timeout' ? refundLeftFirst(d.list, Date.now()) : d.list
+    data.value = { ...d, list }
+    shownStatus.value = status.value
     // 成员是按队伍单独查的，列表换新了也重新查展开的那一个
     const open = expanded.value
     members.value = open && members.value[open] ? { [open]: members.value[open] } : {}
@@ -94,6 +100,11 @@ const now = ref(Date.now())
 const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
 onBeforeUnmount(() => window.clearInterval(ticker))
 const view = (t: Team) => teamView(t, now.value)
+const isOver = (t: Team) => view(t).label === teamStatus.timeout.label
+
+const soonCount = computed(() => data.value?.list.filter((t) => view(t).soon).length ?? 0)
+const refundLeft = computed(() => data.value?.list.filter((t) => isRefundLeft(t, now.value)).length ?? 0)
+const partial = computed(() => !!data.value && data.value.total > data.value.list.length)
 
 /** 清掉筛选条件，回到全部 */
 function reset() {
@@ -138,6 +149,13 @@ useQueryChange(() => {
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
+    <p v-if="shownStatus === '0' && data.list.length > 1" class="order-note">
+      {{ partial ? '这一页里先到期的排前面' : '先到期的排前面' }}<template v-if="soonCount">，<b>{{ soonCount }} 个半小时内到期</b></template>
+    </p>
+    <p v-else-if="shownStatus === 'timeout'" class="order-note">
+      <template v-if="refundLeft"><b class="wait">{{ partial ? '这一页里有 ' : '' }}{{ refundLeft }} 个队伍的钱还没退完</b>{{ data.list.length > refundLeft ? '，排在最前面' : '' }}</template>
+      <template v-else>{{ partial ? '这一页里的' : '' }}付过的钱都退完了</template>
+    </p>
     <!-- 手机：一队一行，点开看成员 -->
     <div v-if="phone" class="feed" :aria-busy="loading">
       <ul>
@@ -156,7 +174,7 @@ useQueryChange(() => {
             <span class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
           </button>
           <div v-if="expanded === t.team_id" class="feed-detail">
-            <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+            <TeamMembers :rows="members[t.team_id]" :over="isOver(t)" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
           </div>
         </li>
       </ul>
@@ -204,7 +222,7 @@ useQueryChange(() => {
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="6">
-                <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+                <TeamMembers :rows="members[t.team_id]" :over="isOver(t)" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
               </td>
             </tr>
           </template>
@@ -256,7 +274,7 @@ useQueryChange(() => {
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
-                <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+                <TeamMembers :rows="members[t.team_id]" :over="isOver(t)" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
               </td>
             </tr>
           </template>
@@ -270,6 +288,17 @@ useQueryChange(() => {
 <style scoped>
 .search {
   width: 220px;
+}
+.order-note {
+  margin: 0 0 10px;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+.order-note b {
+  color: var(--danger);
+}
+.order-note b.wait {
+  color: var(--warn);
 }
 .progress {
   position: relative;

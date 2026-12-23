@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityAlerts, activityProblem, activityView, extendEnd, formConflict, stopImpact, whyNoTeam } from '@/activityStatus'
+import { activityAlerts, activityProblem, activityView, extendEnd, formConflict, stopImpact, troubleFirst, whyNoTeam } from '@/activityStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const DAY = 86_400_000
@@ -84,4 +84,18 @@ describe('把开着的活动改停会影响谁', () => {
     expect(stopImpact(act(3, -1, 30, 2), act(0, -1, 30), 4, NOW)).toBe('')
     expect(stopImpact(act(1, -1, 30, 0), act(3, -1, 30), 0, NOW)).toBe('')
   })
+})
+
+it('商品列表：买不了的在最前，其次只能单独买，其余保持原来的顺序', () => {
+  const now = new Date('2026-12-20T00:00:00Z').getTime()
+  const live = { status: 1, end_time: '2027-01-01T00:00:00Z' }
+  const acts: Record<string, { status: number; start_time?: string; end_time?: string } | undefined> = {
+    a: live,
+    b: { status: 1, end_time: '2026-12-01T00:00:00Z' },
+    c: { status: 1, start_time: '2026-12-25T00:00:00Z', end_time: '2027-01-01T00:00:00Z' },
+    d: { ...live, status: 0 },
+    e: undefined,
+    f: live,
+  }
+  expect(troubleFirst(['a', 'b', 'c', 'd', 'e', 'f'], (x) => acts[x], now)).toEqual(['d', 'e', 'b', 'a', 'c', 'f'])
 })
