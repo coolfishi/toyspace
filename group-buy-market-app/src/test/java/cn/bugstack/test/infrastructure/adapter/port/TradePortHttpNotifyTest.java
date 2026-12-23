@@ -21,14 +21,19 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
+import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -66,7 +71,11 @@ public class TradePortHttpNotifyTest {
                 new OkHttpClient.Builder().proxy(Proxy.NO_PROXY).connectionPool(connectionPool).build());
 
         RLock lock = Mockito.mock(RLock.class);
-        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenReturn(true);
+        // 与真实的锁一致：线程带有中断标记时，等待锁会抛出 InterruptedException 并清除标记
+        when(lock.tryLock(anyLong(), anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
+            if (Thread.interrupted()) throw new InterruptedException();
+            return true;
+        });
         IRedisService redisService = Mockito.mock(IRedisService.class);
         when(redisService.getLock(anyString())).thenReturn(lock);
         publisher = Mockito.mock(EventPublisher.class);
@@ -84,6 +93,8 @@ public class TradePortHttpNotifyTest {
 
     @After
     public void tearDown() {
+        // 清除中断标记，避免影响其他用例
+        Thread.interrupted();
         server.stop(0);
         connectionPool.evictAll();
     }
@@ -141,6 +152,39 @@ public class TradePortHttpNotifyTest {
         tradeTaskService.execNotifyJob(task);
         verify(publisher).publish("topic", "{}");
         verify(repository).updateNotifyTaskStatusSuccess(task);
+    }
+
+    @Test
+    public void unreachableUrl_doesNotAffectNextTask() throws Exception {
+        NotifyTaskEntity unreachable = httpTask("http://127.0.0.1:" + closedPort() + "/notify", 0);
+        NotifyTaskEntity reachable = httpTask(notifyUrl(), 0);
+        when(repository.queryUnExecutedNotifyTaskList()).thenReturn(Arrays.asList(unreachable, reachable));
+        reply(200, "success");
+
+        tradeTaskService.execNotifyJob();
+
+        assertFalse(Thread.currentThread().isInterrupted());
+        assertEquals(1, requestCount.get());
+        verify(repository).updateNotifyTaskStatusRetry(same(unreachable));
+        verify(repository).updateNotifyTaskStatusSuccess(same(reachable));
+    }
+
+    @Test
+    public void interruptedWhileLocking_keepsInterruptFlag() throws Exception {
+        NotifyTaskEntity task = httpTask(notifyUrl(), 0);
+        Thread.currentThread().interrupt();
+
+        tradeTaskService.execNotifyJob(task);
+
+        assertTrue(Thread.currentThread().isInterrupted());
+        assertEquals(0, requestCount.get());
+        verify(repository).updateNotifyTaskStatusRetry(task);
+    }
+
+    private int closedPort() throws Exception {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            return socket.getLocalPort();
+        }
     }
 
     private void assertDelivered(int status, String body) throws Exception {

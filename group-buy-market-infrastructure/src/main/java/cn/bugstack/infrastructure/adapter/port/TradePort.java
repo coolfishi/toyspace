@@ -65,8 +65,14 @@ public class TradePort implements ITradePort {
                 }
             }
             return NotifyTaskHTTPEnumVO.NULL.getCode();
-        } catch (Exception e) {
+        } catch (InterruptedException e) {
+            // 仅在线程真正被中断时恢复中断标记
             Thread.currentThread().interrupt();
+            log.warn("拼团回调被中断 teamId:{} uuid:{}", notifyTask.getTeamId(), notifyTask.getUuid());
+            return NotifyTaskHTTPEnumVO.ERROR.getCode();
+        } catch (Exception e) {
+            // 普通失败不能中断线程，否则会影响同一批次的后续任务
+            log.error("拼团回调失败 teamId:{} uuid:{}", notifyTask.getTeamId(), notifyTask.getUuid(), e);
             return NotifyTaskHTTPEnumVO.ERROR.getCode();
         }
     }
