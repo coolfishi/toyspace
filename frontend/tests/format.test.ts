@@ -25,7 +25,7 @@ describe('订单状态说明', () => {
     }) as unknown as Order
 
   it('人齐了但商城还没更新：不再说“拼团中”', () => {
-    expect(orderStatusView(make('PAY_SUCCESS', 'done', -1), NOW).note).toBe('已成团，订单状态马上更新')
+    expect(orderStatusView(make('PAY_SUCCESS', 'done', -1), NOW).note).toBe('已成团，等待发货')
     expect(orderStatusView(make('PAY_SUCCESS', 'open', 1000), NOW).note).toContain('拼团中')
   })
 

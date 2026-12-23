@@ -30,6 +30,14 @@ describe('要不要处理、怎么回买家', () => {
     // 待重试的 MQ 点了也不会提前，不给入口
     expect(adviceFor(order(), formed, [task({ notify_type: 'MQ', notify_status: 2 })], NOW).notifyStatus).toBeUndefined()
   })
+  it('通知算送达了、订单却没变：刚送达先等，过了 5 分钟说明不会再补', () => {
+    const formed = team({ status: 1, complete_count: 2 })
+    expect(adviceFor(order(), formed, [task({ notify_status: 1, update_time: t('11:58') })], NOW).todo).toBe(false)
+    const a = adviceFor(order(), formed, [task({ notify_status: 1, update_time: t('11:40') })], NOW)
+    expect(a).toMatchObject({ todo: true, reply: expect.stringContaining('等待发货') })
+    expect(a.act).toContain('不会再补')
+    expect(a.notifyStatus).toBeUndefined()
+  })
   it('到期没退款：刚到期先等，超过半小时要查', () => {
     expect(adviceFor(order(), team({ valid_end_time: t('11:55') }), [], NOW).todo).toBe(false)
     expect(adviceFor(order(), team({ valid_end_time: t('11:20') }), [], NOW).todo).toBe(true)

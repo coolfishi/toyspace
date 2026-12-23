@@ -4,7 +4,7 @@
  */
 import { resendMode } from '@/notifyStatus'
 import { refundReason } from '@/orderStatus'
-import { relatedNotifies, STUCK_MS, waitingSince, type TraceNotify, type TraceOrder, type TraceTeam } from './timeline'
+import { callbackLost, relatedNotifies, STUCK_MS, waitingSince, type TraceNotify, type TraceOrder, type TraceTeam } from './timeline'
 
 export interface Advice {
   /** 要不要处理 */
@@ -102,6 +102,12 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
       return { act: mode === 'queue' ? '需要处理：重新发送后，会在下一次 0 点送出。' : '需要处理：重新发送成团通知，订单就会更新。', todo: true, notifyStatus: 3, reply }
     if (settle?.notify_status === 2)
       return { act: `每天 0 点会自动重试${mode === 'now' ? '；想现在更新，可以手动重发' : ''}。`, todo: false, notifyStatus: mode === 'now' ? 2 : undefined, reply }
+    if (callbackLost(order, settle, now))
+      return {
+        act: '队伍已经成团，但商城没有更新这笔订单，系统不会再补。请照常发货，并让技术把订单改成“拼团成功”。',
+        todo: true,
+        reply: '您好，您的拼团已经成功，正在等待发货。',
+      }
     return { act: '先等几分钟，成团通知送到后订单会自动更新。一直没变就查看商城后台日志。', todo: false, reply }
   }
   if (over || team.status === 2) {

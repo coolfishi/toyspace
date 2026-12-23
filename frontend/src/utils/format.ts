@@ -62,8 +62,8 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
       if (teamEnded(order, now)) {
         return { label: '支付完成', tone: 'paid', note: '拼团到期未凑齐，稍后自动退款' }
       }
-      // 人齐了，商城还在等拼团服务的通知
-      if (order.team?.state === 'done') return { label: '支付完成', tone: 'paid', note: '已成团，订单状态马上更新' }
+      // 人齐了，只是商城还没收到拼团服务的通知（失败时要等到 0 点补发）：对买家来说就是成了
+      if (order.team?.state === 'done') return { label: '拼团成功', tone: 'done', note: '已成团，等待发货' }
       if (order.teamProgress) {
         const { complete, target } = order.teamProgress
         return { label: '支付完成', tone: 'paid', note: `拼团中，已有 ${complete}/${target} 人付款` }

@@ -63,6 +63,14 @@ import { sinceText } from './gap'
 /** 商城后台自动处理通常几分钟内完成，超过这么久就该去看看 */
 export const STUCK_MS = 30 * 60_000
 
+/**
+ * 成团通知标着已送达，订单却还是“支付完成”：拼团服务只看发没发出去，不看商城回了什么；算送达后不再补发，等不来。
+ * 刚送达的给 5 分钟，可能只是还没读到新状态
+ */
+export function callbackLost(order: Pick<TraceOrder, 'status'>, settle: TraceNotify | undefined, now: Date): boolean {
+  return order.status === 'PAY_SUCCESS' && settle?.notify_status === 1 && now.getTime() - new Date(settle.update_time).getTime() > 5 * 60_000
+}
+
 export type Tone = 'ok' | 'wait' | 'warn' | 'fail'
 export type Source = '商城库' | '拼团库' | '通知任务'
 
@@ -264,10 +272,10 @@ export function buildTimeline(
         steps.push({
           key: 'callback',
           title: '商城收到成团回调',
-          detail: order.status === 'DEAL_DONE' || refunded ? '队伍内已付款订单改为拼团成功' : '回调已送达，商城订单状态待同步',
+          detail: order.status === 'DEAL_DONE' || refunded ? '队伍内已付款订单改为拼团成功' : callbackLost(order, settleTask, now) ? '通知发到了，但商城没有更新这笔订单，系统也不会再发' : '通知刚发到，订单状态稍后更新',
           at: settleTask.update_time,
           source: '通知任务',
-          tone: order.status === 'DEAL_DONE' || refunded ? 'ok' : 'warn',
+          tone: order.status === 'DEAL_DONE' || refunded ? 'ok' : callbackLost(order, settleTask, now) ? 'fail' : 'warn',
         })
       }
     } else if (team) {
@@ -380,6 +388,8 @@ function summarize(
       if (team.status === 1 || team.status === 3) {
         return settleTask?.notify_status === 3
           ? { summary: '已成团，但没能通知到商城', summaryTone: 'fail' }
+          : callbackLost(order, settleTask, now)
+            ? { summary: '已成团，但商城没有更新订单', summaryTone: 'fail' }
           : { summary: '已成团，等待商城更新订单', summaryTone: settleTask?.notify_status === 2 ? 'warn' : 'wait' }
       }
       const left = team.target_count - team.complete_count
