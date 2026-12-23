@@ -12,7 +12,7 @@ import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { recall, remember } from '@/utils/pageCache'
-import { fillSlots, pickTeams } from '@/utils/teamList'
+import { fillSlots, pickTeams, rankTeams } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice } from '@/utils/format'
 
@@ -92,6 +92,12 @@ const seenTeams = recall<ActiveTeam[] | null>('home-teams')
 const teams = ref<ActiveTeam[] | null>(seenTeams ?? null)
 const teamsState = ref<'loading' | 'ready' | 'error'>(seenTeams === undefined ? 'loading' : 'ready')
 const teamsError = ref('')
+/** 四个位置放不下的，点“再看”才露出来；从商品页返回时还是展开的 */
+const seenMore = recall<{ rest: ActiveTeam[]; open: boolean; who: string }>('home-teams-more')
+const restTeams = ref<ActiveTeam[]>(seenMore?.rest ?? [])
+const allOpen = ref(seenMore?.open ?? false)
+/** 展开后只看哪一件商品的，空是全部 */
+const who = ref(seenMore?.who ?? '')
 const TEAM_SLOTS = 4
 /** 多取一些再挑：接口按“占了几成”排，大团差两人会排在小团差一人前面 */
 const TEAM_POOL = 20
@@ -114,6 +120,7 @@ async function loadTeams() {
   try {
     const all = await api.listActiveTeams(TEAM_POOL)
     teams.value = all && pickTeams(all, TEAM_SLOTS)
+    restTeams.value = all ? rankTeams(all.filter((t) => !teams.value!.includes(t))) : []
     freshAt = Date.now()
     teamsState.value = 'ready'
     try {
@@ -131,10 +138,35 @@ async function loadTeams() {
 const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
 
 const liveTeams = computed(() => (teams.value ?? []).filter((t) => t.validEndTime > now.value))
+const liveRest = computed(() => restTeams.value.filter((t) => t.validEndTime > now.value))
+const everyTeam = computed(() => [...liveTeams.value, ...liveRest.value])
+const whoOptions = computed(() =>
+  products.flatMap((p) => {
+    const count = everyTeam.value.filter((t) => t.productId === p.id).length
+    return count ? [{ id: p.id, name: characterName(p), count }] : []
+  }),
+)
+/** 正在看的那件一个团都不剩了，就回到全部 */
+const whoNow = computed(() => (whoOptions.value.some((o) => o.id === who.value) ? who.value : ''))
+const shownTeams = computed(() =>
+  allOpen.value ? everyTeam.value.filter((t) => !whoNow.value || t.productId === whoNow.value) : liveTeams.value,
+)
+async function foldAll() {
+  allOpen.value = false
+  who.value = ''
+  await nextTick()
+  // 收起后这一段变短，停在它的开头，不会落到下面几段去
+  const top = teamsSection.value?.getBoundingClientRect().top ?? 0
+  if (top < 0) teamsSection.value?.scrollIntoView({ block: 'start' })
+}
 const oneLeft = computed(() => liveTeams.value.some((t) => t.targetCount - t.lockCount === 1))
 
 onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
-onBeforeUnmount(() => teamsState.value === 'ready' && remember('home-teams', teams.value))
+onBeforeUnmount(() => {
+  if (teamsState.value !== 'ready') return
+  remember('home-teams', teams.value)
+  remember('home-teams-more', { rest: restTeams.value, open: allOpen.value, who: who.value })
+})
 useBackOnline(() => {
   if (teamsState.value === 'error') loadTeams()
 })
@@ -166,7 +198,15 @@ function refreshTeams(): Promise<void> {
   refreshing ??= api
     .listActiveTeams(TEAM_POOL)
     .then((fresh) => {
-      teams.value = fresh && refill(teams.value ?? [], fresh)
+      if (fresh && allOpen.value) {
+        // 展开着看时整列都留在原位
+        const all = fillSlots([...(teams.value ?? []), ...restTeams.value], rankTeams(fresh), TEAM_POOL, pinnedTeam())
+        teams.value = all.slice(0, TEAM_SLOTS)
+        restTeams.value = all.slice(TEAM_SLOTS)
+      } else {
+        teams.value = fresh && refill(teams.value ?? [], fresh)
+        restTeams.value = rankTeams((fresh ?? []).filter((t) => !teams.value?.some((x) => x.teamId === t.teamId)))
+      }
       freshAt = Date.now()
     })
     // 没换成就留着原来的，到点的团会自己收起来
@@ -323,8 +363,13 @@ watch(
       >
         <a href="#shelf" class="btn btn-primary btn-small">去货架挑一件</a>
       </StateBlock>
-      <ul v-else class="team-strip">
-        <li v-for="t in liveTeams" :key="t.teamId">
+      <template v-else>
+      <div v-if="allOpen && whoOptions.length > 1" class="who" role="group" aria-label="按手办筛选拼团">
+        <button type="button" :aria-pressed="!whoNow" @click="who = ''">全部 <span class="num">{{ everyTeam.length }}</span></button>
+        <button v-for="o in whoOptions" :key="o.id" type="button" :aria-pressed="whoNow === o.id" @click="who = o.id">{{ o.name }} <span class="num">{{ o.count }}</span></button>
+      </div>
+      <ul class="team-strip">
+        <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
             :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
@@ -350,6 +395,11 @@ watch(
           </RouterLink>
         </li>
       </ul>
+      <p v-if="liveRest.length || allOpen" class="more-teams">
+        <button v-if="allOpen" type="button" @click="foldAll">收起</button>
+        <button v-else type="button" @click="allOpen = true">再看 {{ liveRest.length }} 个拼团</button>
+      </p>
+      </template>
     </div>
   </section>
 
@@ -770,6 +820,63 @@ h2 {
     from {
       opacity: 0;
     }
+  }
+}
+
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.who button,
+.more-teams button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: 12px;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.who .num {
+  margin-left: 2px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.who button[aria-pressed='true'] {
+  border-color: var(--sticker);
+  background: var(--sticker);
+  color: var(--ink);
+}
+
+.who button[aria-pressed='true'] .num {
+  color: inherit;
+}
+
+.more-teams {
+  margin-top: 20px;
+  text-align: center;
+}
+
+.more-teams button {
+  min-width: 220px;
+}
+
+.who button:focus-visible,
+.more-teams button:focus-visible {
+  outline: 3px solid var(--sticker);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .who button:not([aria-pressed='true']):hover,
+  .more-teams button:hover {
+    background: rgba(255, 255, 255, 0.12);
   }
 }
 
