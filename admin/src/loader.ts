@@ -8,7 +8,7 @@ export const freshness = reactive<{
   /** 换条件、翻页，正在等结果：顶上走一条进度线 */
   loading: boolean
   failed: boolean
-  run: (() => void) | null
+  run: (() => unknown) | null
 }>({
   at: 0,
   busy: false,
@@ -98,10 +98,10 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
 
   const refresh = () => {
     // 正在换条件，结果马上就来，不用再查一遍
-    if (loading.value) return
+    if (loading.value) return Promise.resolve()
     // 还什么都没查（链路追踪的起始页）
-    if (!freshness.at && !error.value) return
-    void run(!error.value)
+    if (!freshness.at && !error.value) return Promise.resolve()
+    return run(!error.value)
   }
 
   const { every = 0, stale = 60_000 } = options

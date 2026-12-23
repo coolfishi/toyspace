@@ -96,7 +96,7 @@ describe('订单全链路时间线', () => {
     const late = new Date(t('18:00'))
     const failed = at(3, late)
     expect(failed.summary).toBe('已成团，但没能通知到商城')
-    expect(failed.steps[focusStep(failed.steps)]).toMatchObject({ key: 'team', tone: 'fail', notifyStatus: 3 })
+    expect(failed.steps[focusStep(failed.steps)]).toMatchObject({ key: 'team', tone: 'fail', resend: { notify_status: 3 } })
     expect(at(2, NOW)).toMatchObject({ summary: '已成团，等待商城更新订单', summaryTone: 'warn' })
     expect(at(0, late).summaryTone).toBe('wait')
   })
@@ -115,7 +115,7 @@ describe('订单全链路时间线', () => {
     expect(tl.summary).toBe('拼团成功，交易完成')
   })
 
-  it('成团回调多次失败：提示去通知任务页重发', () => {
+  it('成团回调多次失败：给出要重发的那条通知', () => {
     const tl = buildTimeline(
       order({ status: 'PAY_SUCCESS', pay_time: t('10:02'), settle_status: 1 }),
       team({ status: 1, complete_count: 2, lock_count: 2 }),
@@ -126,7 +126,8 @@ describe('订单全链路时间线', () => {
     const step = tl.steps.find((s) => s.key === 'team')!
     expect(step.tone).toBe('fail')
     expect(step.detail).toContain('已尝试 5 次')
-    expect(step.detail).toContain('手动重发')
+    expect(step.detail).toContain('发送失败（已尝试 5 次）')
+    expect(step).toMatchObject({ resend: { notify_status: 3 } })
     expect(keys(tl)).not.toContain('callback')
   })
 

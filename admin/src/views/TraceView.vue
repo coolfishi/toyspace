@@ -13,7 +13,10 @@ import Loading from '@/components/Loading.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import { copyText } from '@/copy'
+import { resendMode } from '@/notifyStatus'
+import { resendOne } from '@/resend'
 import { toast } from '@/toast'
+import { refreshNavTodo } from '@/todoCounts'
 import { usePhone } from '@/media'
 import { adviceFor, pickOrderId, type Advice } from '@/trace/advice'
 import { gapText } from '@/trace/gap'
@@ -81,7 +84,7 @@ class NotFound extends Error {}
 /** 正在看的订单；输入框里可能已经改成别的、还没点查询 */
 let current = ''
 
-const { loading, error, load, reset } = useLoader(
+const { loading, error, load, refresh, reset } = useLoader(
   async () => {
     const orderId = current
     const byTeam = /^\d{8}$/.test(orderId)
@@ -188,6 +191,28 @@ onMounted(() => {
   }
 })
 
+/** 就在这里重发，不用去通知任务里找这一条 */
+const resending = ref(false)
+const resendLabel = (t: TraceNotify) => {
+  const queue = resendMode(t) === 'queue'
+  if (resending.value) return queue ? '正在排队' : '正在发送'
+  return queue ? '0 点重发通知' : '重新发送通知'
+}
+async function resend(t: TraceNotify) {
+  if (resending.value) return
+  resending.value = true
+  const id = current
+  try {
+    await resendOne(t.id)
+  } catch (e) {
+    toast(e instanceof Error ? e.message : '重发失败', 'error')
+  }
+  // 发没发成都重新查一次，订单和步骤跟着变；这期间换了别的订单就不用了
+  if (id === current && order.value) await refresh()
+  resending.value = false
+  void refreshNavTodo(0)
+}
+
 /** 步骤多时要滑两屏才看到出错的那步，摘要里给一个直达 */
 const focus = computed(() => {
   const t = timeline.value
@@ -282,9 +307,9 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
         <p class="now" :class="timeline.summaryTone">{{ keepDates(timeline.summary) }}</p>
         <div v-if="advice" class="advice">
           <p class="act" :class="{ todo: advice.todo }">{{ advice.act }}</p>
-          <div v-if="focus >= 0 || advice.notifyStatus" class="moves">
-            <RouterLink v-if="advice.notifyStatus" :to="{ path: '/notify', query: { status: String(advice.notifyStatus) } }" class="btn" :class="advice.todo ? 'btn-primary' : 'btn-soft'">去通知任务重发</RouterLink>
-            <button v-if="focus >= 0" type="button" class="btn" :class="advice.notifyStatus ? 'btn-soft' : 'btn-link see'" @click="goFocus">看第 {{ focus + 1 }} 步</button>
+          <div v-if="focus >= 0 || advice.resend" class="moves">
+            <button v-if="advice.resend" type="button" class="btn" :class="advice.todo ? 'btn-primary' : 'btn-soft'" :disabled="resending" :aria-busy="resending" @click="resend(advice.resend)">{{ resendLabel(advice.resend) }}</button>
+            <button v-if="focus >= 0" type="button" class="btn" :class="advice.resend ? 'btn-soft' : 'btn-link see'" @click="goFocus">看第 {{ focus + 1 }} 步</button>
           </div>
           <div class="reply">
             <b>可以这样回复买家</b>
@@ -311,7 +336,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
             <span v-if="gapOf(i)" class="gap">{{ gapOf(i) }}</span>
           </p>
           <p v-if="s.waited" class="waited">已经等了 {{ s.waited }}</p>
-          <RouterLink v-if="s.notifyStatus" :to="{ path: '/notify', query: { status: String(s.notifyStatus) } }" class="btn btn-soft resend">去通知任务重新发送</RouterLink>
+          <button v-if="s.resend" type="button" class="btn btn-soft resend" :disabled="resending" :aria-busy="resending" @click="resend(s.resend)">{{ resendLabel(s.resend) }}</button>
         </li>
       </ol>
       <button v-if="phone && timeline.steps.some((s) => s.tech)" type="button" class="btn btn-link more" :aria-expanded="showTech" @click="showTech = !showTech">{{ showTech ? '收起系统细节' : '显示系统细节' }}</button>

@@ -13,7 +13,8 @@ import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { notifyNote, notifyStatus, resendMode, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
-import { resendAll, tallyText, type ResendResult } from '@/resendAll'
+import { resendOne, sendNotify } from '@/resend'
+import { resendAll, tallyText } from '@/resendAll'
 import { toast } from '@/toast'
 import { useTodoCounts } from '@/todoCounts'
 
@@ -82,8 +83,6 @@ async function load() {
   memo.restoreScroll()
 }
 
-const send = async (t: Task) => (await api<{ result: ResendResult }>(`/notify-tasks/${t.id}/retry`, { method: 'POST' })).result
-
 /** 这一页里能重发的：只在看“失败”或“待重试”时给，免得在全部里误点 */
 const resendable = computed(() => (status.value === '3' || status.value === '2' ? (data.value?.list ?? []).filter((t) => String(t.notify_status) === status.value && resendMode(t)) : []))
 /** 发送途中条数一直在变，说明停在开始时的样子 */
@@ -104,7 +103,7 @@ async function retryAll() {
     async (t) => {
       retrying.value.add(t.id)
       try {
-        const result = await send(t)
+        const result = await sendNotify(t.id)
         // 发一条变一条，看得出发到哪了；全部发完再刷新列表
         t.notify_status = result === 'success' ? 1 : 2
         return result
@@ -124,10 +123,7 @@ async function retry(t: Task) {
   if (retrying.value.has(t.id)) return
   retrying.value.add(t.id)
   try {
-    const result = await send(t)
-    if (result === 'success') toast('已重新发送，对方已确认收到')
-    else if (result === 'queued') toast('已排队，0 点会重新发送')
-    else toast('还是没有送达，0 点会自动再试', 'error')
+    await resendOne(t.id)
     await load()
   } catch (e) {
     toast(e instanceof Error ? e.message : '重试失败', 'error')

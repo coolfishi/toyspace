@@ -11,8 +11,8 @@ export interface Advice {
   act: string
   /** 需要人动手 */
   todo: boolean
-  /** 能去通知任务页处理时，带上状态筛选 */
-  notifyStatus?: number
+  /** 重发就能处理时，要重发的那条通知 */
+  resend?: TraceNotify
   /** 可以直接发给买家的话 */
   reply: string
 }
@@ -38,7 +38,7 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
     return {
       act: seatStuck ? '钱已经退了，但退单通知没送到，队伍名额还占着，要手动重发。' : '不用处理，钱已经退回买家的付款账户。',
       todo: seatStuck,
-      notifyStatus: seatStuck ? 3 : undefined,
+      resend: seatStuck ? refund : undefined,
       reply: `您好，这笔订单${why ? `因为${why}，` : ''}已在 ${day(order.refund_time)} 退款 ${money}，原路退回您的付款账户，可以在支付宝账单里查看。`,
     }
   }
@@ -99,9 +99,9 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
     const reply = '您好，您的拼团已经成功，订单状态稍后会更新。'
     const mode = settle ? resendMode(settle) : null
     if (settle?.notify_status === 3)
-      return { act: mode === 'queue' ? '需要处理：重新发送后，会在下一次 0 点送出。' : '需要处理：重新发送成团通知，订单就会更新。', todo: true, notifyStatus: 3, reply }
+      return { act: mode === 'queue' ? '需要处理：重新发送后，会在下一次 0 点送出。' : '需要处理：重新发送成团通知，订单就会更新。', todo: true, resend: mode ? settle : undefined, reply }
     if (settle?.notify_status === 2)
-      return { act: `每天 0 点会自动重试${mode === 'now' ? '；想现在更新，可以手动重发' : ''}。`, todo: false, notifyStatus: mode === 'now' ? 2 : undefined, reply }
+      return { act: `每天 0 点会自动重试${mode === 'now' ? '；想现在更新，可以手动重发' : ''}。`, todo: false, resend: mode === 'now' ? settle : undefined, reply }
     if (callbackLost(order, settle, now))
       return {
         act: '队伍已经成团，但商城没有更新这笔订单，系统不会再补。请照常发货，并让技术把订单改成“拼团成功”。',
