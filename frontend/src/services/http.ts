@@ -65,6 +65,7 @@ const RATE_LIMITED = '0006'
 const businessMessages: Record<string, string> = {
   '0001': '系统没有处理成功，请稍后再试。',
   '0002': '请求参数不完整，请刷新页面后重试。',
+  E0001: '这件商品的拼团优惠还没设置好。',
   E0002: '这件商品暂时没有拼团活动。',
   E0003: '拼团活动暂时关闭，请稍后再来。',
   E0004: '拼团活动暂未对你开放。',
@@ -80,12 +81,14 @@ const businessMessages: Record<string, string> = {
   E0104: '订单不存在或已退单。',
 }
 
-/** 拼团服务的“未知失败”：查价格时，没有活动、降级、不在切量里，和真的出错，都只回这一个 */
+/** 拼团服务的“未知失败”。旧版服务查价格时，没有活动、降级、不在切量里也只回这一个 */
 export const UNCLEAR = '0001'
 /** 想加入的团满了 */
 export const TEAM_FULL = ['E0005', 'E0006', 'E0008']
-/** 活动本身不可用：没配置、已关闭、没开放、没开着、不在时间里。重试没有用 */
-export const ACTIVITY_CLOSED = ['E0002', 'E0003', 'E0004', 'E0101', 'E0102']
+/** 想加入的团已经结束（商城在锁单前拦下） */
+export const TEAM_ENDED = 'TEAM_ENDED'
+/** 活动本身不可用：优惠没设好、没配置、已关闭、没开放、没开着、不在时间里。重试没有用 */
+export const ACTIVITY_CLOSED = ['E0001', 'E0002', 'E0003', 'E0004', 'E0101', 'E0102']
 /** 拼团这条路走不通，但不影响单独购买：再加上人群限定、次数用完 */
 export const GROUP_REFUSED = [...ACTIVITY_CLOSED, 'E0007', 'E0103']
 

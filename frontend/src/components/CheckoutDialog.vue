@@ -4,7 +4,7 @@ import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
-import { GROUP_REFUSED, TEAM_FULL, isUnsure } from '@/services/http'
+import { GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
@@ -76,12 +76,15 @@ const showSeats = computed(() => !!seats.value && seats.value.total <= 5)
 // 弹窗开着的时候，团可能到点、也可能被别人补满
 const now = useNow()
 const refusedTeam = ref<string | null>(null)
+/** 被拒的团是结束了，不是满员 */
+const refusedEnded = ref(false)
 const teamGone = computed(() => {
   if (props.request?.type !== 'join' || phase.value !== 'confirm' || busy.value) return null
   const t = team.value
   if (t?.isMine) return null
-  if (t && t.validEndTime <= now.value) return '这个拼团刚刚结束了'
-  if ((t && t.lockCount >= t.targetCount) || (refusedTeam.value && refusedTeam.value === props.request.teamId)) return '这个拼团刚刚满员了'
+  const turnedDown = !!refusedTeam.value && refusedTeam.value === props.request.teamId
+  if ((t && t.validEndTime <= now.value) || (turnedDown && refusedEnded.value)) return '这个拼团刚刚结束了'
+  if ((t && t.lockCount >= t.targetCount) || turnedDown) return '这个拼团刚刚满员了'
   return null
 })
 function buySingle() {
@@ -154,7 +157,8 @@ function handleError(e: unknown) {
 
 /** 同一件商品没付款的订单后端会接着用，超时后再点一次是安全的 */
 function handleCheckoutError(e: unknown) {
-  if (isApiError(e) && TEAM_FULL.includes(e.code ?? '') && props.request?.type === 'join') {
+  if (isApiError(e) && [...TEAM_FULL, TEAM_ENDED].includes(e.code ?? '') && props.request?.type === 'join') {
+    refusedEnded.value = e.code === TEAM_ENDED
     refusedTeam.value = props.request.teamId ?? null
     emit('stale')
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
