@@ -12,7 +12,7 @@ import type { User } from '@/types'
 import { artPreview, findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
-import { safeRedirect } from '@/utils/intent'
+import { peekIntent, safeRedirect } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import { clearLoginScene, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, type LoginScene } from '@/utils/loginScene'
 
@@ -27,6 +27,8 @@ const redirect = computed(() => safeRedirect(route.query.redirect))
 const fromProduct = computed(() => findProduct(/^\/products\/([\w-]+)/.exec(redirect.value)?.[1] ?? ''))
 // 朋友的邀请链接：回去就是加入那个团
 const invited = computed(() => !!fromProduct.value && !!invitedTeamId(new URL(redirect.value, window.location.origin).searchParams.get('team')))
+/** 点了参团、开团才来登录的：回去接着确认 */
+const intent = computed(() => (fromProduct.value ? peekIntent(fromProduct.value.id) : null))
 const toOrders = computed(() => /^\/orders\b/.test(redirect.value))
 // 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
 const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
@@ -38,8 +40,8 @@ const error = ref('')
 function finish(user: User) {
   clearLoginScene()
   session.login(user)
-  // 回到朋友的团时加入按钮就在页面顶部，提示条会盖住它；右上角变成“退出”已经看得出登录了
-  if (!invited.value) toast.show(`已登录：${user.displayName}`, 'success')
+  // 回到朋友的团时加入按钮就在页面顶部，接着确认下单时弹窗会打开，提示条会盖住它们；右上角变成“退出”已经看得出登录了
+  if (!invited.value && !intent.value) toast.show(`已登录：${user.displayName}`, 'success')
   // 就是从那一页点过来的：退回去，停在原来的位置，也不多留一条重复的浏览记录
   if (window.history.state?.back === redirect.value) router.back()
   else router.replace(redirect.value)
@@ -167,6 +169,7 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
         <h1>登录玩集</h1>
         <p class="lead">
           <template v-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
+          <template v-else-if="fromProduct && intent">登录后接着{{ { join: '加入', open: '发起', single: '购买' }[intent.type] }}“{{ characterName(fromProduct) }}”{{ intent.type === 'single' ? '' : '的拼团' }}，确认后再下单。</template>
           <template v-else-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
           <template v-else-if="toOrders">登录后就能看到你的订单和拼团进度。</template>
           <template v-else>登录后可以开团、参团和查看订单。</template>

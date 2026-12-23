@@ -28,6 +28,8 @@ const props = defineProps<{
   user: User
   /** 几人成团；还没查到时为空 */
   targetCount?: number | null
+  /** 去登录的工夫已经满员或结束的团 */
+  missedTeam?: string | null
 }>()
 const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': []; 'buy-single': [] }>()
 
@@ -86,6 +88,7 @@ const teamGone = computed(() => {
   if (props.request?.type !== 'join' || phase.value !== 'confirm' || busy.value) return null
   const t = team.value
   if (t?.isMine) return null
+  if (!t && props.missedTeam && props.missedTeam === props.request.teamId) return '你刚才选的拼团已经满员或结束了'
   const turnedDown = !!refusedTeam.value && refusedTeam.value === props.request.teamId
   if ((t && t.validEndTime <= now.value) || (turnedDown && refusedEnded.value)) return '这个拼团刚刚结束了'
   if ((t && t.lockCount >= t.targetCount) || turnedDown) return '这个拼团刚刚满员了'

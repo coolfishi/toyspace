@@ -26,7 +26,7 @@ import { recall, remember, rememberPrice } from '@/utils/pageCache'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
 import { endsSoon, characterName, formatCountdown, formatPrice } from '@/utils/format'
-import { type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
+import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import { foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
@@ -67,9 +67,13 @@ const retryCooldown = ref(false)
 
 const checkoutOpen = ref(false)
 const pending = ref<PurchaseRequest | null>(null)
+/** 登录回来时已经加不进去的那个团 */
+const missedTeam = ref<string | null>(null)
 
 async function loadMarket() {
   if (!product.value) return
+  // 没登录就回来了：刚才点的不算数，免得之后登录时突然弹出确认
+  if (!session.user) clearIntent()
   if (!purchasability.value.ok) {
     state.value = 'idle'
     return
@@ -383,7 +387,10 @@ function resumeIntent(intent: PurchaseIntent | null) {
   if (intent.type === 'join') {
     const team = market.value.teams.find((t) => t.teamId === intent.teamId)
     if (!isJoinable(team)) {
-      toast.show('你之前选的拼团已结束或满员，可以另开一团。')
+      // 去登录的工夫没赶上：照样打开，里面说明原因，可以接着自己开一团
+      pending.value = { productId: intent.productId, type: 'join', activityId: market.value.activityId, teamId: intent.teamId }
+      missedTeam.value = intent.teamId ?? null
+      checkoutOpen.value = true
       return
     }
     startPurchase('join', team, true)
@@ -742,6 +749,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       :product="product"
       :market="market"
       :request="pending"
+      :missed-team="missedTeam"
       :user="session.user"
       @close="checkoutOpen = false"
       @changed="onCheckoutChanged"
