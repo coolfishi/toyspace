@@ -54,5 +54,6 @@ export function confirmFor(item: SwitchItem, value: string, own: string[] = []):
       return { title: '拦住商城自己的渠道？', action: '仍要拦住', body: `${mine.join('、')} 是这个商城正在用的渠道。拦住后，买家还能付款，但付完会被自动退款，成不了团。` }
   }
   if (item.key === 'rateLimiterSwitch' && value === item.off) return { title: '关闭限流？', action: '关闭限流', body: '关闭后，拼团查询接口不再按用户限速。' }
+  if (item.key === 'cacheSwitch' && value === item.off) return { title: '关闭缓存？', action: '关闭缓存', body: '关闭后，每次查询都直接读数据库，买家多的时候会变慢。拼团照常进行。' }
   return null
 }
