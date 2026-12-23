@@ -18,6 +18,7 @@ import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { categoryName, copyrightNotice, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
+import { ACTIVITY_CLOSED } from '@/services/http'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import { recall, remember } from '@/utils/pageCache'
@@ -54,9 +55,11 @@ const isLive = api.mode === 'live'
 
 const market = ref<MarketInfo | null>(null)
 const state = ref<'idle' | 'loading' | 'ready' | 'error' | 'login' | 'closed'>('idle')
-// 活动本身不可用：没配置、已关闭、没开放、没开始、已结束。重试没有用，和加载失败分开显示
-const closedCodes = ['E0002', 'E0003', 'E0004', 'E0101', 'E0102']
+// 活动不可用时重试没有用，和加载失败分开显示
+const closedCodes = ACTIVITY_CLOSED
 const loadError = ref('')
+/** 活动停了也能单买，不过要这会儿查到过原价（活动停着的时候查不到） */
+const singlePrice = computed(() => (market.value?.productId === props.goodsId ? market.value.originalPrice : null))
 const retryCooldown = ref(false)
 
 const checkoutOpen = ref(false)
@@ -217,8 +220,12 @@ async function refreshMarket() {
     const teams = mergeTeams(before, info.teams, open, checkoutOpen.value ? pending.value?.teamId : null)
     const wanted = teams.some((t) => t.teamId === wantedId.value) ? undefined : open?.teams.find((t) => t.teamId === wantedId.value)
     market.value = { ...info, teams: invitedFirst(wanted ? [wanted, ...teams] : teams) }
-  } catch {
-    /* 保留旧数据 */
+  } catch (e) {
+    // 活动停了：不留着点了没用的“发起拼团”；别的错误保留旧数据
+    if (id === props.goodsId && isApiError(e) && closedCodes.includes(e.code ?? '')) {
+      loadError.value = errorMessage(e)
+      state.value = 'closed'
+    }
   }
 }
 
@@ -292,6 +299,12 @@ function resumeIntent(intent: PurchaseIntent | null) {
 function openOwnTeam() {
   if (!pending.value || !market.value) return
   pending.value = { productId: pending.value.productId, type: 'open', activityId: market.value.activityId, teamId: undefined }
+}
+
+/** 活动停了或次数用完了：同一个弹窗里改成按原价单买 */
+function switchToSingle() {
+  if (!pending.value || !market.value) return
+  pending.value = { productId: pending.value.productId, type: 'single', activityId: market.value.activityId, teamId: undefined }
 }
 
 function onCheckoutChanged() {
@@ -423,8 +436,11 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
         </div>
 
-        <StateBlock v-else-if="state === 'closed'" kind="empty" title="现在还不能拼团" :detail="loadError">
-          <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
+        <StateBlock v-else-if="state === 'closed'" kind="empty" title="现在不能拼团" :detail="loadError">
+          <div class="ways">
+            <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
+            <button v-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
+          </div>
         </StateBlock>
 
         <StateBlock
@@ -578,6 +594,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         class="btn btn-primary"
         >登录看价格</RouterLink
       >
+      <button v-else-if="state === 'closed' && singlePrice" type="button" class="btn btn-primary" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
       <RouterLink v-else-if="state === 'closed'" to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
       <button v-else-if="state === 'error'" type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
         {{ retryCooldown ? '稍等几秒' : '重新加载价格' }}
@@ -597,6 +614,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       @changed="onCheckoutChanged"
       @stale="refreshMarket"
       @open-own="openOwnTeam"
+      @buy-single="switchToSingle"
       @unauthorized="
         checkoutOpen = false;
         onCheckoutUnauthorized()
@@ -977,6 +995,17 @@ h1 {
   padding-inline: 10px;
 }
 
+/* 不能拼团时的两条路，排一行 */
+.ways {
+  display: flex;
+  flex: 1 0 auto;
+  gap: 10px;
+}
+
+.ways .btn {
+  flex: 1 1 auto;
+}
+
 .notice {
   margin-top: 24px;
   padding: 16px 20px;
@@ -1242,6 +1271,7 @@ h1 {
 @media (max-width: 720px) {
   /* 底部购买栏已经有同一个按钮 */
   .buy .actions,
+  .ways .in-bar,
   .locked .btn-block {
     display: none;
   }

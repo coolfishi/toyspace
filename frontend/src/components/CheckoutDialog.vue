@@ -4,6 +4,7 @@ import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
+import { GROUP_REFUSED } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
@@ -24,7 +25,7 @@ const props = defineProps<{
   /** 几人成团；还没查到时为空 */
   targetCount?: number | null
 }>()
-const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': [] }>()
+const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': []; 'buy-single': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
 
@@ -46,8 +47,10 @@ const notYet = ref(false)
 /** 查询本身没连上服务器：不能说成“还没收到付款” */
 const cannotCheck = ref(false)
 
+/** 拼团这条路走不通（活动停了、次数用完了）：再点确认也一样，换成单独购买 */
+const refused = ref('')
 const amount = computed(() =>
-  props.request?.type === 'single' ? props.market.originalPrice : props.market.payPrice,
+  props.request?.type === 'single' || refused.value ? props.market.originalPrice : props.market.payPrice,
 )
 const team = computed(() => props.market.teams.find((t) => t.teamId === props.request?.teamId))
 
@@ -75,6 +78,11 @@ const teamGone = computed(() => {
   if ((t && t.lockCount >= t.targetCount) || (refusedTeam.value && refusedTeam.value === props.request.teamId)) return '这个拼团刚刚满员了'
   return null
 })
+function buySingle() {
+  refused.value = ''
+  error.value = ''
+  emit('buy-single')
+}
 function openOwn() {
   error.value = ''
   emit('open-own')
@@ -117,6 +125,7 @@ watch(
     if (open) {
       phase.value = 'confirm'
       refusedTeam.value = null
+      refused.value = ''
       busy.value = false
       error.value = ''
       order.value = null
@@ -141,6 +150,9 @@ function handleError(e: unknown) {
 function handleCheckoutError(e: unknown) {
   if (isApiError(e) && ['E0006', 'E0008'].includes(e.code ?? '') && props.request?.type === 'join') {
     refusedTeam.value = props.request.teamId ?? null
+    emit('stale')
+  } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
+    refused.value = errorMessage(e).replace(/。$/, '')
     emit('stale')
   } else if (isApiError(e) && e.kind === 'timeout') error.value = '没有等到下单结果。网络好了再点一次，不会重复下单。'
   else handleError(e)
@@ -313,13 +325,14 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       :name="characterName(product)"
       :sub="product.size.replace(/（.*?）/g, '')"
       :price="amount"
-      :tone="request?.type === 'single' ? 'ink' : 'violet'"
+      :tone="request?.type === 'single' || refused ? 'ink' : 'violet'"
     />
 
     <template v-if="phase === 'confirm'">
       <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
       <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
-      <p v-if="teamGone" class="gone" role="alert"><strong>{{ teamGone }}</strong>可以自己开一团，价格一样，再喊朋友来凑齐。</p>
+      <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
+      <p v-else-if="teamGone" class="gone" role="alert"><strong>{{ teamGone }}</strong>可以自己开一团，价格一样，再喊朋友来凑齐。</p>
       <div v-else class="plan" :class="{ seated: showSeats }">
         <SeatRow v-if="seats && showSeats" v-bind="seats" />
         <div>
@@ -327,7 +340,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           <p v-if="request?.type !== 'single'" class="refund">到期没凑齐，付的钱原路退回。</p>
         </div>
       </div>
-      <p v-if="api.mode === 'live' && !inWechat && !teamGone" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
+      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">
@@ -386,7 +399,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     <template #actions>
       <template v-if="phase === 'confirm'">
         <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">再想想</button>
-        <button v-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
+        <button v-if="refused" type="button" class="btn btn-primary" data-autofocus @click="buySingle">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
+        <button v-else-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" data-autofocus @click="confirm">
           <span v-if="busy" class="spinner" aria-hidden="true" />
           {{ busy ? '正在提交' : `${copy.action} ¥${formatPrice(amount)}` }}

@@ -67,9 +67,14 @@ const businessMessages: Record<string, string> = {
   E0008: '拼团名额已抢完。',
   E0101: '拼团活动还没开始。',
   E0102: '拼团活动已结束。',
-  E0103: '你参与这个拼团的次数已达上限。',
+  E0103: '你参加这个活动的次数已经用完了。',
   E0104: '订单不存在或已退单。',
 }
+
+/** 活动本身不可用：没配置、已关闭、没开放、没开始、已结束。重试没有用 */
+export const ACTIVITY_CLOSED = ['E0002', 'E0003', 'E0004', 'E0101', 'E0102']
+/** 拼团这条路走不通，但不影响单独购买：再加上人群限定、次数用完 */
+export const GROUP_REFUSED = [...ACTIVITY_CLOSED, 'E0007', 'E0103']
 
 export interface RequestOptions {
   method?: 'GET' | 'POST'
