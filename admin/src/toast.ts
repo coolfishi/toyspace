@@ -42,10 +42,11 @@ export function dismissToast(id: number) {
 }
 
 export function toast(text: string, tone: Tone = 'ok') {
-  // 同一句话还在屏幕上：换成新的一条重新计时；最多留三条
-  toasts.filter((t) => t.text === text && t.tone === tone).forEach((t) => dismissToast(t.id))
+  // 同一句话还在屏幕上：沿用那一条、重新计时，不叠两条也不闪；最多留三条
+  const same = toasts.findIndex((t) => t.text === text && t.tone === tone)
+  const id = same >= 0 ? toasts[same].id : ++seq
+  if (same >= 0) toasts.splice(same, 1)
   while (toasts.length > 2) dismissToast(toasts[0].id)
-  const id = ++seq
   toasts.push({ id, text, tone })
   if (!held) start(id, readingTime(text, tone))
 }

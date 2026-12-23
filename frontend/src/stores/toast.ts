@@ -38,10 +38,11 @@ export const useToastStore = defineStore('toast', () => {
   }
 
   function show(text: string, tone: Toast['tone'] = 'info') {
-    // 同一句话还在屏幕上：换成新的一条重新计时，不叠两条
-    const rest = items.value.filter((t) => t.text !== text || t.tone !== tone).slice(-2)
-    items.value.filter((t) => !rest.includes(t)).forEach((t) => stop(t.id))
-    const id = ++seq
+    // 同一句话还在屏幕上：沿用那一条、重新计时，不叠两条也不闪
+    const same = items.value.find((t) => t.text === text && t.tone === tone)
+    const rest = items.value.filter((t) => t !== same).slice(-2)
+    items.value.filter((t) => t !== same && !rest.includes(t)).forEach((t) => stop(t.id))
+    const id = same?.id ?? ++seq
     items.value = [...rest, { id, text, tone }]
     if (!held) start(id, readingTime(text, tone))
   }
