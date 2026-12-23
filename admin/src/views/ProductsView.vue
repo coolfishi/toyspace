@@ -11,7 +11,7 @@ import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityView, whyNoTeam } from '@/activityStatus'
+import { activityView, hasPrice, whyNoTeam } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
@@ -54,7 +54,7 @@ const preview = computed(() => {
   return {
     single: price > 0 ? fmtMoney(price) : '—',
     group: activity ? groupPrice(price, activity.market_plan ?? null, activity.market_expr ?? null) : null,
-    note: activity ? whyNoTeam(activity, now.value) : '不参加拼团',
+    note: whyNoTeam(activity, now.value),
   }
 })
 
@@ -82,7 +82,7 @@ const phone = usePhone()
 const tablet = useTablet()
 
 const activityOf = (s: Sku) => activities.value.find((x) => x.activity_id === s.activity_id)
-/** 绑了活动但现在拼不了：写明原因 */
+/** 现在拼不了：写明原因 */
 const blocked = (s: Sku) => whyNoTeam(activityOf(s), now.value)
 /** 列表里直接写出拼团价，不用点进去算；现在不能拼就不写 */
 function teamPrice(s: Sku) {
@@ -188,10 +188,10 @@ useDrafts(load, () => {
           <GoodsThumb :id="s.goods_id" @art="onArt" />
           <strong class="feed-title">{{ s.goods_name }}</strong>
           <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
-          <span class="feed-sub" :class="{ muted: !s.activity_id }">{{ s.activity_id ? s.activity_name : '未参加拼团' }}</span>
-          <Badge v-if="blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
+          <span class="feed-sub" :class="{ blocked: !s.activity_id }">{{ s.activity_id ? s.activity_name : blocked(s) }}</span>
+          <Badge v-if="s.activity_id && blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
           <span v-if="teamPrice(s) !== null" class="feed-state team-price">拼团 {{ fmtMoney(teamPrice(s)) }}</span>
-          <span class="feed-meta num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">商城里看不到</span><span v-else>更新 {{ fmtShortTime(s.update_time) }}</span></span>
+          <span class="feed-meta num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">商城里看不到</span><span v-else-if="s.activity_id && blocked(s).includes('，')" class="blocked">{{ blocked(s).split('，')[1] }}</span><span v-else>更新 {{ fmtShortTime(s.update_time) }}</span></span>
         </button>
       </li>
     </ul>
@@ -220,7 +220,7 @@ useDrafts(load, () => {
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
               <small v-if="blocked(s)" class="blocked">{{ blocked(s) }}</small>
               <small v-else-if="teamPrice(s) !== null">拼团价 {{ fmtMoney(teamPrice(s)) }}</small></template>
-            <span v-else class="muted">未参加拼团</span>
+            <span v-else class="blocked">{{ blocked(s) }}</span>
           </td>
           <td>
             {{ s.source }} / {{ s.channel }}
@@ -256,7 +256,7 @@ useDrafts(load, () => {
             <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
               <span v-if="blocked(s)" class="sub blocked">{{ blocked(s) }}</span>
               <span v-else-if="teamPrice(s) !== null" class="sub muted">拼团价 {{ fmtMoney(teamPrice(s)) }}</span></template>
-            <span v-else class="muted">未参加拼团</span>
+            <span v-else class="blocked">{{ blocked(s) }}</span>
           </td>
           <td class="muted">{{ s.source }} / {{ s.channel }}</td>
           <td class="muted">{{ fmtShortTime(s.update_time) }}</td>
@@ -292,11 +292,12 @@ useDrafts(load, () => {
       <label class="field">
         <span>拼团活动</span>
         <select v-model="form.activityId" class="input">
-          <option value="">不参加拼团</option>
+          <option value="">不绑活动</option>
           <option v-for="a in activities" :key="a.activity_id" :value="a.activity_id">
             {{ a.activity_name }}（#{{ a.activity_id }}{{ activityView(a, now).live ? '' : `，${activityView(a, now).label}` }}）
           </option>
         </select>
+        <small v-if="!hasPrice(activities.find((a) => a.activity_id === form.activityId))" :class="{ unlisted: dirty }">要绑“生效中”的活动，商城里才有价格、才能买。</small>
       </label>
       <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
       <div class="preview" aria-live="polite">

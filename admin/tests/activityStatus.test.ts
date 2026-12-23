@@ -27,28 +27,29 @@ describe('活动现在能不能拼', () => {
 
   it('活动和商品对不上时提醒', () => {
     expect(activityProblem(act(1, -1, 30, 0), NOW)).toContain('没绑商品')
-    expect(activityProblem(act(1, -60, -3, 2), NOW)).toBe('2 件商品不能拼团')
-    expect(activityProblem(act(2, -1, 30, 1), NOW)).toBe('1 件商品不能拼团')
+    expect(activityProblem(act(1, -60, -3, 2), NOW)).toBe('2 件商品只能单独买')
+    expect(activityProblem(act(2, -1, 30, 1), NOW)).toBe('1 件商品买不了')
     expect(activityProblem(act(1, 3, 30, 1), NOW)).toBe('')
     expect(activityProblem(act(3, -1, 30, 0), NOW)).toBe('')
   })
 
   it('商品列表写清为什么不能拼', () => {
     expect(whyNoTeam(act(1, -1, 30), NOW)).toBe('')
-    expect(whyNoTeam(undefined, NOW)).toBe('')
+    expect(whyNoTeam(undefined, NOW)).toBe('没绑活动，买家买不了')
+    expect(whyNoTeam(act(2, -1, 30), NOW)).toBe('活动已过期，买家买不了')
     expect(whyNoTeam(act(1, 3, 30), NOW)).toBe('活动 3 天后开始')
-    expect(whyNoTeam(act(1, -60, -3), NOW)).toBe('活动已结束，不能拼团')
+    expect(whyNoTeam(act(1, -60, -3), NOW)).toBe('活动已结束，只能单独买')
   })
 })
 
 describe('概览上的活动提醒', () => {
   it('快到期的只算绑了商品的，写最早那个还剩多久', () => {
-    const r = activityAlerts([act(1, -1, 5), act(1, -1, 2), act(1, -1, 1, 0), act(1, -1, 30)], NOW)
-    expect(r).toMatchObject({ soon: 2, left: '2 天', blocked: 0, none: false })
+    const r = activityAlerts([act(1, -1, 5), act(1, -1, 2), act(1, -1, 1, 0), act(1, -1, 30)], 3, NOW)
+    expect(r).toMatchObject({ soon: 2, left: '2 天', dead: 0, singleOnly: 0, none: false })
   })
-  it('停了的活动绑着几件商品就报几件；还没开始的不算', () => {
-    expect(activityAlerts([act(1, -60, -3, 2), act(0, -1, 30, 1), act(1, 3, 30, 4)], NOW)).toMatchObject({ blocked: 3, none: true, next: '3 天后开始' })
-    expect(activityAlerts([], NOW)).toMatchObject({ blocked: 0, soon: 0, none: true, next: '' })
+  it('没绑活动、活动没开着的算买不了；过了时间的只能单独买；还没开始的不算', () => {
+    expect(activityAlerts([act(1, -60, -3, 2), act(0, -1, 30, 1), act(1, 3, 30, 4)], 9, NOW)).toMatchObject({ dead: 3, singleOnly: 2, none: true, next: '3 天后开始' })
+    expect(activityAlerts([], 6, NOW)).toMatchObject({ dead: 6, singleOnly: 0, soon: 0, none: true, next: '' })
   })
 })
 

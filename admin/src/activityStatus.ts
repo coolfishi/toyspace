@@ -34,30 +34,39 @@ export function activityView(a: ActivityLike, now: number) {
   return { ...base, live: true, when: soon ? `还剩 ${remainText(end - now)}` : '', soon, over: false }
 }
 
+/**
+ * 商城里能不能看到价格。拼团服务只认“生效中”的活动，时间没到或过了也查得到价格，还能单独买；
+ * 没绑活动、或者活动是别的状态，价格都查不到，单独买也不行
+ */
+export const hasPrice = (a: ActivityLike | undefined) => Number(a?.status) === 1
+
 /** 活动和商品对不上的地方：开着却没有商品，或者停了还绑着商品 */
 export function activityProblem(a: ActivityLike & { sku_count: number }, now: number): string {
   const v = activityView(a, now)
   if (v.live) return a.sku_count ? '' : '没绑商品，买家看不到'
   // 还没开始的，到时间自然能拼
   if (v.when && !v.over) return ''
-  return a.sku_count ? `${a.sku_count} 件商品不能拼团` : ''
+  return a.sku_count ? `${a.sku_count} 件商品${hasPrice(a) ? '只能单独买' : '买不了'}` : ''
 }
 
-/** 商品列表里：绑的活动现在不能拼，写为什么；能拼就是空 */
+/** 商品列表里：现在不能拼团，写为什么、买家还能不能单独买；能拼就是空 */
 export function whyNoTeam(a: ActivityLike | undefined, now: number): string {
-  if (!a) return ''
+  if (!a) return '没绑活动，买家买不了'
   const v = activityView(a, now)
   if (v.live) return ''
-  return v.when && !v.over ? `活动 ${v.when}` : `活动${v.label}，不能拼团`
+  return v.when && !v.over ? `活动 ${v.when}` : `活动${v.label}，${hasPrice(a) ? '只能单独买' : '买家买不了'}`
 }
 
-/** 概览上要提醒的：买家拼不了的商品有几件、哪些活动快到期、是不是一个能用的都没有 */
-export function activityAlerts(list: (ActivityLike & { sku_count: number })[], now: number) {
+/** 概览上要提醒的：买家买不了、只能单独买的商品各有几件、哪些活动快到期、是不是一个能用的都没有 */
+export function activityAlerts(list: (ActivityLike & { sku_count: number })[], skuCount: number, now: number) {
   const views = list.map((a) => ({ a, v: activityView(a, now) }))
   const soon = views.filter(({ a, v }) => v.live && v.soon && a.sku_count)
   const first = soon.reduce((min, { a }) => Math.min(min, new Date(a.end_time!).getTime()), Infinity)
   return {
-    blocked: views.reduce((sum, { a, v }) => sum + (v.live || (v.when && !v.over) ? 0 : a.sku_count), 0),
+    /** 没绑活动，或者绑的活动没开着：看不到价格，买不了 */
+    dead: Math.max(0, skuCount - list.reduce((sum, a) => sum + (hasPrice(a) ? a.sku_count : 0), 0)),
+    /** 活动过了时间：只能单独买 */
+    singleOnly: views.reduce((sum, { a, v }) => sum + (v.over ? a.sku_count : 0), 0),
     soon: soon.length,
     /** 最早到期的那个还剩多久 */
     left: soon.length ? remainText(first - now) : '',
@@ -86,7 +95,7 @@ export function extendEnd(end: string, days: number, now = Date.now()): string {
  */
 export function formConflict(a: ActivityLike, now: number): { text: string; fix: boolean } | null {
   const v = activityView({ ...a, status: 1 }, now)
-  if (Number(a.status) === 2 && !v.over) return { text: '结束时间还没到，但状态是“已过期”，买家不能拼团。', fix: true }
-  if (Number(a.status) === 1 && v.over) return { text: '结束时间已经过了，买家不能拼团。要继续就把结束时间往后延。', fix: false }
+  if (Number(a.status) === 2 && !v.over) return { text: '结束时间还没到，但状态是“已过期”，绑着的商品买家买不了。', fix: true }
+  if (Number(a.status) === 1 && v.over) return { text: '结束时间已经过了，买家只能单独买。要继续就把结束时间往后延。', fix: false }
   return null
 }

@@ -35,7 +35,7 @@ const { loading, error, load } = useLoader(
   () => Promise.all([api<Overview>('/overview'), api<(ActivityLike & { sku_count: number })[]>('/activities').catch(() => null)]),
   ([d, activities]) => {
     data.value = d
-    plan.value = activities && activityAlerts(activities, Date.now())
+    plan.value = activities && activityAlerts(activities, d.skuCount, Date.now())
     recent.value?.refresh()
   },
   { every: 60_000, cacheKey: () => 'overview' },
@@ -120,7 +120,7 @@ onMounted(load)
       <RouterLink to="/products">去新增商品</RouterLink>
     </div>
     <div v-else-if="plan?.none" class="alert warn" role="note">
-      现在没有生效中的活动，买家只能单独购买{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
+      现在没有生效中的活动，{{ plan.dead >= data.skuCount ? '商城里什么都买不了' : plan.dead ? `有 ${plan.dead} 件商品买不了，其余的只能单独买` : '买家只能单独购买' }}{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
       <RouterLink to="/activities">去拼团活动看看</RouterLink>
     </div>
 
@@ -159,7 +159,7 @@ onMounted(load)
           <p v-else class="none">今天还没有订单。</p>
         </section>
 
-        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies || plan?.blocked }" aria-labelledby="att-title">
+        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies || plan?.dead || plan?.singleOnly }" aria-labelledby="att-title">
           <h2 id="att-title">需要处理</h2>
           <ul>
             <li>
@@ -174,10 +174,16 @@ onMounted(load)
                 <span class="num count" :class="{ zero: !data.failedNotifies }">{{ fmtCount(data.failedNotifies) }}</span>
               </RouterLink>
             </li>
-            <li v-if="plan?.blocked">
+            <li v-if="plan?.dead">
               <RouterLink to="/products" class="row">
-                <span>活动停了、不能拼团的商品</span>
-                <span class="num count">{{ fmtCount(plan.blocked) }}</span>
+                <span>买家买不了的商品，<span class="keep">没有开着的活动</span></span>
+                <span class="num count">{{ fmtCount(plan.dead) }}</span>
+              </RouterLink>
+            </li>
+            <li v-if="plan?.singleOnly">
+              <RouterLink to="/products" class="row">
+                <span>只能单独买的商品，<span class="keep">活动已结束</span></span>
+                <span class="num count">{{ fmtCount(plan.singleOnly) }}</span>
               </RouterLink>
             </li>
             <li v-if="plan?.soon">

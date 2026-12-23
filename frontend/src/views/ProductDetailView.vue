@@ -488,7 +488,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
         </div>
 
-        <StateBlock v-else-if="state === 'closed'" kind="empty" title="现在不能拼团" :detail="loadError">
+        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '拼团活动现在没开，价格也查不到。过几天再来看看。'">
           <div class="ways">
             <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
             <button v-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
@@ -653,7 +653,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         >登录看价格</RouterLink
       >
       <button v-else-if="state === 'closed' && singlePrice" type="button" class="btn btn-primary" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
-      <RouterLink v-else-if="state === 'closed'" to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
+      <template v-else-if="state === 'closed'">
+        <p class="bar-why">这件现在买不了</p>
+        <RouterLink to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
+      </template>
       <button v-else-if="state === 'error'" type="button" class="btn btn-primary" :disabled="retryCooldown" @click="loadMarket">
         {{ retryCooldown ? '稍等几秒' : '重新加载价格' }}
       </button>
@@ -1257,6 +1260,16 @@ h1 {
   margin-right: auto;
 }
 
+/* 手机上原因在下面，先在底栏说一声 */
+.bar-why {
+  display: none;
+  flex: none;
+  align-self: center;
+  margin: 0;
+  color: var(--graphite);
+  font-size: var(--t-sm);
+}
+
 .bar-goods img {
   flex: none;
   width: 40px;
@@ -1389,6 +1402,7 @@ h1 {
   .actions .join,
   .invite .btn,
   .ways .in-bar,
+  .dead .ways,
   .locked .btn-block {
     display: none;
   }
@@ -1422,6 +1436,9 @@ h1 {
   }
   .buy-bar > .bar-goods {
     display: none;
+  }
+  .buy-bar > .bar-why {
+    display: block;
   }
   /* 主按钮宽一些；字号调得很大、一行放不下时各占一行 */
   .buy-bar .btn {
