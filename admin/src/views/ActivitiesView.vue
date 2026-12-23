@@ -11,7 +11,7 @@ import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityProblem, activityStatus, activityView, extendEnd, extensions, formConflict } from '@/activityStatus'
+import { activityProblem, activityStatus, activityView, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
@@ -90,7 +90,7 @@ const disRemovable = computed(() => discounts.value.find((d) => d.discount_id ==
 function askDelete() {
   const a = actOpen.value && actRemovable.value
   const d = disOpen.value && disRemovable.value
-  if (a) confirm.value = { kind: 'activity', id: a.activity_id, name: a.activity_name }
+  if (a) confirm.value = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }
   else if (d) confirm.value = { kind: 'discount', id: d.discount_id, name: d.discount_name }
   actOpen.value = false
   disOpen.value = false
@@ -130,9 +130,25 @@ const preview = computed(() => {
   }
 })
 
-const conflict = computed(() =>
-  act.startTime && act.endTime ? formConflict({ status: act.status, start_time: act.startTime, end_time: act.endTime }, Date.now()) : null,
-)
+/** 正在编辑的活动还有几个团在拼；没查到是 null */
+const ongoing = ref<number | null>(null)
+async function countOngoing(a: Activity) {
+  ongoing.value = a.team_count ? null : 0
+  if (!a.team_count) return
+  const r = await api<{ total: number }>(`/teams?status=0&keyword=${a.activity_id}`).catch(() => null)
+  if (actEditing.value === a.activity_id) ongoing.value = r?.total ?? null
+}
+
+/** 存之前要说的：改停了会影响谁；没有影响时，再看时间和状态对不对得上 */
+const conflict = computed(() => {
+  if (!act.startTime || !act.endTime) return null
+  const next = { status: act.status, start_time: act.startTime, end_time: act.endTime }
+  const before = activities.value.find((a) => a.activity_id === actEditing.value)
+  const impact = before && stopImpact(before, next, ongoing.value, Date.now())
+  if (impact) return { text: `存了以后，${impact}`, fix: act.status !== 1, back: true }
+  const mismatch = formConflict(next, Date.now())
+  return mismatch && { ...mismatch, back: false }
+})
 // 手机上提醒在按钮下面看不见的地方，一出现就露出来
 const conflictBox = ref<HTMLElement | null>(null)
 watch(conflictBox, (el) => {
@@ -177,6 +193,7 @@ function editActivity(a: Activity) {
   })
   actError.value = ''
   actOpen.value = true
+  countOngoing(a)
 }
 
 const newAct = safeCreate(async () => (await api<Activity[]>('/activities')).map((a) => ({ id: a.activity_id, name: a.activity_name })))
@@ -189,7 +206,7 @@ async function saveActivity(ev: Event) {
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
     if (actEditing.value) await api(`/activities/${actEditing.value}`, { method: 'PUT', body })
     else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
-    toast(actEditing.value ? '活动已保存，缓存已刷新' : '活动已创建')
+    toast(actEditing.value ? '活动已保存' : '活动已创建')
     actOpen.value = false
     await load()
   } catch (e) {
@@ -258,7 +275,7 @@ async function saveDiscount(ev: Event) {
   try {
     if (disEditing.value) await api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis })
     else await newDis.run(dis.discountName, discounts.value.map((d) => d.discount_id), () => api('/discounts', { method: 'POST', body: dis }))
-    toast(disEditing.value ? '优惠已保存，缓存已刷新' : '优惠已创建')
+    toast(disEditing.value ? '优惠已保存' : '优惠已创建')
     disOpen.value = false
     await load()
   } catch (e) {
@@ -269,7 +286,7 @@ async function saveDiscount(ev: Event) {
   }
 }
 
-const confirm = ref<{ kind: 'activity' | 'discount'; id: string | number; name: string } | null>(null)
+const confirm = ref<{ kind: 'activity' | 'discount'; id: string | number; name: string; skus?: number } | null>(null)
 // 名称会出现在弹窗标题里
 watch(confirm, (c) => c && ensureTitleFont(c.name))
 async function remove() {
@@ -392,7 +409,7 @@ useDrafts(load, () => {
                   class="btn btn-link danger"
                   :disabled="a.team_count > 0"
                   :title="a.team_count > 0 ? '已有拼团记录，只能改为废弃' : ''"
-                  @click="confirm = { kind: 'activity', id: a.activity_id, name: a.activity_name }"
+                  @click="confirm = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }"
                 >
                   删除
                 </button>
@@ -440,7 +457,7 @@ useDrafts(load, () => {
                   class="btn btn-link danger"
                   :disabled="a.team_count > 0"
                   :title="a.team_count > 0 ? '已有拼团记录，只能改为废弃' : ''"
-                  @click="confirm = { kind: 'activity', id: a.activity_id, name: a.activity_name }"
+                  @click="confirm = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }"
                 >
                   删除
                 </button>
@@ -605,7 +622,7 @@ useDrafts(load, () => {
       </div>
       <div v-if="conflict" ref="conflictBox" class="conflict" role="status">
         <p>{{ conflict.text }}</p>
-        <button v-if="conflict.fix" type="button" class="btn" @click="act.status = 1">改成生效中</button>
+        <button v-if="conflict.fix" type="button" class="btn" @click="act.status = 1">{{ conflict.back ? '改回生效中' : '改成生效中' }}</button>
       </div>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
@@ -663,7 +680,7 @@ useDrafts(load, () => {
   </AdminModal>
 
   <AdminModal :open="!!confirm" :title="`删除“${confirm?.name}”？`" :busy="busy" @close="confirm = null">
-    <p v-if="confirm?.kind === 'activity'">活动删除后，绑定它的商品会停止拼团。</p>
+    <p v-if="confirm?.kind === 'activity'"><template v-if="confirm.skus">绑着的 {{ confirm.skus }} 件商品会没有活动，买家就买不了了。最好先到商品页给它们换个活动。</template><template v-else>没有商品绑着它，删除后不可恢复。</template></p>
     <p v-else>这条优惠没有活动在使用，删除后不可恢复。</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirm = null">保留</button>

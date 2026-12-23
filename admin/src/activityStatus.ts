@@ -99,3 +99,15 @@ export function formConflict(a: ActivityLike, now: number): { text: string; fix:
   if (Number(a.status) === 1 && v.over) return { text: '结束时间已经过了，买家只能单独买。要继续就把结束时间往后延。', fix: false }
   return null
 }
+
+/**
+ * 把开着的活动改停（换状态，或者把时间挪开）会怎样：绑着的商品买不了，正在拼的团没人能再加入。
+ * 已经付款的不受影响，到期没凑齐照常退款。teams 是正在拼的团数，没查到传 null
+ */
+export function stopImpact(before: ActivityLike & { sku_count: number }, after: ActivityLike, teams: number | null, now: number): string {
+  if (!activityView(before, now).live || activityView(after, now).live) return ''
+  return [
+    before.sku_count ? `绑着的 ${before.sku_count} 件商品${hasPrice(after) ? '只能单独买' : '买家买不了'}。` : '',
+    teams === 0 ? '' : `${teams === null ? '还在拼的团' : `还在拼的 ${teams} 个团`}没人能再加入，到期没凑齐会退款。`,
+  ].join('')
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityAlerts, activityProblem, activityView, extendEnd, formConflict, whyNoTeam } from '@/activityStatus'
+import { activityAlerts, activityProblem, activityView, extendEnd, formConflict, stopImpact, whyNoTeam } from '@/activityStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const DAY = 86_400_000
@@ -69,5 +69,19 @@ describe('表单里时间和状态对不上', () => {
   })
   it('对得上的、自己关掉的不提醒', () => {
     for (const a of [act(1, -1, 30), act(1, 3, 30), act(2, -60, -3), act(0, -1, 30), act(3, -1, 30)]) expect(formConflict(a, NOW)).toBeNull()
+  })
+})
+
+describe('把开着的活动改停会影响谁', () => {
+  const live = act(1, -1, 30, 2)
+  it('换状态：商品买不了；时间挪开：只能单独买；都说还在拼的团', () => {
+    expect(stopImpact(live, act(3, -1, 30), 4, NOW)).toBe('绑着的 2 件商品买家买不了。还在拼的 4 个团没人能再加入，到期没凑齐会退款。')
+    expect(stopImpact(live, act(1, -9, -1), 0, NOW)).toBe('绑着的 2 件商品只能单独买。')
+    expect(stopImpact(act(1, -1, 30, 0), act(0, -1, 30), null, NOW)).toContain('还在拼的团没人能再加入')
+  })
+  it('没改停、本来就停着、谁也不影响：不说', () => {
+    expect(stopImpact(live, act(1, -1, 60), 4, NOW)).toBe('')
+    expect(stopImpact(act(3, -1, 30, 2), act(0, -1, 30), 4, NOW)).toBe('')
+    expect(stopImpact(act(1, -1, 30, 0), act(3, -1, 30), 0, NOW)).toBe('')
   })
 })
