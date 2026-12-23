@@ -673,26 +673,6 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
-.conflict {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--warn-bg);
-  color: var(--warn);
-  font-weight: 600;
-}
-.conflict p {
-  flex: 1 1 14em;
-  margin: 0;
-}
-.conflict .btn {
-  border: 1.5px solid currentColor;
-  background: transparent;
-  color: inherit;
-}
 .extend {
   display: flex;
   gap: 8px;

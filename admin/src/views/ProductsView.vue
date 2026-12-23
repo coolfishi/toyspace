@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
@@ -58,6 +58,25 @@ const preview = computed(() => {
   }
 })
 
+/**
+ * 商城的商品写在前端配置里，图片也在那边：取不到图，就是商城里还没有这件，买家看不到。
+ */
+const unlisted = reactive(new Set<string>())
+const onArt = (id: string, found: boolean) => (found ? unlisted.delete(id) : unlisted.add(id))
+// 正在打 ID 时先不说，停下来再看
+const typedId = ref('')
+let typing: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => form.goodsId.trim(),
+  (id) => {
+    typedId.value = ''
+    clearTimeout(typing)
+    typing = setTimeout(() => (typedId.value = id), editing.value ? 0 : 600)
+  },
+)
+onBeforeUnmount(() => clearTimeout(typing))
+const hidden = computed(() => !!typedId.value && !skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)).goodsId && unlisted.has(typedId.value))
+
 const confirmDelete = ref<Sku | null>(null)
 const phone = usePhone()
 const tablet = useTablet()
@@ -111,7 +130,7 @@ async function save(ev: Event) {
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
     if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
     else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
-    toast(editing.value ? '商品已保存' : '商品已创建')
+    toast(editing.value ? '商品已保存' : unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
     await load()
   } catch (e) {
@@ -166,13 +185,13 @@ useDrafts(load, () => {
     <ul>
       <li v-for="s in rows" :key="s.goods_id">
         <button type="button" class="feed-row with-thumb" aria-haspopup="dialog" @click="edit(s)">
-          <GoodsThumb :id="s.goods_id" />
+          <GoodsThumb :id="s.goods_id" @art="onArt" />
           <strong class="feed-title">{{ s.goods_name }}</strong>
           <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
           <span class="feed-sub" :class="{ muted: !s.activity_id }">{{ s.activity_id ? s.activity_name : '未参加拼团' }}</span>
           <Badge v-if="blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
           <span v-if="teamPrice(s) !== null" class="feed-state team-price">拼团 {{ fmtMoney(teamPrice(s)) }}</span>
-          <span class="feed-meta num">{{ s.goods_id }}<span>更新 {{ fmtShortTime(s.update_time) }}</span></span>
+          <span class="feed-meta num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">商城里看不到</span><span v-else>更新 {{ fmtShortTime(s.update_time) }}</span></span>
         </button>
       </li>
     </ul>
@@ -192,9 +211,9 @@ useDrafts(load, () => {
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id" class="go" @click="onRow($event, () => edit(s))">
           <td class="with-pic">
-            <GoodsThumb :id="s.goods_id" />
+            <GoodsThumb :id="s.goods_id" @art="onArt" />
             <b>{{ s.goods_name }}</b>
-            <small class="num">{{ s.goods_id }}</small>
+            <small class="num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></small>
           </td>
           <td class="num"><b>{{ fmtMoney(s.original_price) }}</b></td>
           <td class="name">
@@ -230,7 +249,7 @@ useDrafts(load, () => {
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id">
           <td class="goods">
-            <GoodsThumb :id="s.goods_id" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}</span></span>
+            <GoodsThumb :id="s.goods_id" @art="onArt" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></span></span>
           </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td class="long">
@@ -256,7 +275,9 @@ useDrafts(load, () => {
         <span>商品 ID</span>
         <input v-model="form.goodsId" name="goodsId" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" :aria-invalid="!!err.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
         <small v-if="err.goodsId" class="bad">{{ err.goodsId }}</small>
-          <small v-else>字母、数字、横线，最多 16 位；创建后不能修改。</small>
+        <!-- 说的是这个 ID，就写在这一格下面，小屏上也看得到 -->
+        <small v-else-if="hidden" class="unlisted" role="status">商城里还没有这个 ID，存了买家也看不到。要先在前端商品配置里加上图片和介绍。</small>
+        <small v-else>字母、数字、横线，最多 16 位；创建后不能修改。</small>
       </label>
       <label class="field">
         <span>商品名称</span>
@@ -279,7 +300,7 @@ useDrafts(load, () => {
       </label>
       <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
       <div class="preview" aria-live="polite">
-        <GoodsThumb v-if="form.goodsId.trim()" :id="form.goodsId.trim()" />
+        <GoodsThumb v-if="form.goodsId.trim()" :id="form.goodsId.trim()" @art="onArt" />
         <span v-else class="blank" aria-hidden="true" />
         <p>
           <strong>{{ form.goodsName || '商品名称' }}</strong><br />
@@ -322,6 +343,10 @@ useDrafts(load, () => {
   height: 44px;
   border: 1.5px dashed var(--field-line);
   border-radius: 6px;
+}
+.field .unlisted {
+  color: var(--warn);
+  font-weight: 600;
 }
 .blocked.blocked {
   color: var(--warn);

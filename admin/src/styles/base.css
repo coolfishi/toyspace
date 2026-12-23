@@ -283,6 +283,30 @@ select.input {
   font-size: 1.125rem;
 }
 
+/* 表单里当场说的：存了也不会生效 */
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.conflict p {
+  flex: 1 1 14em;
+  margin: 0;
+}
+
+.conflict .btn {
+  border: 1.5px solid currentColor;
+  background: transparent;
+  color: inherit;
+}
+
 .stack {
   display: grid;
   /* 允许宽表格在自己的面板里滚动，不把整页撑宽 */
