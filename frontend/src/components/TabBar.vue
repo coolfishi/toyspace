@@ -14,6 +14,25 @@ function onScroll() {
 onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 
+// 打字时收起来：有的浏览器会把它顶到键盘上面，占掉看结果的地方。收键盘时晚一点再出来，免得抢走正要点的那一下
+const typing = ref(false)
+let back: ReturnType<typeof setTimeout> | undefined
+function onFocus(e: FocusEvent) {
+  clearTimeout(back)
+  const isField = e.target instanceof HTMLElement && e.target.matches('input, textarea')
+  if (e.type === 'focusin' && isField) typing.value = !!window.matchMedia?.('(pointer: coarse)').matches
+  else back = setTimeout(() => (typing.value = false), 250)
+}
+onMounted(() => {
+  document.addEventListener('focusin', onFocus)
+  document.addEventListener('focusout', onFocus)
+})
+onBeforeUnmount(() => {
+  clearTimeout(back)
+  document.removeEventListener('focusin', onFocus)
+  document.removeEventListener('focusout', onFocus)
+})
+
 const current = computed(() => {
   if (route.name === 'orders') return 'orders'
   if (route.path !== '/') return ''
@@ -32,7 +51,7 @@ function again(hash: string) {
 
 <template>
   <!-- 手机底部标签栏；商品页底部是购买栏，不显示这里 -->
-  <nav v-if="!route.path.startsWith('/products/')" class="tabbar" aria-label="底部导航">
+  <nav v-if="!route.path.startsWith('/products/')" class="tabbar" :class="{ typing }" aria-label="底部导航">
     <RouterLink to="/" class="tab" :class="{ on: current === 'home' }" @click="again('')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z" /><path d="M9.5 20v-5.5h5V20" /></svg>
       首页
@@ -67,6 +86,10 @@ function again(hash: string) {
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }
+}
+
+.tabbar.typing {
+  visibility: hidden;
 }
 
 .tab {

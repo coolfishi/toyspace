@@ -17,6 +17,20 @@ test('首页筛选留在原位，点导航的首页会清掉筛选', async ({ pa
   await expect(shelf.locator('.slot')).toHaveCount(1)
   expect(await top()).toBeGreaterThan(300)
 
+  // 这个分类没有、别的分类有：一点就过去
+  await shelf.getByRole('button', { name: /火影忍者/ }).click()
+  await shelf.getByRole('button', { name: '看这 1 件' }).click()
+  await expect(shelf.locator('.slot')).toHaveCount(1)
+  // 打字时搜索框留在顶栏下面，结果就在眼前
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.getByRole('searchbox').focus()
+  await page.keyboard.type('悟')
+  await expect(shelf.locator('.slot').first()).toBeInViewport()
+  await page.getByRole('button', { name: '清空搜索' }).click()
+  await expect(page.getByRole('searchbox')).toBeFocused()
+  await page.getByRole('searchbox').fill('五条')
+  await expect(page).toHaveURL(/q=/)
+
   // 刷新后筛选还在，“看全部”清掉
   await page.reload()
   await expect(shelf.locator('.slot')).toHaveCount(1)

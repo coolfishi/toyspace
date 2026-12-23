@@ -159,12 +159,11 @@ export function findProduct(id: string): Product | undefined {
 }
 
 export function filterProducts(list: Product[], query: string, category: CategoryId | 'all'): Product[] {
-  const q = query.trim().toLowerCase()
+  // 空格隔开的几个词都要对上，先后不论：“五条悟 pop”也找得到
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   return list.filter((p) => {
     if (category !== 'all' && p.category !== category) return false
-    if (!q) return true
-    return [p.name, p.tagline, p.material, p.line, categoryName(p.category)].some((field) =>
-      field.toLowerCase().includes(q),
-    )
+    const text = [p.name, p.tagline, p.material, p.line, categoryName(p.category)].join('\n').toLowerCase()
+    return words.every((w) => text.includes(w))
   })
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import ProductCard from '@/components/ProductCard.vue'
@@ -46,6 +46,37 @@ watch(
     category.value = categories.some((c) => c.id === q.c) ? (q.c as CategoryId) : 'all'
   },
 )
+
+/** 搜的词在别的分类里有几件：这个分类没有时提示去看 */
+const elsewhere = computed(() => (query.value.trim() && category.value !== 'all' ? countOf('all') : 0))
+
+const searchInput = ref<HTMLInputElement | null>(null)
+/** 打字时结果在屏幕外（手机键盘占掉半屏）就把搜索框提到顶栏下面，边打边看得到结果 */
+async function showResults() {
+  await nextTick()
+  const input = searchInput.value
+  const first = document.querySelector('#shelf .grid, #shelf .none')
+  if (!input || !first) return
+  const top = input.getBoundingClientRect().top
+  const header = document.querySelector<HTMLElement>('header.bar')?.offsetHeight ?? 0
+  const seen = window.visualViewport?.height ?? window.innerHeight
+  if (top >= header && first.getBoundingClientRect().top < seen * 0.6) return
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: top + window.scrollY - header - (window.innerWidth > 720 ? 32 : 12), behavior: smooth ? 'smooth' : 'auto' })
+}
+watch(query, () => {
+  if (document.activeElement === searchInput.value) showResults()
+})
+/** 回车：手机上收起键盘看结果 */
+function onEnter(e: KeyboardEvent) {
+  if (e.isComposing) return
+  if (window.matchMedia?.('(pointer: coarse)').matches) searchInput.value?.blur()
+  showResults()
+}
+function clearQuery() {
+  query.value = ''
+  searchInput.value?.focus()
+}
 
 const filtered = computed(() => results.value.length < products.length)
 
@@ -148,7 +179,20 @@ watch(
             <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
             <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
-          <input v-model="query" type="search" placeholder="搜索角色、作品、系列" aria-label="搜索手办" />
+          <input
+            ref="searchInput"
+            v-model="query"
+            type="search"
+            enterkeyhint="search"
+            autocomplete="off"
+            maxlength="40"
+            placeholder="搜索角色、作品、系列"
+            aria-label="搜索手办"
+            @keydown.enter="onEnter"
+          />
+          <button v-if="query" type="button" class="wipe" aria-label="清空搜索" @click="clearQuery">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+          </button>
         </div>
         <div class="chips" role="group" aria-label="按分类筛选">
           <button type="button" class="chip" :aria-pressed="category === 'all'" @click="category = 'all'">
@@ -190,10 +234,11 @@ watch(
     </TransitionGroup>
     <EmptyPanel
       v-else
-      :title="`没有找到“${query.trim() || '所选分类'}”`"
-      detail="换个关键词，或者看看全部六款。"
+      title="没有找到这款手办"
+      :detail="elsewhere ? `这个分类里没有“${query.trim()}”，全部手办里有 ${elsewhere} 件。` : `没有和“${query.trim()}”对得上的，换个关键词试试。`"
     >
-      <button type="button" class="btn btn-primary" @click="clearFilters">清除筛选</button>
+      <button v-if="elsewhere" type="button" class="btn btn-primary" @click="category = 'all'">看这 {{ elsewhere }} 件</button>
+      <button v-else type="button" class="btn btn-primary" @click="clearFilters">看全部手办</button>
     </EmptyPanel>
   </section>
 
@@ -423,7 +468,7 @@ h2 {
   flex: 1 1 220px;
 }
 
-.search svg {
+.search > svg {
   position: absolute;
   left: 14px;
   top: 50%;
@@ -434,10 +479,50 @@ h2 {
 .search input {
   width: 100%;
   height: 44px;
-  padding: 0 14px 0 40px;
+  padding: 0 44px 0 40px;
   border: 2px solid var(--line);
   border-radius: var(--r-field);
   background: var(--card);
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.wipe {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.wipe svg {
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--graphite);
+  fill: none;
+  stroke: var(--card);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.wipe:focus-visible {
+  outline-offset: -6px;
+}
+
+@media (hover: hover) {
+  .wipe:hover svg {
+    background: var(--ink);
+  }
 }
 
 .search input:focus {
