@@ -119,46 +119,51 @@
 
 .boot-cards {
   display: none;
-  grid-template-columns: repeat(17, minmax(0, 1fr));
+  grid-template-columns: 1.4fr 1fr 1fr;
   gap: 14px;
   margin-top: 20px;
 }
 
 .boot-cards i {
-  grid-column: span 5;
   height: 138px;
 }
 
-.boot-cards i:first-child {
-  grid-column: span 7;
+.boot-cards:not(.boot-blocks) i:first-child {
   background: var(--ink);
 }
 
-.boot-cards i:nth-child(n + 4) {
-  height: 210px;
+/* 分栏和高度跟 Loading.vue 的概览占位一致 */
+.boot-main .boot-blocks {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  margin-top: 14px;
 }
 
-.boot-cards i:nth-child(4) {
-  grid-column: span 10;
+.boot-blocks i {
+  height: 302px;
 }
 
-.boot-cards i:nth-child(5) {
-  grid-column: span 7;
+.boot-blocks i:nth-child(n + 3) {
+  height: 325px;
 }
 
-.boot-cards i:nth-child(6) {
-  display: none;
+.boot-blocks i:nth-child(5) {
+  grid-column: 1 / -1;
+  height: 367px;
 }
 
 @media (min-width: 1261px) {
-  .boot-cards i:nth-child(4) {
-    grid-column: span 7;
+  .boot-main .boot-blocks {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
-  .boot-cards i:nth-child(5) {
-    grid-column: span 5;
+  .boot-blocks i:nth-child(n) {
+    height: 315px;
   }
-  .boot-cards i:nth-child(6) {
-    display: block;
+  .boot-blocks i:nth-child(n + 4) {
+    grid-column: auto;
+    height: 367px;
+  }
+  .boot-blocks i:nth-child(4) {
+    grid-column: span 2;
   }
 }
 
@@ -201,6 +206,12 @@
   }
 }
 
+@media (max-width: 800px) {
+  .boot-cards:not(.boot-blocks) i {
+    height: 161px;
+  }
+}
+
 @media (max-width: 720px) {
   .boot-main h1 {
     padding-left: 0;
@@ -214,12 +225,21 @@
   .boot-cards {
     grid-template-columns: 1fr 1fr;
   }
-  .boot-cards i {
-    grid-column: auto;
+  .boot-cards:not(.boot-blocks) i {
+    height: 153px;
   }
-  .boot-cards i:first-child,
-  .boot-cards i:nth-child(n + 4) {
+  .boot-cards:not(.boot-blocks) i:first-child {
     grid-column: 1 / -1;
+    height: 131px;
+  }
+  .boot-main .boot-blocks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .boot-blocks i:first-child {
+    height: 167px;
+  }
+  .boot-blocks i:nth-child(2) {
+    height: 243px;
   }
 }
 
