@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
@@ -14,7 +14,7 @@ import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { onRow } from '@/rowClick'
 import { usePhone, useTablet } from '@/media'
-import { teamStatus, teamView } from '@/teamStatus'
+import { MAX_PAGE, soonestFirst, teamStatus, teamView } from '@/teamStatus'
 
 interface Team {
   team_id: string
@@ -37,15 +37,20 @@ const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Team> | null>(null)
 const phone = usePhone()
 const tablet = useTablet()
-const options = [{ value: '', label: '全部' }, ...Object.entries(teamStatus).map(([value, s]) => ({ value, label: s.label }))]
+// 要留意的靠前：手机上只露得出前几个
+const STATUS_ORDER = ['0', 'timeout', '1', '3', '2']
+const options = [{ value: '', label: '全部' }, ...STATUS_ORDER.map((value) => ({ value, label: teamStatus[value].label }))]
 const expanded = ref<string | null>(null)
+/** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
+const shownStatus = ref('')
 const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
 
 const { loading, error, load: fetchList } = useLoader(
-  () => api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`),
+  () => api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: String(status.value === '0' ? MAX_PAGE : 20), status: status.value, keyword: keyword.value.trim() })}`),
   (d) => {
-    data.value = d
+    data.value = status.value === '0' ? { ...d, list: soonestFirst(d.list) } : d
+    shownStatus.value = status.value
     // 成员是按队伍单独查的，列表换新了也重新查展开的那一个
     const open = expanded.value
     members.value = open && members.value[open] ? { [open]: members.value[open] } : {}
@@ -95,6 +100,9 @@ const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
 onBeforeUnmount(() => window.clearInterval(ticker))
 const view = (t: Team) => teamView(t, now.value)
 
+const soonCount = computed(() => data.value?.list.filter((t) => view(t).soon).length ?? 0)
+const partial = computed(() => !!data.value && data.value.total > data.value.list.length)
+
 /** 清掉筛选条件，回到全部 */
 function reset() {
   status.value = ''
@@ -138,6 +146,9 @@ useQueryChange(() => {
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
+    <p v-if="shownStatus === '0' && data.list.length > 1" class="order-note">
+      {{ partial ? '这一页里先到期的排前面' : '先到期的排前面' }}<template v-if="soonCount">，<b>{{ soonCount }} 个半小时内到期</b></template>
+    </p>
     <!-- 手机：一队一行，点开看成员 -->
     <div v-if="phone" class="feed" :aria-busy="loading">
       <ul>
@@ -270,6 +281,14 @@ useQueryChange(() => {
 <style scoped>
 .search {
   width: 220px;
+}
+.order-note {
+  margin: 0 0 10px;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+.order-note b {
+  color: var(--danger);
 }
 .progress {
   position: relative;

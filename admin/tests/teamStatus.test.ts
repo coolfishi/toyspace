@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { remainText, teamView } from '@/teamStatus'
+import { remainText, soonestFirst, teamView } from '@/teamStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const team = (status: number, lock: number, paid: number, minutes: number) => ({
@@ -31,4 +31,10 @@ describe('队伍现在怎么样', () => {
     const M = 60_000
     expect([0.5, 8, 60, 125, 1440, 1500].map((m) => remainText(m * M))).toEqual(['不到 1 分钟', '8 分钟', '1 小时', '2 小时 5 分', '1 天', '1 天 1 小时'])
   })
+})
+
+it('还在拼的按截止时间排，不改动原来的列表', () => {
+  const list = [team(0, 1, 1, 300), team(0, 2, 2, 8), team(0, 3, 3, 90)]
+  expect(soonestFirst(list).map((t) => t.lock_count)).toEqual([2, 3, 1])
+  expect(list[0].lock_count).toBe(1)
 })

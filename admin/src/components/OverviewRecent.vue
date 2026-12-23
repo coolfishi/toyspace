@@ -4,7 +4,7 @@ import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import { orderView } from '@/orderStatus'
-import { teamView } from '@/teamStatus'
+import { MAX_PAGE, soonestFirst, teamView } from '@/teamStatus'
 import { cacheGeneration, recall, remember } from '@/pageCache'
 
 /** 概览下半屏：最近的订单和还在拼的队伍。各自加载，一边失败不影响另一边 */
@@ -36,11 +36,12 @@ interface Block<T> {
 const orders = reactive<Block<Order>>({ rows: null, error: '' }) as Block<Order>
 const teams = reactive<Block<Team>>({ rows: null, error: '' }) as Block<Team>
 
-async function load<T>(block: Block<T>, path: string, size: number, quiet = false) {
+async function load<T>(block: Block<T>, path: string, size: number, quiet = false, sort?: (list: T[]) => T[]) {
   if (!quiet) block.error = ''
   const born = cacheGeneration()
   try {
-    block.rows = (await api<Page<T>>(path)).list.slice(0, size)
+    const { list } = await api<Page<T>>(path)
+    block.rows = (sort ? sort(list) : list).slice(0, size)
     remember(path, block.rows, born)
     block.error = ''
   } catch (e) {
@@ -49,9 +50,9 @@ async function load<T>(block: Block<T>, path: string, size: number, quiet = fals
   }
 }
 const ordersPath = '/orders?page=1&pageSize=6'
-const teamsPath = '/teams?page=1&pageSize=5&status=0'
+const teamsPath = `/teams?page=1&pageSize=${MAX_PAGE}&status=0`
 const loadOrders = (quiet = false) => load(orders, ordersPath, 6, quiet)
-const loadTeams = (quiet = false) => load(teams, teamsPath, 3, quiet)
+const loadTeams = (quiet = false) => load(teams, teamsPath, 3, quiet, soonestFirst)
 
 onMounted(() => {
   // 刚看过：先显示上次的；上面的数字更新完会接着叫这里更新
