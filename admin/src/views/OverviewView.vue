@@ -9,6 +9,7 @@ import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
 import { activityAlerts, type ActivityLike } from '@/activityStatus'
 import { buyerImpact } from '@/switches'
+import { findStuck } from '@/stuckOrders'
 import { usePhone } from '@/media'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
@@ -29,6 +30,14 @@ const data = ref<Overview | null>(null)
 /** 活动这边要提醒的；没查到就不提，不影响别的数字 */
 const plan = ref<ReturnType<typeof activityAlerts> | null>(null)
 
+/** 付了款却卡住的订单：另外查，不拖慢上面的数字；没查到就留着上次的 */
+const stuck = ref<Awaited<ReturnType<typeof findStuck>> | null>(null)
+const checkStuck = () => findStuck(api).then((r) => (stuck.value = r)).catch(() => undefined)
+/** 只有一笔就直接看它的链路，多笔去列表里找标红的 */
+const stuckTo = computed(() =>
+  stuck.value?.ids.length === 1 ? { path: '/trace', query: { orderId: stuck.value.ids[0] } } : { path: '/orders', query: { status: 'PAY_SUCCESS' } },
+)
+
 const recent = ref<InstanceType<typeof OverviewRecent> | null>(null)
 // 概览常开着看，每分钟更新一次
 const { loading, error, load } = useLoader(
@@ -37,6 +46,7 @@ const { loading, error, load } = useLoader(
     data.value = d
     plan.value = activities && activityAlerts(activities, d.skuCount, Date.now())
     recent.value?.refresh()
+    void checkStuck()
   },
   { every: 60_000, cacheKey: () => 'overview' },
 )
@@ -159,7 +169,7 @@ onMounted(load)
           <p v-else class="none">今天还没有订单。</p>
         </section>
 
-        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies || plan?.dead || plan?.singleOnly }" aria-labelledby="att-title">
+        <section class="attention todo" :class="{ urgent: data.pendingRefunds || data.failedNotifies || stuck?.ids.length || plan?.dead || plan?.singleOnly }" aria-labelledby="att-title">
           <h2 id="att-title">需要处理</h2>
           <ul>
             <li>
@@ -172,6 +182,12 @@ onMounted(load)
               <RouterLink :to="{ path: '/notify', query: { status: '3' } }" class="row">
                 <span>发送失败的通知</span>
                 <span class="num count" :class="{ zero: !data.failedNotifies }">{{ fmtCount(data.failedNotifies) }}</span>
+              </RouterLink>
+            </li>
+            <li v-if="stuck?.ids.length">
+              <RouterLink :to="stuckTo" class="row">
+                <span>付了款却卡住的订单<template v-if="stuck.partial">，<span class="keep">只查了最近的</span></template></span>
+                <span class="num count">{{ fmtCount(stuck.ids.length) }}</span>
               </RouterLink>
             </li>
             <li v-if="plan?.dead">
