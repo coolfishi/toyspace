@@ -31,7 +31,7 @@ const { loading, error, load } = useLoader(
     data.value = d
     recent.value?.refresh()
   },
-  { every: 60_000 },
+  { every: 60_000, cacheKey: () => 'overview' },
 )
 
 const paid = computed(() => {

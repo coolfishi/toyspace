@@ -59,6 +59,7 @@ const { loading, error, load: fetchList } = useLoader(
   (d) => {
     data.value = d
   },
+  { cacheKey: () => JSON.stringify(['notify', ...[page.value, status.value]]) },
 )
 
 async function load() {

@@ -4,6 +4,7 @@ import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import { orderStatuses } from '@/orderStatus'
+import { cacheGeneration, recall, remember } from '@/pageCache'
 
 /** 概览下半屏：最近的订单和还在拼的队伍。各自加载，一边失败不影响另一边 */
 interface Order {
@@ -34,20 +35,27 @@ const teams = reactive<Block<Team>>({ rows: null, error: '' }) as Block<Team>
 
 async function load<T>(block: Block<T>, path: string, size: number, quiet = false) {
   if (!quiet) block.error = ''
+  const born = cacheGeneration()
   try {
     block.rows = (await api<Page<T>>(path)).list.slice(0, size)
+    remember(path, block.rows, born)
     block.error = ''
   } catch (e) {
     // 悄悄更新没成功：有旧数据就留着
     if (!quiet || !block.rows) block.error = e instanceof Error ? e.message : '加载失败'
   }
 }
-const loadOrders = (quiet = false) => load(orders, '/orders?page=1&pageSize=6', 6, quiet)
-const loadTeams = (quiet = false) => load(teams, '/teams?page=1&pageSize=5&status=0', 3, quiet)
+const ordersPath = '/orders?page=1&pageSize=6'
+const teamsPath = '/teams?page=1&pageSize=5&status=0'
+const loadOrders = (quiet = false) => load(orders, ordersPath, 6, quiet)
+const loadTeams = (quiet = false) => load(teams, teamsPath, 3, quiet)
 
 onMounted(() => {
-  loadOrders()
-  loadTeams()
+  // 刚看过：先显示上次的；上面的数字更新完会接着叫这里更新
+  orders.rows = recall<Order[]>(ordersPath)?.data ?? null
+  teams.rows = recall<Team[]>(teamsPath)?.data ?? null
+  if (!orders.rows) loadOrders()
+  if (!teams.rows) loadTeams()
 })
 defineExpose({
   refresh() {

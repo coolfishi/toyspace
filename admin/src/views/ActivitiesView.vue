@@ -72,6 +72,7 @@ const { loading, error, load } = useLoader(
   (d) => {
     ;[activities.value, discounts.value] = d
   },
+  { cacheKey: () => 'activities' },
 )
 
 // ---- 活动编辑 ----

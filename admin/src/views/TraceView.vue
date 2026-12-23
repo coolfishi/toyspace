@@ -6,6 +6,7 @@ import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import CopyId from '@/components/CopyId.vue'
 import { useLoader } from '@/loader'
+import { cacheGeneration, recall, remember } from '@/pageCache'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -78,6 +79,7 @@ const { loading, error, load, reset } = useLoader(
     timeline.value = d.line
   },
   {
+    cacheKey: () => `trace:${current}`,
     onError(e) {
       canRetry.value = !(e instanceof NotFound)
       if (!canRetry.value && !recent.value) loadRecent()
@@ -123,10 +125,13 @@ watch(
 
 /** 起始页列出最近几笔订单，点一下就能查；取不到就不显示，不影响手动查询 */
 async function loadRecent() {
+  recent.value ??= recall<TraceOrder[]>('trace-recent')?.data ?? null
+  const born = cacheGeneration()
   try {
     recent.value = (await api<Page<TraceOrder>>('/orders?page=1&pageSize=5')).list.slice(0, 5)
+    remember('trace-recent', recent.value, born)
   } catch {
-    recent.value = []
+    recent.value ??= []
   }
 }
 

@@ -57,6 +57,7 @@ const { loading, error, load: fetchList } = useLoader(
     members.value = open && members.value[open] ? { [open]: members.value[open] } : {}
     if (open && members.value[open]) loadMembers(open)
   },
+  { cacheKey: () => JSON.stringify(['teams', ...[page.value, status.value, keyword.value.trim()]]) },
 )
 
 async function load() {

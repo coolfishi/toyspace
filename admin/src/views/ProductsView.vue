@@ -68,6 +68,7 @@ const { loading, error, load } = useLoader(
   (d) => {
     ;[rows.value, activities.value] = d
   },
+  { cacheKey: () => 'products' },
 )
 
 function create() {

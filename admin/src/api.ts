@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { forgetAll } from './pageCache'
 
 const TOKEN_KEY = 'toyspace.admin.token'
 
@@ -29,6 +30,7 @@ export function setToken(token: string, username: string) {
 }
 
 export function clearToken() {
+  forgetAll()
   session.token = ''
   try {
     localStorage.removeItem(TOKEN_KEY)
@@ -56,6 +58,8 @@ export function handleUnauthorized(fn: () => void) {
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const writes = !!init.method && init.method !== 'GET' && path !== '/login'
   const unsureText = '没有等到服务器的结果，可能已经生效。请刷新页面核对，再决定要不要重试。'
+  // 有改动，记着的页面数据都不算数了；改动前后发出的查询也不记
+  if (writes) forgetAll()
   let res: Response
   try {
     res = await fetch(`/api/admin${path}`, {
@@ -71,6 +75,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     const timeout = e instanceof DOMException && e.name === 'TimeoutError'
     if (timeout && writes) throw new AdminError(unsureText, 0, true)
     throw new AdminError(timeout ? '请求超时，请重试。' : '无法连接服务，请检查网络。', 0)
+  } finally {
+    if (writes) forgetAll()
   }
   let payload: { code?: string; info?: string; data?: T } = {}
   try {

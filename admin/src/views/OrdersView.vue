@@ -52,6 +52,7 @@ const { loading, error, load: fetchList } = useLoader(
   (d) => {
     data.value = d
   },
+  { cacheKey: () => JSON.stringify(['orders', ...[page.value, status.value, keyword.value.trim()]]) },
 )
 
 async function load() {

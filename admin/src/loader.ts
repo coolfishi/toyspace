@@ -1,4 +1,5 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { cacheGeneration, recall, remember } from './pageCache'
 
 /** 顶栏上的“几点更新 · 刷新”，由当前页面登记 */
 export const freshness = reactive<{ at: number; busy: boolean; failed: boolean; run: (() => void) | null }>({
@@ -15,11 +16,14 @@ interface Options {
   stale?: number
   /** 整块报错时调用 */
   onError?: (e: unknown) => void
+  /** 这次查询的唯一名字。给了就记住结果：再打开页面时先显示上次的，再悄悄更新 */
+  cacheKey?: () => string
 }
 
 /**
  * 页面数据的加载：
  * - load：换条件、翻页时用，出错整块提示；
+ * - 刚看过的页面再打开：先显示上次的结果，同时悄悄更新；
  * - 悄悄更新：放久了回来、点顶栏刷新时用，失败就留着原来的数据。
  * 连着点筛选时，先发的请求后回来也不会盖掉新结果。
  */
@@ -30,6 +34,8 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
 
   async function run(quiet: boolean) {
     const mine = ++seq
+    const key = options.cacheKey?.()
+    const born = cacheGeneration()
     if (quiet) freshness.busy = true
     else {
       loading.value = true
@@ -38,6 +44,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     try {
       const data = await fetcher()
       if (mine !== seq) return
+      if (key) remember(key, data, born)
       apply(data)
       error.value = ''
       freshness.at = Date.now()
@@ -55,6 +62,20 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
         freshness.busy = false
       }
     }
+  }
+
+  /** 只有打开页面后的第一次用上次的结果；之后换条件、保存完重新加载都直接查 */
+  let opening = true
+  async function load() {
+    const hit = opening && options.cacheKey ? recall<T>(options.cacheKey()) : undefined
+    opening = false
+    if (!hit) return run(false)
+    apply(hit.data)
+    loading.value = false
+    error.value = ''
+    freshness.at = hit.at
+    freshness.failed = false
+    void run(true)
   }
 
   /** 丢掉还没回来的请求，回到什么都没查的状态 */
@@ -101,5 +122,5 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     clearInterval(timer)
   })
 
-  return { loading, error, load: () => run(false), refresh, reset }
+  return { loading, error, load, refresh, reset }
 }
