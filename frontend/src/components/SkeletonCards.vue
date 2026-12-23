@@ -78,7 +78,7 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
 
 .as-team .card {
   grid-template-columns: minmax(0, 1fr);
-  height: 80px;
+  height: 82px;
 }
 
 .as-team .lines i:first-of-type {
@@ -178,7 +178,12 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
 /* 和 TeamItem 窄栏时的上下排一样高 */
 @media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
   .as-team .card {
-    height: 97px;
+    height: 86px;
+  }
+}
+@media (max-width: 345px) {
+  .as-team .card {
+    height: 107px;
   }
 }
 </style>

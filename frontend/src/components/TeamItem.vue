@@ -38,7 +38,7 @@ const blockedLabel = computed(() => {
 
 <template>
   <li class="team" :class="{ inactive: expired || full }">
-    <div class="seats" role="img" :aria-label="`${team.lockCount} / ${team.targetCount} 人`">
+    <div class="seats" :class="{ crowd }" role="img" :aria-label="`${team.lockCount} / ${team.targetCount} 人`">
       <span
         v-for="i in crowd ? 0 : team.targetCount"
         :key="i"
@@ -49,23 +49,22 @@ const blockedLabel = computed(() => {
       <span v-if="crowd" class="gauge" aria-hidden="true"><i :style="{ width: `${(team.lockCount / team.targetCount) * 100}%` }" /></span>
       <span v-if="crowd" class="num" aria-hidden="true">{{ team.lockCount }}/{{ team.targetCount }}</span>
     </div>
-    <div class="info">
-      <p class="owner">
-        {{ team.isMine ? '我的拼团' : `${team.ownerLabel} 的拼团` }}
-        <span v-if="tag" class="tag">{{ tag }}</span>
-      </p>
-      <p class="meta">
-        <template v-if="done">人已凑齐，拼团成功</template>
-        <template v-else-if="expired">拼团已结束</template>
-        <template v-else-if="full">名额已满，等待付款</template>
-        <template v-else>
-          还差 <strong>{{ left }}</strong> 人，剩余
-          <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
-            formatCountdown(remaining)
-          }}</time>
-        </template>
-      </p>
-    </div>
+    <!-- 先说还差几人，谁开的团放小字 -->
+    <p class="left">
+      <template v-if="done">拼团成功</template>
+      <template v-else-if="expired">拼团已结束</template>
+      <template v-else-if="full">名额已满，等待付款</template>
+      <span v-else class="keep">还差 <strong>{{ left }}</strong> 人</span>
+      <span v-if="tag" class="tag">{{ tag }}</span>
+    </p>
+    <p class="meta">
+      <span v-if="team.isMine" class="mine">我的团</span>
+      <span v-else>{{ team.ownerLabel }} 的团</span>
+      <span v-if="!done && !expired && !full"
+        >剩余
+        <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{ formatCountdown(remaining) }}</time></span
+      >
+    </p>
     <button v-if="canInvite" type="button" class="btn btn-small btn-secondary" @click="$emit('invite', team)">邀请朋友</button>
     <button
       v-else
@@ -90,7 +89,7 @@ const blockedLabel = computed(() => {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 16px);
   align-items: center;
-  gap: 16px;
+  gap: 2px 16px;
   min-height: 80px;
   padding: 12px 0 12px 18px;
   border-radius: 12px;
@@ -100,6 +99,8 @@ const blockedLabel = computed(() => {
 }
 
 .team .btn {
+  grid-column: 3;
+  grid-row: 1 / 3;
   justify-self: center;
 }
 
@@ -109,11 +110,16 @@ const blockedLabel = computed(() => {
 }
 
 .seats {
+  grid-row: 1 / 3;
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
   /* 大团每行 5 格，不把后面的文字和按钮挤出去 */
   max-width: 106px;
+}
+.seats.crowd {
+  display: grid;
+  gap: 2px;
 }
 
 .seat {
@@ -179,9 +185,18 @@ const blockedLabel = computed(() => {
   border-color: var(--plinth-deep);
 }
 
-.owner {
+.left {
+  align-self: end;
   font-weight: 900;
-  font-size: var(--t-sm);
+}
+
+.keep {
+  white-space: nowrap;
+}
+
+.left strong {
+  color: var(--violet);
+  font-size: 1.15em;
 }
 
 .tag {
@@ -198,12 +213,13 @@ const blockedLabel = computed(() => {
 }
 
 .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+  align-self: start;
   font-size: var(--t-xs);
   color: var(--graphite);
-}
-
-.meta strong {
-  color: var(--violet);
 }
 
 .countdown {
@@ -213,28 +229,45 @@ const blockedLabel = computed(() => {
   color: var(--ink);
 }
 
+.mine {
+  color: var(--violet);
+  font-weight: 700;
+}
+
 .countdown.soon {
   color: var(--danger);
 }
 
-/* 小屏手机，以及平板竖屏、手机横屏的窄右栏：座位和文字上下排 */
+/* 小屏手机，以及平板竖屏、手机横屏的窄右栏：谁开的、剩多久放到第二行 */
 @media (max-width: 420px), (min-width: 721px) and (max-width: 860px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
   .team {
     --stub: 7.25rem;
-    grid-template-columns: minmax(0, 1fr) calc(var(--stub) - 12px);
-    gap: 6px 12px;
+    grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 12px);
+    gap: 6px 10px;
     padding-left: 14px;
   }
   .seats {
     grid-row: 1;
   }
-  .info {
-    grid-row: 2;
+  .left {
+    align-self: center;
+  }
+  .meta {
+    grid-column: 1 / 3;
   }
   .team .btn {
-    grid-column: 2;
-    grid-row: 1 / 3;
     padding: 0 12px;
+  }
+  .gauge {
+    width: 72px;
+  }
+}
+
+/* 最窄的手机：座位每行三格，给“还差几人”留够一行 */
+@media (max-width: 345px) {
+  .seats,
+  .gauge {
+    max-width: 62px;
   }
 }
 </style>

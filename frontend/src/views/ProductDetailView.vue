@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
 import PriceTag from '@/components/PriceTag.vue'
@@ -28,7 +28,7 @@ import { code39 } from '@/utils/code39'
 import { characterName, formatCountdown, formatPrice } from '@/utils/format'
 import { type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
-import { isJoinable, mergeTeams } from '@/utils/teamList'
+import { foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ goodsId: string }>()
@@ -184,7 +184,7 @@ async function withTeams(info: MarketInfo, ids: (string | null | undefined)[]): 
       /* 补不上就只显示接口给的 */
     }
   }
-  return { ...info, teams: invitedFirst([...extra, ...info.teams]) }
+  return { ...info, teams: rankTeams([...extra, ...info.teams], wantedId.value) }
 }
 
 /** 未登录也能看到正在进行的团：和首页用同一个公开接口，挑出这件商品的；null 表示不确定，只显示登录提示 */
@@ -198,7 +198,10 @@ async function loadPublicTeams(quiet = false) {
   const show = (all: ActiveTeam[]) => {
     const mine = all.filter((t) => t.productId === id)
     // 列表取满了却没有这件商品，不能断定没人开团
-    publicTeams.value = mine.length || all.length < PUBLIC_LIMIT ? invitedFirst(mine) : null
+    if (!mine.length && all.length >= PUBLIC_LIMIT) publicTeams.value = null
+    // 正在看的留在原位，只换人数
+    else if (quiet && publicTeams.value?.length) publicTeams.value = mergeTeams(publicTeams.value, mine, { teams: mine, complete: all.length < PUBLIC_LIMIT }) as ActiveTeam[]
+    else publicTeams.value = rankTeams(mine, wantedId.value)
   }
   if (!quiet) {
     publicTeams.value = null
@@ -218,6 +221,20 @@ async function loadPublicTeams(quiet = false) {
     /* 拿不到就显示登录提示 */
   }
 }
+
+/** 团多时先收着，点一下再全部列出来 */
+const teamsOpen = ref(false)
+watch(() => props.goodsId, () => (teamsOpen.value = false))
+const allTeams = computed<Team[]>(() => (state.value === 'login' ? publicTeams.value : market.value?.teams) ?? [])
+const shownTeams = computed(() => foldTeams(allTeams.value, teamsOpen.value))
+/** 展开后接着停在新出来的第一个团上，键盘和读屏不用从头找 */
+async function openTeams() {
+  const at = shownTeams.value.length
+  teamsOpen.value = true
+  await nextTick()
+  teamsSection.value?.querySelectorAll<HTMLElement>('.team')[at]?.querySelector('button')?.focus({ preventScroll: true })
+}
+const foldedCount = computed(() => allTeams.value.length - shownTeams.value.length)
 
 /** 静默刷新拼团状态（下单后、有队伍到期、准备参团时），失败不打断用户 */
 async function refreshMarket() {
@@ -570,7 +587,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <template v-if="state === 'ready' && market">
             <ul v-if="market.teams.length" class="teams">
               <TeamItem
-                v-for="t in market.teams"
+                v-for="t in shownTeams"
                 :key="t.teamId"
                 :team="t"
                 :busy="checkoutOpen"
@@ -583,7 +600,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </template>
           <ul v-else-if="state === 'login' && publicTeams?.length" class="teams">
             <TeamItem
-              v-for="t in publicTeams"
+              v-for="t in shownTeams"
               :key="t.teamId"
               :team="t"
               :tag="t.teamId === wantedId ? wantedLabel : undefined"
@@ -597,7 +614,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <p v-else-if="state === 'closed'" class="empty-teams">有活动时，正在进行的拼团会显示在这里。</p>
           <SkeletonCards v-else-if="state === 'loading' || state === 'idle'" kind="team" :count="2" label="正在加载拼团" />
           <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
-        </section>
+          <button v-if="foldedCount > 0 && (state === 'ready' || state === 'login')" type="button" class="btn btn-secondary more-teams" @click="openTeams">再看 {{ foldedCount }} 个拼团</button>
+      </section>
       </div>
     </div>
 
@@ -1187,6 +1205,11 @@ h1 {
   font-size: clamp(1.75rem, 3vw, 2.25rem);
   line-height: 1;
   margin-bottom: 18px;
+}
+
+.more-teams {
+  width: 100%;
+  margin-top: 12px;
 }
 
 .teams {

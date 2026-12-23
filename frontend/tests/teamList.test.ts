@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Team } from '@/types'
-import { fillSlots, mergeTeams } from '@/utils/teamList'
+import { fillSlots, foldTeams, mergeTeams, rankTeams } from '@/utils/teamList'
 
 const NOW = 1_800_000_000_000
 const H = 3_600_000
@@ -60,5 +60,24 @@ describe('首页拼团的位置', () => {
     expect(ids(fillSlots(before, fresh, 4, 'B', NOW))).toBe('EBFG')
     expect(ids(fillSlots([team('B', { validEndTime: NOW })], fresh, 4, 'B', NOW))).toBe('EFGH')
     expect(ids(fillSlots([], fresh, 4, null, NOW))).toBe('EFGH')
+  })
+})
+
+describe('第一次显示的顺序', () => {
+  it('想看的、自己的在前，然后差人少的；只差一人的先救快到期的，其余剩得久的在前', () => {
+    const list = [
+      team('A', { validEndTime: NOW + H }),
+      team('B', { validEndTime: NOW + 5 * H }),
+      team('C', { lockCount: 2, validEndTime: NOW + 5 * H }),
+      team('D', { lockCount: 2, validEndTime: NOW + H }),
+      team('E', { isMine: true }),
+      team('F'),
+    ]
+    expect(ids(rankTeams(list, 'F'))).toBe('FEDCBA')
+  })
+  it('超过四个才收起，收起时留三个', () => {
+    expect(foldTeams([1, 2, 3, 4], false)).toHaveLength(4)
+    expect(foldTeams([1, 2, 3, 4, 5], false)).toEqual([1, 2, 3])
+    expect(foldTeams([1, 2, 3, 4, 5], true)).toHaveLength(5)
   })
 })
