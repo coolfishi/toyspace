@@ -97,22 +97,29 @@ function openOwn() {
   emit('open-own')
 }
 
+/** 确认前先说这一下的结果，其余的放小字 */
 const copy = computed(() => {
   switch (props.request?.type) {
     case 'single':
-      return { title: '确认单独购买', action: '确认购买', note: '按原价购买，不参与拼团。' }
+      return { title: '确认单独购买', action: '确认购买', lead: '按原价购买，不用等人凑齐' }
     case 'join':
       return {
         title: '确认参与拼团',
         action: '确认参团',
-        note: team.value
-          ? `加入 ${team.value.ownerLabel} 的拼团，${leftAfterMe.value > 0 ? `你加入后还差 ${leftAfterMe.value} 人` : '你正好补上最后一个名额'}。`
-          : '加入这个拼团。',
+        lead: !team.value ? '加入这个拼团' : leftAfterMe.value > 0 ? `你加入后还差 ${leftAfterMe.value} 人` : '你正好补上最后一个名额',
       }
     default:
-      return { title: '确认发起拼团', action: '确认开团', note: '付款后拼团开始计时，人齐即成团。' }
+      return {
+        title: '确认发起拼团',
+        action: '确认开团',
+        lead: props.targetCount && props.targetCount > 1 ? `再有 ${props.targetCount - 1} 人加入就成团` : '人齐就成团',
+      }
   }
 })
+const joinLeft = computed(() => (props.request?.type === 'join' && team.value ? team.value.validEndTime - now.value : 0))
+const saved = computed(() =>
+  props.request?.type === 'single' || refused.value ? 0 : props.market.originalPrice - props.market.payPrice,
+)
 
 // 到没到期单独算，免得每秒都把结果重画一遍
 const expired = computed(() => !!paidOrder.value && teamEnded(paidOrder.value, now.value))
@@ -345,6 +352,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       :name="characterName(product)"
       :sub="product.size.replace(/（.*?）/g, '')"
       :price="amount"
+      :saved="phase === 'confirm' ? saved : 0"
       :tone="request?.type === 'single' || refused ? 'ink' : 'violet'"
     />
 
@@ -353,14 +361,22 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
       <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
       <p v-else-if="teamGone" class="gone" role="alert"><strong>{{ teamGone }}</strong>可以自己开一团，价格一样，再喊朋友来凑齐。</p>
-      <div v-else class="plan" :class="{ seated: showSeats }">
+      <div v-else class="plan" :class="{ seated: showSeats, many: showSeats && seats!.total > 3 }">
         <SeatRow v-if="seats && showSeats" v-bind="seats" />
         <div>
-          <p>{{ copy.note }}</p>
-          <p v-if="request?.type !== 'single'" class="refund">到期没凑齐，付的钱原路退回。</p>
+          <p class="lead">{{ copy.lead }}</p>
+          <p v-if="team && joinLeft > 0" class="fact" :class="{ soon: endsSoon(joinLeft) }">
+            <span>{{ team.ownerLabel }} 的团</span>
+            <span>{{ endsSoon(joinLeft) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(joinLeft) }}</span></span>
+          </p>
+          <!-- 时限从下单算起，不是付款后 -->
+          <p v-if="request?.type === 'open'" class="fact">点了确认就开始计时，到期没凑齐原路退款。</p>
+          <p v-else-if="request?.type === 'join'" class="fact">
+            {{ joinLeft > 0 && endsSoon(joinLeft) ? '付款也要赶在到期前，没成团原路退款。' : '到期没凑齐，付的钱原路退回。' }}
+          </p>
         </div>
       </div>
-      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused" class="hint">确认后会打开支付页面，请在新页面完成付款。</p>
+      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused" class="hint">确认后在新打开的页面付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">
@@ -479,15 +495,41 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   height: 45px;
 }
 
-.plan .refund {
+.plan .lead {
+  font-weight: 700;
+}
+
+.plan .fact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
   margin-top: 2px;
   font-size: var(--t-sm);
   color: var(--graphite);
 }
 
+.fact .num {
+  font-size: 1.0625rem;
+  color: var(--ink);
+}
+
+.fact.soon > :last-child,
+.fact.soon .num {
+  color: var(--danger);
+}
+
 /* 位置多时排在文字上面 */
 @media (max-width: 480px) {
   .plan.seated {
+    grid-template-columns: 1fr;
+    justify-items: start;
+    gap: 10px;
+  }
+}
+
+@media (min-width: 481px) and (min-height: 501px) {
+  .plan.many {
     grid-template-columns: 1fr;
     justify-items: start;
     gap: 10px;
