@@ -20,6 +20,7 @@ import { categoryName, copyrightNotice, findProduct, products } from '@/data/pro
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
+import { recall, remember } from '@/utils/pageCache'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
 import { characterName, formatCountdown, formatPrice } from '@/utils/format'
@@ -72,6 +73,13 @@ async function loadMarket() {
     loadPublicTeams()
     return
   }
+  const id = props.goodsId
+  const seen = seenMarket(id)
+  if (seen) {
+    market.value = seen
+    state.value = 'ready'
+    return updateSeen(id)
+  }
   state.value = 'loading'
   try {
     const info = await api.getMarket(props.goodsId, session.user)
@@ -89,6 +97,40 @@ async function loadMarket() {
     }
   }
 }
+
+/** 上次看到的价格和队伍。想看的团当时没查过、也不在里面，就老实等，免得先说“没找到” */
+function seenMarket(id: string): MarketInfo | undefined {
+  const any = recall<MarketInfo>(`market:${id}`)
+  if (!wantedId.value || any?.teams.some((t) => t.teamId === wantedId.value)) return any
+  return recall<MarketInfo>(`market:${id}:${wantedId.value}`)
+}
+
+/** 刚看过这件商品：已经显示着上次的价格和队伍，去换成最新的 */
+const outdated = ref(false)
+async function updateSeen(id: string) {
+  outdated.value = false
+  try {
+    const info = await withTeams(await api.getMarket(id, session.user), [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null])
+    if (id === props.goodsId) market.value = info
+  } catch (e) {
+    if (id !== props.goodsId) return
+    if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
+    // 活动这会儿已经关了：不能再留着旧价格
+    if (isApiError(e) && closedCodes.includes(e.code ?? '')) {
+      loadError.value = errorMessage(e)
+      state.value = 'closed'
+      return
+    }
+    outdated.value = true
+    toast.show('没能更新，显示的是刚才的价格和拼团。', 'error')
+  }
+}
+// 每次拿到新的都记下，返回时先用它
+watch(market, (m) => {
+  if (!m) return
+  remember(`market:${m.productId}`, m)
+  if (wantedId.value) remember(`market:${m.productId}:${wantedId.value}`, m)
+})
 
 // 从朋友的邀请链接进来：地址里带着队伍号
 const invite = useInvite()
@@ -138,13 +180,21 @@ const publicTeams = ref<ActiveTeam[] | null>(null)
 
 async function loadPublicTeams(quiet = false) {
   const id = props.goodsId
-  if (!quiet) publicTeams.value = null
-  try {
-    const all = await api.listActiveTeams(PUBLIC_LIMIT)
-    if (id !== props.goodsId || !all) return
+  const show = (all: ActiveTeam[]) => {
     const mine = all.filter((t) => t.productId === id)
     // 列表取满了却没有这件商品，不能断定没人开团
     publicTeams.value = mine.length || all.length < PUBLIC_LIMIT ? invitedFirst(mine) : null
+  }
+  if (!quiet) {
+    publicTeams.value = null
+    const seen = recall<ActiveTeam[]>('public-teams')
+    if (seen && (!wantedId.value || seen.some((t) => t.teamId === wantedId.value))) show(seen)
+  }
+  try {
+    const all = await api.listActiveTeams(PUBLIC_LIMIT)
+    if (id !== props.goodsId || !all) return
+    remember('public-teams', all)
+    show(all)
   } catch {
     /* 拿不到就显示登录提示 */
   }
@@ -228,6 +278,7 @@ function onCheckoutChanged() {
 watch([() => props.goodsId, wantedId], loadMarket, { immediate: true })
 useBackOnline(() => {
   if (state.value === 'error') loadMarket()
+  else if (outdated.value && state.value === 'ready') updateSeen(props.goodsId)
 })
 useFreshOnReturn(() => {
   if (state.value === 'ready') refreshMarket()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
@@ -20,6 +20,7 @@ import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import { maskUserId } from '@/services/demo/demoApi'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
+import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, orderStatusView } from '@/utils/format'
@@ -32,10 +33,18 @@ const toast = useToastStore()
 const route = useRoute()
 const router = useRouter()
 
-const orders = ref<Order[]>([])
-const lastId = ref<string | null>(null)
-const hasMore = ref(false)
-const state = ref<'loading' | 'ready' | 'error'>('loading')
+// 从商品页返回时先显示刚才的列表（包括“加载更多”出来的），滚动位置才回得去；随后悄悄换新
+interface SeenOrders {
+  orders: Order[]
+  lastId: string | null
+  hasMore: boolean
+  toggled: Set<string>
+}
+const seen = recall<SeenOrders>('orders')
+const orders = ref<Order[]>(seen?.orders ?? [])
+const lastId = ref<string | null>(seen?.lastId ?? null)
+const hasMore = ref(seen?.hasMore ?? false)
+const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')
 const loadingMore = ref(false)
 const loadError = ref('')
 const moreError = ref('')
@@ -134,7 +143,7 @@ async function settleCashier(action: 'confirm' | 'cancel') {
 }
 
 // 拼团进度面板：拼团中的订单默认展开，其余按需点开
-const toggled = ref(new Set<string>())
+const toggled = ref(seen?.toggled ?? new Set<string>())
 function teamOpenByDefault(o: Order) {
   return o.team?.state === 'open' && o.status !== 'CLOSE'
 }
@@ -173,8 +182,26 @@ async function loadFirst() {
   }
 }
 
+/** 显示着刚才的列表，去换成最新的；换不成就说一声 */
+const outdated = ref(false)
+async function refreshSeen() {
+  try {
+    await refreshLoaded()
+    outdated.value = false
+  } catch (e) {
+    if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
+    outdated.value = true
+    toast.show('没能更新，显示的是刚才的订单。', 'error')
+  }
+}
+onBeforeUnmount(() => {
+  if (state.value !== 'ready' || !session.user) return
+  remember('orders', { orders: orders.value, lastId: lastId.value, hasMore: hasMore.value, toggled: toggled.value } satisfies SeenOrders)
+})
+
 useBackOnline(() => {
   if (state.value === 'error') loadFirst()
+  else if (outdated.value) refreshSeen()
 })
 
 useFreshOnReturn(() => {
@@ -309,7 +336,7 @@ const suggestions = computed(() => {
 onMounted(async () => {
   // 支付宝带回来的一长串参数用完就从地址栏去掉
   if (returned) router.replace({ path: route.path })
-  await loadFirst()
+  await (seen && !justPaid.value ? refreshSeen() : loadFirst())
   if (needsWatching.value) watcher.start()
 })
 </script>

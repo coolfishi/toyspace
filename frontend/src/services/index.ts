@@ -1,3 +1,4 @@
+import { forgetAll } from '@/utils/pageCache'
 import { safeLocalStorage } from '@/utils/storage'
 import { appConfig } from '@/config/env'
 import type { Order } from '@/types'
@@ -50,7 +51,17 @@ export function withXray(inner: ShopApi): ShopApi {
   return wrapped
 }
 
-export const api: ShopApi = withXray(demo ?? createLiveApi(appConfig))
+/** 会改动订单和拼团的操作：成功、失败都让记着的页面内容作废 */
+export function withForget(inner: ShopApi): ShopApi {
+  const wrapped = { ...inner } as ShopApi
+  for (const key of ['checkout', 'settleDemoPayment', 'refund', 'repay'] as const) {
+    const fn = inner[key] as (...a: unknown[]) => Promise<unknown>
+    ;(wrapped as unknown as Record<string, unknown>)[key] = (...args: unknown[]) => fn.apply(inner, args).finally(forgetAll)
+  }
+  return wrapped
+}
+
+export const api: ShopApi = withForget(withXray(demo ?? createLiveApi(appConfig)))
 
 /** 仅演示模式可用：清空本地演示数据 */
 export function resetDemoData() {

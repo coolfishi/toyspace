@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import ProductCard from '@/components/ProductCard.vue'
@@ -10,6 +10,7 @@ import StateBlock from '@/components/StateBlock.vue'
 import { useNow } from '@/composables/useNow'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
+import { recall, remember } from '@/utils/pageCache'
 import type { ActiveTeam, CategoryId } from '@/types'
 import { characterName, endsSoon, formatCountdown } from '@/utils/format'
 
@@ -53,8 +54,10 @@ function clearFilters() {
   category.value = 'all'
 }
 
-const teams = ref<ActiveTeam[] | null>(null)
-const teamsState = ref<'loading' | 'ready' | 'error'>('loading')
+// 从商品页返回时先显示刚才的拼团，再悄悄换新
+const seenTeams = recall<ActiveTeam[] | null>('home-teams')
+const teams = ref<ActiveTeam[] | null>(seenTeams ?? null)
+const teamsState = ref<'loading' | 'ready' | 'error'>(seenTeams === undefined ? 'loading' : 'ready')
 const teamsError = ref('')
 
 // 占位张数用上次看到的团数，多数时候加载完高度不变，下面的内容不跳
@@ -90,7 +93,8 @@ const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
 
 const liveTeams = computed(() => (teams.value ?? []).filter((t) => t.validEndTime > now.value))
 
-onMounted(loadTeams)
+onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
+onBeforeUnmount(() => teamsState.value === 'ready' && remember('home-teams', teams.value))
 useBackOnline(() => {
   if (teamsState.value === 'error') loadTeams()
 })
