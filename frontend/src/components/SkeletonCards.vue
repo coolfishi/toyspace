@@ -133,21 +133,38 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
   }
 }
 
-/* 手机上订单卡片下面还有一行价格和按钮 */
-@media (max-width: 720px) {
+@media (max-width: 600px) {
+  /* 和手机上收紧的订单卡片一样：图占满左边，价格和按钮在右下 */
   .as-order .card {
-    grid-template-columns: 76px minmax(0, 1fr);
-    grid-template-rows: 96px 1fr;
-    height: 209px;
+    grid-template-columns: 72px minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    height: 155px;
+    padding: 14px;
+  }
+  .as-order .art {
+    grid-row: 1 / span 2;
+  }
+  .as-order .lines,
+  .side {
+    padding-inline: 14px 0;
   }
   .side {
     display: flex;
-    grid-column: 1 / -1;
     align-items: center;
     justify-content: space-between;
-    margin-top: 16px;
-    padding-block: 10px 0;
-    border-top: 2px dashed var(--line);
+    padding-block: 0;
+  }
+  .side i:last-child {
+    height: 20px;
+    width: 64px;
+    border-radius: 6px;
+  }
+}
+
+/* 时间和订单号各占一行 */
+@media (max-width: 372px) {
+  .as-order .card {
+    height: 178px;
   }
 }
 

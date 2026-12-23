@@ -609,7 +609,7 @@ onMounted(async () => {
 
     <template v-else>
       <ul class="list">
-        <li v-for="o in orders" :key="o.orderId" class="order" :class="`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`">
+        <li v-for="o in orders" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
           <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
             <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
           </RouterLink>
@@ -1072,7 +1072,7 @@ h1 {
     right: 14px;
   }
   .name {
-    padding-right: 92px;
+    padding-right: calc(4rem + 28px);
   }
   .status {
     margin-top: 4px;
@@ -1108,6 +1108,30 @@ h1 {
   }
   .side > :first-child {
     margin-right: auto;
+  }
+  /* 不用付款的订单收紧一些，待付款的更显眼 */
+  .slim {
+    row-gap: 2px;
+  }
+  .slim .thumb {
+    grid-row: 1 / span 2;
+    align-self: stretch;
+    height: auto;
+    min-height: 92px;
+  }
+  .slim .side {
+    grid-column: 2;
+    align-self: end;
+    min-height: 40px;
+    margin-bottom: -6px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .slim.tone-closed .side {
+    margin: 4px 0 -2px;
+  }
+  .slim .team {
+    margin-top: 12px;
   }
 }
 
