@@ -607,7 +607,7 @@ onMounted(async () => {
               <button
                 v-if="canRefund(o) && !isConfirming(o)"
                 type="button"
-                class="btn btn-secondary btn-small"
+                class="btn btn-quiet btn-small undo"
                 @click="askRefund(o)"
               >
                 {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
@@ -944,6 +944,19 @@ h1 {
 /* 去付款是主按钮，放在最右 */
 .acts .btn-primary {
   order: 1;
+}
+
+/* 退单、取消不常用，不和付款、邀请抢眼；右边和价格对齐 */
+.undo {
+  min-height: 40px;
+  padding-inline: 10px;
+  color: var(--graphite);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 4px;
+}
+.undo:only-child {
+  margin-right: -10px;
 }
 
 .acts:empty {

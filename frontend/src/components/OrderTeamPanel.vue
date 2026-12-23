@@ -65,7 +65,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
     <span v-if="crowd && state !== 'done'" class="gauge" aria-hidden="true"><i :style="{ width: `${Math.min(100, (team.completeCount / team.targetCount) * 100)}%` }" /></span>
 
-    <ul class="members" :class="{ many: team.targetCount > 3, crowd }" :aria-label="`队伍成员 ${team.members.length}/${team.targetCount}`">
+    <ul class="members" :class="{ many: team.targetCount > 3, trio: team.targetCount === 3, crowd }" :aria-label="`队伍成员 ${team.members.length}/${team.targetCount}`">
       <li
         v-for="(m, i) in shown"
         :key="i"
@@ -83,10 +83,11 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </li>
       <li v-for="i in state === 'open' ? (crowd ? Math.min(empty, 1) : empty) : 0" :key="`e${i}`" class="seat">
         <!-- 空位就是邀请入口 -->
-        <button v-if="productId" type="button" class="member vacant" @click="invite(productId, team.teamId)">
+        <button v-if="productId" type="button" class="member vacant" title="邀请朋友" @click="invite(productId, team.teamId)">
           <span class="dot" aria-hidden="true">+</span>
-          <span class="who">邀请朋友</span>
+          <span class="who">空位</span>
           <span class="paid">等人加入</span>
+          <span class="visually-hidden">，邀请朋友</span>
         </button>
         <span v-else class="member vacant">
           <span class="dot" aria-hidden="true">?</span>
@@ -95,7 +96,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         </span>
       </li>
     </ul>
-    <!-- 手机上座位缩成一排圆点，邀请单独给一个好点的按钮 -->
+    <!-- 还差人时最该做的就是喊人，单独给一个按钮 -->
     <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId)">
       邀请朋友
     </button>
@@ -322,8 +323,23 @@ button.vacant .who {
   color: var(--graphite);
 }
 
-.call {
-  display: none;
+/* 座位在左，邀请按钮在右 */
+@media (min-width: 601px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 16px;
+  }
+  .headline,
+  .gauge,
+  .members:nth-last-child(2) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 601px) and (max-width: 720px) {
+  .foot {
+    grid-column: 1 / -1;
+  }
 }
 
 @media (max-width: 600px) {
@@ -336,9 +352,6 @@ button.vacant .who {
   .gauge,
   .foot {
     grid-column: 1 / -1;
-  }
-  .call {
-    display: inline-flex;
   }
   .members {
     display: flex;
@@ -402,6 +415,14 @@ button.vacant .who {
     padding: 0 4px;
     font-size: 10px;
     line-height: 1.5;
+  }
+}
+
+/* 窄手机：三个座位排满一行，邀请按钮放下面 */
+@media (max-width: 359px) {
+  .members.trio,
+  .members.trio + .call {
+    grid-column: 1 / -1;
   }
 }
 

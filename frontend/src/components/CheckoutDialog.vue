@@ -714,6 +714,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   .goods.yields {
     display: none;
   }
+  .plan,
+  .note {
+    margin-top: 12px;
+  }
   .cheer.full {
     margin-top: 12px;
     padding-block: 18px;

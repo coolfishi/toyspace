@@ -331,6 +331,30 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 最矮的横屏：标题和上下边距再收一收，规则那两行不被按钮盖住 */
+@media (min-width: 561px) and (max-height: 350px) {
+  .overlay {
+    padding-block: 8px;
+  }
+  .panel {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding-top: 14px;
+  }
+  .head {
+    margin-bottom: 8px;
+  }
+  .head h2 {
+    font-size: 1.625rem;
+  }
+  .close {
+    margin-top: -4px;
+  }
+  .actions {
+    padding-block: 8px 10px;
+  }
+}
+
 .modal-enter-active,
 .modal-leave-active {
   transition: opacity 0.24s ease;
