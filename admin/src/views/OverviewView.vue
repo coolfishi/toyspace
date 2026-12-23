@@ -43,15 +43,15 @@ const paid = computed(() => {
   }
 })
 const created = computed(() => Object.values(data.value?.todayOrders ?? {}).reduce((s, v) => s + v.count, 0))
-// 今日各状态的订单，条长按笔数占最多的一档换算
+// 今日各状态的订单，条长是占今日全部订单的比例
 const breakdown = computed(() => {
   const t = data.value?.todayOrders ?? {}
-  const max = Math.max(1, ...Object.values(t).map((v) => v.count))
+  const all = Math.max(1, created.value)
   const known = Object.keys(orderStatuses)
   const keys = [...known, ...Object.keys(t).filter((k) => !known.includes(k))]
   return keys
     .filter((k) => t[k]?.count)
-    .map((k) => ({ key: k, label: orderStatuses[k]?.label ?? k, ...t[k], share: t[k].count / max }))
+    .map((k) => ({ key: k, label: orderStatuses[k]?.label ?? k, ...t[k], share: t[k].count / all }))
 })
 
 // 笔数、金额两列按最长的一行留宽，各行的条才对得齐
@@ -108,7 +108,7 @@ onMounted(load)
       <RouterLink :to="{ path: '/teams', query: { status: '0' } }" class="figure go">
         <p class="label">进行中的拼团</p>
         <p class="value num">{{ fmtCount(data.teams.ongoing) }}</p>
-        <p class="sub">累计成团 <span class="num">{{ fmtCount(data.teams.complete) }}</span>，失败或超时 <span class="num">{{ fmtCount(data.teams.failed) }}</span></p>
+        <p class="sub"><span class="keep">累计成团 <span class="num">{{ fmtCount(data.teams.complete) }}</span>，</span><span class="keep">失败或超时 <span class="num">{{ fmtCount(data.teams.failed) }}</span></span></p>
       </RouterLink>
       <RouterLink to="/activities" class="figure go">
         <p class="label">生效中的活动</p>
@@ -123,10 +123,12 @@ onMounted(load)
           <h2 id="today-title">今日订单</h2>
           <ul v-if="breakdown.length" :style="columnWidths">
             <li v-for="b in breakdown" :key="b.key">
-              <span>{{ b.label }}</span>
-              <span class="track" aria-hidden="true"><span class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
-              <span class="qty"><span class="num">{{ fmtCount(b.count) }}</span> 笔</span>
-              <span class="num sum">{{ fmtMoney(b.amount) }}</span>
+              <RouterLink :to="{ path: '/orders', query: { status: b.key } }" class="row" :title="`查看${b.label}的订单`">
+                <span>{{ b.label }}</span>
+                <span class="track" aria-hidden="true"><span class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
+                <span class="qty"><span class="num">{{ fmtCount(b.count) }}</span> 笔</span>
+                <span class="num sum">{{ fmtMoney(b.amount) }}</span>
+              </RouterLink>
             </li>
           </ul>
           <p v-else class="none">今天还没有订单。</p>
@@ -246,6 +248,9 @@ onMounted(load)
 .figure.main .value {
   color: var(--sticker);
 }
+.keep {
+  white-space: nowrap;
+}
 .sub {
   margin-top: 6px;
   font-size: 0.8125rem;
@@ -289,7 +294,8 @@ onMounted(load)
   text-align: center;
 }
 /* 整行都能点，左右撑到卡片边 */
-.attention.todo li {
+.attention.todo li,
+.attention.today li {
   display: block;
   padding: 0;
 }
@@ -344,19 +350,23 @@ onMounted(load)
   overflow-wrap: anywhere;
   text-align: right;
 }
-.attention.today li {
-  display: grid;
-  grid-template-columns: 5em minmax(16px, 1fr) max(4em, var(--qty)) max(6.5em, var(--sum));
+.today .row {
+  grid-template-columns: 5em minmax(16px, 1fr) max(4em, var(--qty)) max(6.5em, var(--sum)) 8px;
   gap: 12px;
+  min-height: 44px;
 }
+/* 底槽是今日全部订单，短条也看得出占多少 */
 .track {
   height: 10px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--plinth);
 }
 .fill {
   display: block;
   height: 100%;
   min-width: 4px;
-  border-radius: 0 4px 4px 0;
+  border-radius: 4px;
   background: var(--violet);
 }
 .qty,
@@ -427,9 +437,10 @@ code {
   }
 }
 @media (max-width: 480px) {
-  .attention.today li {
-    grid-template-columns: 4.2em minmax(0, 1fr) auto;
-    gap: 4px 10px;
+  .today .row {
+    grid-template-columns: auto minmax(0, 1fr) auto 8px;
+    gap: 6px 10px;
+    padding-block: 10px;
   }
   .track {
     grid-column: 1 / -1;
