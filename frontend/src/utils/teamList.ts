@@ -1,0 +1,37 @@
+import type { Team } from '@/types'
+
+/** 公开列表不给快到期的团（两分钟内），留一点余量 */
+const HIDDEN_BEFORE_END_MS = 130_000
+
+export function isJoinable(team: Team | undefined, now = Date.now()): boolean {
+  return !!team && !team.isMine && team.validEndTime > now && team.lockCount < team.targetCount
+}
+
+/**
+ * 把新查到的队伍并进正在看的列表。接口每次随机给几个团，满员的又直接不返回，所以：
+ * - 已经显示着的留在原位，新来的接在后面，手指正要点的按钮不会换成别的团；
+ * - 没返回的到公开列表里找最新人数；
+ * - 公开列表是完整的、里面也没有，说明已经满员：从列表去掉，正在确认的那个标成满员；
+ * - 拿不准就保持原样。
+ */
+export function mergeTeams(
+  before: Team[],
+  fresh: Team[],
+  open: { teams: Team[]; complete: boolean } | null,
+  confirming: string | null = null,
+  now = Date.now(),
+): Team[] {
+  const latest = new Map(fresh.map((t) => [t.teamId, t]))
+  const kept = before.flatMap((t) => {
+    const hit = latest.get(t.teamId)
+    if (hit) return [hit]
+    if (!isJoinable(t, now)) return t.teamId === confirming ? [t] : []
+    const found = open?.teams.find((o) => o.teamId === t.teamId)
+    // 两个接口给的团长名打码方式不同，沿用正在显示的
+    if (found) return [{ ...found, ownerLabel: t.ownerLabel }]
+    if (!open?.complete || t.validEndTime <= now + HIDDEN_BEFORE_END_MS) return [t]
+    return t.teamId === confirming ? [{ ...t, lockCount: t.targetCount }] : []
+  })
+  const shown = new Set(before.map((t) => t.teamId))
+  return [...kept, ...fresh.filter((t) => !shown.has(t.teamId))]
+}

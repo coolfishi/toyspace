@@ -26,6 +26,7 @@ import { code39 } from '@/utils/code39'
 import { characterName, formatCountdown, formatPrice } from '@/utils/format'
 import { type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
+import { isJoinable, mergeTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ goodsId: string }>()
@@ -200,15 +201,41 @@ async function loadPublicTeams(quiet = false) {
   }
 }
 
-/** 静默刷新拼团状态（下单后），失败不打断用户 */
+/** 静默刷新拼团状态（下单后、有队伍到期、准备参团时），失败不打断用户 */
 async function refreshMarket() {
+  const id = props.goodsId
   try {
-    const info = await api.getMarket(props.goodsId, session.user)
-    market.value = await withTeams(info, [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null])
+    const info = await api.getMarket(id, session.user)
+    const got = new Set(info.teams.map((t) => t.teamId))
+    const before = market.value?.teams ?? []
+    let open: { teams: Team[]; complete: boolean } | null = null
+    if (before.some((t) => isJoinable(t) && !got.has(t.teamId)) || (wantedId.value && !got.has(wantedId.value))) {
+      const all = await api.listActiveTeams(PUBLIC_LIMIT).catch(() => null)
+      if (all) open = { teams: all.filter((t) => t.productId === id && t.activityId === info.activityId), complete: all.length < PUBLIC_LIMIT }
+    }
+    if (id !== props.goodsId) return
+    const teams = mergeTeams(before, info.teams, open, checkoutOpen.value ? pending.value?.teamId : null)
+    const wanted = teams.some((t) => t.teamId === wantedId.value) ? undefined : open?.teams.find((t) => t.teamId === wantedId.value)
+    market.value = { ...info, teams: invitedFirst(wanted ? [wanted, ...teams] : teams) }
   } catch {
     /* 保留旧数据 */
   }
 }
+
+// 停在页面上时有队伍到期：换掉它，顺便看看其他队伍的最新人数
+let deadline: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => market.value?.teams,
+  (teams) => {
+    clearTimeout(deadline)
+    const ends = (teams ?? []).map((t) => t.validEndTime).filter((t) => t > Date.now())
+    if (!ends.length) return
+    const wait = Math.min(...ends) - Date.now() + 1000
+    // 一天以后的事不用等，回到页面时会刷新
+    if (wait < 86_400_000) deadline = setTimeout(() => refreshMarket(), wait)
+  },
+)
+onBeforeUnmount(() => clearTimeout(deadline))
 
 function onUnauthorized() {
   session.logout()
@@ -223,11 +250,7 @@ function onCheckoutUnauthorized() {
   onUnauthorized()
 }
 
-function isJoinable(team: Team | undefined) {
-  return !!team && !team.isMine && team.validEndTime > Date.now() && team.lockCount < team.targetCount
-}
-
-function startPurchase(type: PurchaseType, team?: Team) {
+function startPurchase(type: PurchaseType, team?: Team, fresh = false) {
   if (!product.value || !purchasability.value.ok) return
   if (!session.user) {
     saveIntent({ productId: product.value.id, type, teamId: team?.teamId })
@@ -246,6 +269,8 @@ function startPurchase(type: PurchaseType, team?: Team) {
     teamId: team?.teamId,
   }
   checkoutOpen.value = true
+  // 列表可能是几分钟前的：趁用户看确认信息时核对一次，满员了弹窗会马上说，不用等点了确认
+  if (type === 'join' && !fresh) refreshMarket()
 }
 
 // 登录回来后恢复购买意图，但仍需用户在弹窗里确认
@@ -257,7 +282,7 @@ function resumeIntent(intent: PurchaseIntent | null) {
       toast.show('你之前选的拼团已结束或满员，可以另开一团。')
       return
     }
-    startPurchase('join', team)
+    startPurchase('join', team, true)
   } else {
     startPurchase(intent.type)
   }
