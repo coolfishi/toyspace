@@ -9,7 +9,8 @@ import Badge from '@/components/Badge.vue'
 import { skuErrors, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
-import { usePhone } from '@/media'
+import { usePhone, useTablet } from '@/media'
+import { onRow } from '@/rowClick'
 import { activityView, whyNoTeam } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
@@ -58,6 +59,7 @@ const preview = computed(() => {
 
 const confirmDelete = ref<Sku | null>(null)
 const phone = usePhone()
+const tablet = useTablet()
 
 const activityOf = (s: Sku) => activities.value.find((x) => x.activity_id === s.activity_id)
 /** 绑了活动但现在拼不了：写明原因 */
@@ -170,6 +172,44 @@ useDrafts(load, () => {
       </li>
     </ul>
   </div>
+  <!-- 平板：两行一格的紧凑表格，点整行也能编辑 -->
+  <div v-else-if="tablet" class="table-wrap mid">
+    <table v-fit>
+      <thead>
+        <tr>
+          <th>商品</th>
+          <th class="num">原价</th>
+          <th>拼团活动</th>
+          <th>渠道和更新</th>
+          <th><span class="visually-hidden">操作</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="s in rows" :key="s.goods_id" class="go" @click="onRow($event, () => edit(s))">
+          <td class="with-pic">
+            <GoodsThumb :id="s.goods_id" />
+            <b>{{ s.goods_name }}</b>
+            <small class="num">{{ s.goods_id }}</small>
+          </td>
+          <td class="num"><b>{{ fmtMoney(s.original_price) }}</b></td>
+          <td class="name">
+            <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
+              <small v-if="blocked(s)" class="blocked">{{ blocked(s) }}</small>
+              <small v-else-if="teamPrice(s) !== null">拼团价 {{ fmtMoney(teamPrice(s)) }}</small></template>
+            <span v-else class="muted">未参加拼团</span>
+          </td>
+          <td>
+            {{ s.source }} / {{ s.channel }}
+            <small>{{ fmtShortTime(s.update_time) }} 更新</small>
+          </td>
+          <td>
+            <button type="button" class="btn btn-link" @click="edit(s)">编辑</button>
+            <button type="button" class="btn btn-link danger" @click="confirmDelete = s">删除</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
   <div v-else class="table-wrap">
     <table v-cards>
       <thead>
@@ -278,7 +318,7 @@ useDrafts(load, () => {
   border: 1.5px dashed var(--field-line);
   border-radius: 6px;
 }
-.blocked {
+.blocked.blocked {
   color: var(--warn);
   font-size: 0.75rem;
   font-weight: 700;

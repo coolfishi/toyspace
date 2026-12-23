@@ -9,7 +9,8 @@ import Badge from '@/components/Badge.vue'
 import { activityErrors, discountErrors, exprError, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
-import { usePhone } from '@/media'
+import { usePhone, useTablet } from '@/media'
+import { onRow } from '@/rowClick'
 import { activityProblem, activityStatus, activityView } from '@/activityStatus'
 import { groupPrice } from '@/price'
 import { toast } from '@/toast'
@@ -78,6 +79,7 @@ const { loading, error, load } = useLoader(
 // ---- 活动编辑 ----
 const actOpen = ref(false)
 const phone = usePhone()
+const tablet = useTablet()
 const actEditing = ref<number | null>(null)
 /** 正在编辑的活动、优惠能不能删：被用过的不能 */
 const actRemovable = computed(() => activities.value.find((a) => a.activity_id === actEditing.value && !a.team_count))
@@ -312,6 +314,54 @@ useDrafts(load, () => {
           </li>
         </ul>
       </div>
+      <!-- 平板：两行一格的紧凑表格，点整行也能编辑 -->
+      <div v-else-if="tablet" class="table-wrap mid">
+        <table v-fit>
+          <thead>
+            <tr>
+              <th>活动</th>
+              <th>状态</th>
+              <th>优惠和成团</th>
+              <th>有效期</th>
+              <th>商品和队伍</th>
+              <th><span class="visually-hidden">操作</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="a in activities" :key="a.activity_id" class="go" @click="onRow($event, () => editActivity(a))">
+              <td class="name">
+                <b>{{ a.activity_name }}</b> <span class="muted num">#{{ a.activity_id }}</span>
+                <small v-if="aside(a)" class="when" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }"><span v-for="part in aside(a).match(/[^，]+，?/g)" :key="part" class="part">{{ part }}</span></small>
+              </td>
+              <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
+              <td>
+                <b>{{ describe(a.market_plan, a.market_expr) }}</b>，{{ a.target }} 人团
+                <small>限时 {{ a.valid_time }} 分钟，每人 {{ a.take_limit_count }} 次</small>
+              </td>
+              <td>
+                {{ fmtShortTime(a.start_time) }}
+                <small>至 {{ fmtShortTime(a.end_time) }}</small>
+              </td>
+              <td>
+                {{ a.sku_count }} 件商品
+                <small><RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{ a.team_count }} 支队伍</RouterLink><template v-else>没有队伍</template></small>
+              </td>
+              <td>
+                <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
+                <button
+                  type="button"
+                  class="btn btn-link danger"
+                  :disabled="a.team_count > 0"
+                  :title="a.team_count > 0 ? '已有拼团记录，只能改为废弃' : ''"
+                  @click="confirm = { kind: 'activity', id: a.activity_id, name: a.activity_name }"
+                >
+                  删除
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <div v-else class="table-wrap">
         <table v-cards>
           <thead>
@@ -379,6 +429,39 @@ useDrafts(load, () => {
             </button>
           </li>
         </ul>
+      </div>
+      <div v-else-if="tablet" class="table-wrap mid">
+        <table v-fit>
+          <thead>
+            <tr>
+              <th>名称</th>
+              <th>规则</th>
+              <th>使用中</th>
+              <th><span class="visually-hidden">操作</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="d in discounts" :key="d.discount_id" class="go" @click="onRow($event, () => editDiscount(d))">
+              <td class="name">
+                <b>{{ d.discount_name }}</b> <span class="muted num">#{{ d.discount_id }}</span>
+                <small v-if="d.discount_desc">{{ d.discount_desc }}</small>
+              </td>
+              <td>{{ describe(d.market_plan, d.market_expr) }}</td>
+              <td>{{ d.activity_count ? `${d.activity_count} 个活动` : '没有活动' }}</td>
+              <td>
+                <button type="button" class="btn btn-link" @click="editDiscount(d)">编辑</button>
+                <button
+                  type="button"
+                  class="btn btn-link danger"
+                  :disabled="d.activity_count > 0"
+                  @click="confirm = { kind: 'discount', id: d.discount_id, name: d.discount_name }"
+                >
+                  删除
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
       <div v-else class="table-wrap">
         <table v-cards>
@@ -602,15 +685,14 @@ useDrafts(load, () => {
 .when {
   color: var(--graphite);
 }
+/* 放不下时只在逗号后换行 */
+.part {
+  display: inline-block;
+}
+.mid .when.soon,
 .when.soon,
 .problem {
   color: var(--warn);
   font-weight: 700;
-}
-/* 平板卡片里放得下就和有效期同一行，放不下整句换行 */
-@media (max-width: 1260px) {
-  td .when {
-    display: inline-block;
-  }
 }
 </style>
