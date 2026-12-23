@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useBackOnline } from '@/composables/useBackOnline'
+import { useBackClose } from '@/router/backClose'
+import { usePhotoZoom } from '@/composables/usePhotoZoom'
 import type { ProductImage } from '@/types'
 
-/** 全屏看完整照片：左右滑、方向键、按钮都能翻，点空白处或 Esc 关闭 */
+/** 全屏看完整照片：左右滑、方向键、按钮都能翻；双指、双击或点一下放大；点空白处或 Esc 关闭 */
 const props = defineProps<{ images: ProductImage[] }>()
 const emit = defineEmits<{ close: [index: number] }>()
 
@@ -15,10 +18,43 @@ const closing = ref(false)
 const dragY = ref(0)
 const dragging = ref(false)
 
+/** 没加载出来的图，和重新加载的次数（换一个 key 就会重新请求） */
+const failed = reactive(new Set<string>())
+const round = ref(0)
+function reload() {
+  failed.clear()
+  round.value++
+}
+useBackOnline(() => failed.size && reload())
+
+const photo = usePhotoZoom(
+  () => track.value?.children[current.value]?.querySelector<HTMLElement>('img'),
+  () => track.value,
+)
+const { zoom, zoomed } = photo
+watch(current, photo.reset)
+onMounted(() => window.addEventListener('resize', photo.reset))
+onBeforeUnmount(() => window.removeEventListener('resize', photo.reset))
+
+/** 双指时不让浏览器当成横滑，否则捏合会被打断 */
+function onTouchMove(e: TouchEvent) {
+  if (e.touches.length > 1 && e.cancelable) e.preventDefault()
+}
+
+/** 点空白处：放大着就先还原，拖动松手不算点 */
+function onBlank() {
+  if (photo.dragged()) return
+  if (zoomed.value) photo.reset()
+  else close()
+}
+
 async function open(i: number) {
+  // 上次没出来的，这次打开再试
+  if (failed.size) reload()
   shown.value = true
   closing.value = false
   dragY.value = 0
+  photo.reset()
   current.value = i
   await nextTick()
   dialog.value?.showModal()
@@ -51,13 +87,19 @@ function close() {
   closing.value = true
   setTimeout(() => dialog.value?.close(), 180)
 }
+useBackClose(() => shown.value, close)
 
 /** 手机上往下划关闭；左右滑仍由浏览器翻页（touch-action: pan-x） */
 let start: { x: number; y: number; at: number } | null = null
 function onDown(e: PointerEvent) {
-  start = e.pointerType === 'touch' && e.isPrimary ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null
+  photo.down(e)
+  start = e.pointerType === 'touch' && e.isPrimary && !zoomed.value ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null
 }
 function onMove(e: PointerEvent) {
+  if (!dragging.value && photo.move(e)) {
+    start = null
+    return
+  }
   if (!start || !e.isPrimary) return
   const dy = e.clientY - start.y
   if (!dragging.value) {
@@ -67,6 +109,7 @@ function onMove(e: PointerEvent) {
   dragY.value = Math.max(0, dy)
 }
 function onUp(e: PointerEvent) {
+  photo.up(e)
   if (!start) return
   const speed = dragY.value / Math.max(16, e.timeStamp - start.at)
   start = null
@@ -81,22 +124,33 @@ function go(step: number) {
   const next = current.value + step
   if (!el || next < 0 || next >= props.images.length) return
   const smooth = !reducedMotion()
+  jumping = true
   current.value = next
   el.scrollTo({ left: next * el.clientWidth, behavior: smooth ? 'smooth' : 'instant' })
 }
 
+/** 用按钮或方向键翻的，途中不改张数 */
+let jumping = false
 let settle: ReturnType<typeof setTimeout> | undefined
+function sync() {
+  const el = track.value
+  if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
+}
 function onScroll() {
+  if (!jumping) sync()
   clearTimeout(settle)
   settle = setTimeout(() => {
-    const el = track.value
-    if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
+    jumping = false
+    sync()
   }, 80)
 }
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'ArrowRight') go(1)
   else if (e.key === 'ArrowLeft') go(-1)
+  else if (e.ctrlKey || e.metaKey) return
+  else if (e.key === '+' || e.key === '=') photo.step(1.5)
+  else if (e.key === '-') photo.step(1 / 1.5)
   else return
   e.preventDefault()
 }
@@ -108,7 +162,7 @@ function onKeydown(e: KeyboardEvent) {
       v-if="shown"
       ref="dialog"
       class="viewer"
-      :class="{ closing, dragging }"
+      :class="{ closing, dragging, zoomed }"
       :style="{ '--drag': `${dragY}px`, '--away': Math.min(1, dragY / 320) }"
       aria-label="商品大图"
       @cancel.prevent="close"
@@ -124,9 +178,28 @@ function onKeydown(e: KeyboardEvent) {
         @pointermove="onMove"
         @pointerup="onUp"
         @pointercancel="onUp"
+        @touchmove="onTouchMove"
       >
-        <div v-for="(img, i) in images" :key="img.src" class="slide" :aria-hidden="i !== current" @click.self="close">
-          <img :src="img.src" :alt="img.alt" />
+        <div v-for="(img, i) in images" :key="img.src" class="slide" :aria-hidden="i !== current" @click.self="onBlank">
+          <div v-if="failed.has(img.src)" class="failed" role="status">
+            <p>这张照片没有加载出来</p>
+            <button type="button" class="btn btn-secondary" @click="reload">重新加载</button>
+          </div>
+          <img
+            v-else
+            :key="round"
+            :src="img.src"
+            :alt="img.alt"
+            :style="{
+              backgroundImage: img.preview,
+              transform: i === current && zoomed ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` : undefined,
+            }"
+            width="550"
+            height="800"
+            draggable="false"
+            data-own-error
+            @error="failed.add(img.src)"
+          />
         </div>
       </div>
       <p class="cap" aria-live="polite">
@@ -134,6 +207,9 @@ function onKeydown(e: KeyboardEvent) {
       </p>
       <button type="button" class="ctl close" autofocus aria-label="关闭大图" @click="close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+      <button type="button" class="ctl zoom" :aria-label="zoomed ? '还原照片' : '放大照片'" :disabled="failed.has(images[current]?.src)" @click="photo.toggle()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l5 5M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15M7.5 10.5h6" /><path v-if="!zoomed" d="M10.5 7.5v6" /></svg>
       </button>
       <button type="button" class="ctl prev" aria-label="上一张" :disabled="current === 0" @click="go(-1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -195,10 +271,16 @@ function onKeydown(e: KeyboardEvent) {
   height: 100%;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  touch-action: pan-x pinch-zoom;
+  touch-action: pan-x;
   transform: translateY(var(--drag, 0)) scale(calc(1 - var(--away, 0) * 0.12));
   transition: transform 0.2s ease-out;
   scrollbar-width: none;
+}
+
+/* 放大后手指用来拖照片，不翻页 */
+.zoomed .track {
+  overflow-x: hidden;
+  touch-action: none;
 }
 
 .track::-webkit-scrollbar {
@@ -214,12 +296,52 @@ function onKeydown(e: KeyboardEvent) {
   scroll-snap-stop: always;
 }
 
-/* 照片原高 800，不放大到发糊 */
+.failed {
+  display: grid;
+  justify-items: center;
+  gap: 16px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* 照片原高 800，不放大到发糊；没到之前先显示模糊小样 */
 .slide img {
-  max-width: 100%;
-  max-height: min(calc(100vh - 120px - env(safe-area-inset-bottom)), 880px);
-  max-height: min(calc(100dvh - 120px - env(safe-area-inset-bottom)), 880px);
+  --room: calc(100vh - 120px - env(safe-area-inset-bottom));
+  width: min(100%, 580px, calc(var(--room) * 0.6875));
+  height: auto;
+  aspect-ratio: auto 550 / 800;
+  background: center / cover;
   border-radius: 10px;
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 0.2s ease-out;
+}
+
+.zoomed .slide img {
+  position: relative;
+  cursor: grab;
+}
+
+/* 跟手的时候不要过渡 */
+.zoomed .slide img:active,
+.zoomed .track:active .slide img {
+  cursor: grabbing;
+  transition: none;
+}
+
+/* 说明压在放大的照片上也看得清 */
+.zoomed .cap {
+  opacity: 0;
+}
+
+.zoomed .ctl {
+  background: rgba(5, 7, 28, 0.7);
+}
+
+@supports (height: 100dvh) {
+  .slide img {
+    --room: calc(100dvh - 120px - env(safe-area-inset-bottom));
+  }
 }
 
 .cap {
@@ -271,7 +393,12 @@ function onKeydown(e: KeyboardEvent) {
 
 .close {
   top: calc(8px + env(safe-area-inset-top));
-  right: 12px;
+  right: max(12px, var(--edge));
+}
+
+.zoom {
+  top: calc(8px + env(safe-area-inset-top));
+  right: calc(max(12px, var(--edge)) + 54px);
 }
 
 .prev,
@@ -280,11 +407,11 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 .prev {
-  left: max(12px, calc(50% - 400px));
+  left: max(12px, var(--edge), calc(50% - 400px));
 }
 
 .next {
-  right: max(12px, calc(50% - 400px));
+  right: max(12px, var(--edge), calc(50% - 400px));
 }
 
 /* 触屏直接滑，不放箭头挡照片 */
@@ -300,12 +427,16 @@ function onKeydown(e: KeyboardEvent) {
     padding: 8px 0;
   }
   .slide img {
-    max-height: calc(100vh - 16px);
-    max-height: calc(100dvh - 16px);
+    --room: calc(100vh - 16px);
+  }
+  @supports (height: 100dvh) {
+    .slide img {
+      --room: calc(100dvh - 16px);
+    }
   }
   .cap {
     left: auto;
-    right: 20px;
+    right: max(20px, var(--edge));
   }
 }
 </style>

@@ -5,13 +5,17 @@ import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { handleUnauthorized, session } from './api'
 import App from './App.vue'
-import { vCards } from './cards'
+import { vCards, vFit } from './cards'
+import { setupBackClose } from './router/backClose'
 import { setupLoadFailure } from './router/loadFailure'
+import { preloadPages, setupRouteProgress } from './router/routeProgress'
 import { toast } from './toast'
 import './styles/base.css'
+import './styles/boot.css'
 
+const history = createWebHistory('/admin')
 const router = createRouter({
-  history: createWebHistory('/admin'),
+  history,
   // 返回时回到原位（列表要等数据，由 listQuery 的 rememberList 补一次），换页从头看起
   scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
   routes: [
@@ -28,11 +32,13 @@ const router = createRouter({
   ],
 })
 
+setupBackClose(router, history)
 router.beforeEach((to) => {
   if (!to.meta.public && !session.token) return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   if (to.name === 'login' && session.token) return '/'
 })
-router.afterEach((to) => {
+router.afterEach((to, _from, failure) => {
+  if (failure) return
   // 首页地址统一为 /admin（不带结尾斜杠）
   if (window.location.pathname === '/admin/') {
     window.history.replaceState(window.history.state, '', '/admin' + window.location.search + window.location.hash)
@@ -46,16 +52,12 @@ handleUnauthorized(() => {
 })
 
 setupLoadFailure(router, (text) => toast(text, 'error'))
+setupRouteProgress(router)
 
-const app = createApp(App).directive('cards', vCards).use(router)
+const app = createApp(App).directive('cards', vCards).directive('fit', vFit).use(router)
 // iOS Safari 要有触摸监听才会应用 :active，按下的反馈靠它
 document.addEventListener('touchstart', () => {}, { passive: true })
 // 等首个页面的脚本到了再换掉启动画面；加载失败也照常挂载
 const mount = () => app.mount('#app')
 router.isReady().then(mount, mount)
-
-// 标题用到的字都在 title-subset 里；整套字体只给以后新出现的字兜底，
-// 光声明就有六十多 KB，等页面显示后再加载，不拖慢首屏
-const loadFallbackFont = () => void import('@fontsource/zcool-qingke-huangyou/400.css').catch(() => {})
-if (document.readyState === 'complete') loadFallbackFont()
-else window.addEventListener('load', loadFallbackFont, { once: true })
+preloadPages(router)

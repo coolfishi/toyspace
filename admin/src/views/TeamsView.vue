@@ -1,12 +1,20 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
+import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
+import CopyId from '@/components/CopyId.vue'
 import Loading from '@/components/Loading.vue'
+import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
+import FilterChips from '@/components/FilterChips.vue'
+import { onRow } from '@/rowClick'
+import { usePhone, useTablet } from '@/media'
+import { teamStatus, teamView } from '@/teamStatus'
 
 interface Team {
   team_id: string
@@ -20,25 +28,6 @@ interface Team {
   valid_start_time: string
   valid_end_time: string
 }
-interface Member {
-  user_id: string
-  order_id: string
-  goods_id: string
-  pay_price: number
-  status: number
-  out_trade_no: string
-  out_trade_time: string | null
-  create_time: string
-}
-
-const teamStatus: Record<string, { label: string; tone: 'violet' | 'ok' | 'danger' | 'muted' }> = {
-  0: { label: '拼团中', tone: 'violet' },
-  timeout: { label: '已超时', tone: 'muted' },
-  1: { label: '已成团', tone: 'ok' },
-  2: { label: '已失败', tone: 'danger' },
-  3: { label: '已成团（含退单）', tone: 'ok' },
-}
-const memberStatus: Record<number, string> = { 0: '已锁单，待付款', 1: '已付款', 2: '已退单' }
 
 const route = useRoute()
 const status = ref(queryText(route.query.status))
@@ -46,27 +35,37 @@ const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Team> | null>(null)
-const loading = ref(true)
-const error = ref('')
+const phone = usePhone()
+const tablet = useTablet()
+const options = [{ value: '', label: '全部' }, ...Object.entries(teamStatus).map(([value, s]) => ({ value, label: s.label }))]
 const expanded = ref<string | null>(null)
 const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
 
+const { loading, error, load: fetchList } = useLoader(
+  () => api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`),
+  (d) => {
+    data.value = d
+    // 成员是按队伍单独查的，列表换新了也重新查展开的那一个
+    const open = expanded.value
+    members.value = open && members.value[open] ? { [open]: members.value[open] } : {}
+    if (open && members.value[open]) loadMembers(open)
+  },
+  { cacheKey: () => JSON.stringify(['teams', ...[page.value, status.value, keyword.value.trim()]]) },
+)
+
 async function load() {
   memo.save()
-  loading.value = true
-  error.value = ''
-  try {
-    const q = new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })
-    data.value = await api<Page<Team>>(`/teams?${q}`)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-    memo.restoreScroll()
-  }
+  await fetchList()
+  memo.restoreScroll()
 }
 
+const box = ref<InstanceType<typeof SearchBox> | null>(null)
+/** 点“查询”或键盘上的搜索：收起手机键盘，露出结果 */
+function submit() {
+  box.value?.done()
+  search()
+}
 function search() {
   page.value = 1
   load()
@@ -90,14 +89,11 @@ async function loadMembers(teamId: string) {
   }
 }
 
-/** 状态 0 且已过截止时间：显示为已超时 */
-function statusKey(t: Team): string {
-  return t.status === 0 && new Date(t.valid_end_time).getTime() <= Date.now() ? 'timeout' : String(t.status)
-}
-
-function mask(id: string) {
-  return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
-}
+// 剩余时间半分钟走一次，不用刷新页面
+const now = ref(Date.now())
+const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
+onBeforeUnmount(() => window.clearInterval(ticker))
+const view = (t: Team) => teamView(t, now.value)
 
 /** 清掉筛选条件，回到全部 */
 function reset() {
@@ -125,16 +121,16 @@ useQueryChange(() => {
 </script>
 
 <template>
-  <form class="toolbar" @submit.prevent="search">
-    <select v-model="status" class="input narrow" aria-label="队伍状态" @change="search">
-      <option value="">全部状态</option>
-      <option v-for="(s, k) in teamStatus" :key="k" :value="k">{{ s.label }}</option>
-    </select>
-    <input v-model="keyword" class="input search" placeholder="队伍 ID 或活动 ID" aria-label="搜索队伍" />
-    <button type="submit" class="btn btn-secondary">查询</button>
+  <form class="toolbar" @submit.prevent="submit">
+    <FilterChips v-model="status" :options="options" label="队伍状态" @change="search" />
+    <span class="spacer" />
+    <div class="find">
+      <SearchBox ref="box" v-model="keyword" placeholder="队伍 ID 或活动 ID" label="搜索队伍" digits @clear="search" />
+      <button type="submit" class="btn btn-secondary">查询</button>
+    </div>
   </form>
 
-  <Loading v-if="loading && !data" />
+  <Loading v-if="loading && !data" :rows="5" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -142,14 +138,87 @@ useQueryChange(() => {
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap" :aria-busy="loading">
+    <!-- 手机：一队一行，点开看成员 -->
+    <div v-if="phone" class="feed" :aria-busy="loading">
+      <ul>
+        <li v-for="t in data.list" :key="t.team_id">
+          <button type="button" class="feed-row foldable" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+            <strong class="feed-title">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</strong>
+            <Badge class="feed-end" :tone="view(t).tone" :label="view(t).label" />
+            <span class="feed-line">
+              <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
+                <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
+              </span>
+              <span aria-hidden="true"><b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款</span>
+              <span v-if="view(t).note" class="note" :class="{ alert: view(t).alert }">{{ view(t).note }}</span>
+            </span>
+            <span class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
+          </button>
+          <div v-if="expanded === t.team_id" class="feed-detail">
+            <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+          </div>
+        </li>
+      </ul>
+    </div>
+    <!-- 平板：相关的两项叠成一格，一屏能看到更多队伍 -->
+    <div v-else-if="tablet" class="table-wrap mid" :aria-busy="loading">
+      <table v-fit>
+        <thead>
+          <tr>
+            <th>活动和队伍</th>
+            <th>状态</th>
+            <th>进度</th>
+            <th class="num">拼团价</th>
+            <th>时间</th>
+            <th><span class="visually-hidden">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <template v-for="t in data.list" :key="t.team_id">
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
+              <td class="name">
+                <b>{{ t.activity_name ?? '—' }}</b> <span class="muted num">#{{ t.activity_id }}</span>
+                <small class="num"><CopyId :value="t.team_id" name="队伍号" /></small>
+              </td>
+              <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
+              <td>
+                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
+                  <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                  <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
+                </span>
+                <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b>
+                <small v-if="view(t).note" :class="{ alert: view(t).alert }">{{ view(t).note }}</small>
+              </td>
+              <td class="num">{{ fmtMoney(t.pay_price) }}</td>
+              <td>
+                <span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span>
+                <template v-else>{{ fmtShortTime(t.valid_start_time) }} 开始</template>
+                <small>{{ fmtShortTime(t.valid_end_time) }} 截止</small>
+              </td>
+              <td>
+                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+                  {{ expanded === t.team_id ? '收起' : '成员' }}
+                </button>
+              </td>
+            </tr>
+            <tr v-if="expanded === t.team_id" class="detail">
+              <td colspan="6">
+                <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+    <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
             <th>队伍</th>
             <th>活动</th>
             <th class="state">状态</th>
-            <th class="num">进度（付款 / 锁单 / 目标）</th>
+            <th>进度</th>
             <th class="num">拼团价</th>
             <th>开始</th>
             <th>截止</th>
@@ -158,20 +227,27 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
-            <tr>
-              <td class="num">{{ t.team_id }}</td>
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
+              <td class="num"><CopyId :value="t.team_id" name="队伍号" /></td>
               <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
-              <td><Badge :tone="teamStatus[statusKey(t)]?.tone ?? 'muted'" :label="teamStatus[statusKey(t)]?.label ?? String(t.status)" /></td>
-              <td class="num">
+              <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
+              <td>
                 <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
                   <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
-                {{ t.complete_count }} / {{ t.lock_count }} / {{ t.target_count }}
+                <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款
+                <span v-if="view(t).note" class="sub" :class="view(t).alert ? 'alert' : 'muted'">{{ view(t).note }}</span>
               </td>
               <td class="num">{{ fmtMoney(t.pay_price) }}</td>
               <td class="muted">{{ fmtShortTime(t.valid_start_time) }}</td>
-              <td class="muted">{{ fmtShortTime(t.valid_end_time) }}</td>
+              <td>
+                <template v-if="view(t).remain">
+                  <span class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span>
+                  <span class="sub muted">{{ fmtShortTime(t.valid_end_time) }}</span>
+                </template>
+                <span v-else class="muted">{{ fmtShortTime(t.valid_end_time) }}</span>
+              </td>
               <td>
                 <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
@@ -180,39 +256,7 @@ useQueryChange(() => {
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
-                <p v-if="memberError[t.team_id]" class="hint" role="alert">
-                  成员没有加载出来：{{ memberError[t.team_id] }}
-                  <button type="button" class="btn btn-link" @click="loadMembers(t.team_id)">重试</button>
-                </p>
-                <p v-else-if="!members[t.team_id]" class="hint muted">正在加载成员…</p>
-                <p v-else-if="!members[t.team_id].length" class="hint muted">这个队伍没有成员记录。</p>
-                <table v-else v-cards class="inner">
-                  <thead>
-                    <tr>
-                      <th>用户</th>
-                      <th>订单号</th>
-                      <th>商品</th>
-                      <th class="num">金额</th>
-                      <th>状态</th>
-                      <th>付款时间</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="m in members[t.team_id]" :key="m.order_id">
-                      <td class="num">{{ mask(m.user_id) }}</td>
-                      <td class="num">
-                        <RouterLink v-if="/^\d{12}$/.test(m.out_trade_no)" :to="{ path: '/trace', query: { orderId: m.out_trade_no } }">{{
-                          m.out_trade_no
-                        }}</RouterLink>
-                        <template v-else>{{ m.out_trade_no }}</template>
-                      </td>
-                      <td>{{ m.goods_id }}</td>
-                      <td class="num">{{ fmtMoney(m.pay_price) }}</td>
-                      <td>{{ memberStatus[m.status] ?? m.status }}</td>
-                      <td class="muted">{{ fmtShortTime(m.out_trade_time) }}</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <TeamMembers :rows="members[t.team_id]" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
               </td>
             </tr>
           </template>
@@ -224,9 +268,6 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
-.narrow {
-  width: 160px;
-}
 .search {
   width: 220px;
 }
@@ -241,6 +282,11 @@ useQueryChange(() => {
   background: var(--plinth);
   overflow: hidden;
 }
+.feed .progress {
+  flex: 1;
+  max-width: 120px;
+  margin: 0;
+}
 .bar {
   position: absolute;
   inset: 0 auto 0 0;
@@ -252,15 +298,28 @@ useQueryChange(() => {
 .bar.paid {
   background: var(--violet);
 }
+.note {
+  margin-left: auto;
+  color: var(--graphite);
+  white-space: nowrap;
+}
+.remain {
+  color: var(--ink);
+  font-weight: 700;
+}
+.remain.soon {
+  color: var(--danger);
+}
+.alert,
+.mid small.alert {
+  color: var(--warn);
+  font-weight: 700;
+}
 .detail > td {
   background: var(--row-hover);
   padding: 8px 14px 14px 36px;
 }
-.hint {
-  padding: 6px 0;
-}
-.inner th,
-.inner td {
-  padding: 6px 10px;
+.mid .detail > td {
+  padding: 4px 6px 12px;
 }
 </style>

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { useOrderBadgeStore } from '@/stores/orderBadge'
 
 const route = useRoute()
+const badge = useOrderBadgeStore()
 
 // 首页里“拼团”区滚到屏幕中间时高亮拼团，跟着滚动走，而不是只看地址
 const inTeams = ref(false)
@@ -13,6 +15,25 @@ function onScroll() {
 }
 onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
+
+// 打字时收起来：有的浏览器会把它顶到键盘上面，占掉看结果的地方。收键盘时晚一点再出来，免得抢走正要点的那一下
+const typing = ref(false)
+let back: ReturnType<typeof setTimeout> | undefined
+function onFocus(e: FocusEvent) {
+  clearTimeout(back)
+  const isField = e.target instanceof HTMLElement && e.target.matches('input, textarea')
+  if (e.type === 'focusin' && isField) typing.value = !!window.matchMedia?.('(pointer: coarse)').matches
+  else back = setTimeout(() => (typing.value = false), 250)
+}
+onMounted(() => {
+  document.addEventListener('focusin', onFocus)
+  document.addEventListener('focusout', onFocus)
+})
+onBeforeUnmount(() => {
+  clearTimeout(back)
+  document.removeEventListener('focusin', onFocus)
+  document.removeEventListener('focusout', onFocus)
+})
 
 const current = computed(() => {
   if (route.name === 'orders') return 'orders'
@@ -32,7 +53,7 @@ function again(hash: string) {
 
 <template>
   <!-- 手机底部标签栏；商品页底部是购买栏，不显示这里 -->
-  <nav v-if="!route.path.startsWith('/products/')" class="tabbar" aria-label="底部导航">
+  <nav v-if="!route.path.startsWith('/products/')" class="tabbar" :class="{ typing }" aria-label="底部导航">
     <RouterLink to="/" class="tab" :class="{ on: current === 'home' }" @click="again('')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z" /><path d="M9.5 20v-5.5h5V20" /></svg>
       首页
@@ -44,6 +65,7 @@ function again(hash: string) {
     <RouterLink to="/orders" class="tab" :class="{ on: current === 'orders' }">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8.5l-8 4-8-4z" /><path d="M4 8l8 4 8-4M12 12v8.5" /></svg>
       订单
+      <span v-if="badge.count" class="dot num"><span aria-hidden="true">{{ badge.count }}</span><span class="visually-hidden">，{{ badge.count }} 笔有结果了</span></span>
     </RouterLink>
   </nav>
 </template>
@@ -63,13 +85,18 @@ function again(hash: string) {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     height: var(--tabbar-h);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 var(--edge) env(safe-area-inset-bottom);
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
   }
 }
 
+.tabbar.typing {
+  visibility: hidden;
+}
+
 .tab {
+  position: relative;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -94,6 +121,22 @@ function again(hash: string) {
   transition: background-color 0.2s, transform 0.12s;
 }
 
+.dot {
+  position: absolute;
+  top: 5px;
+  left: calc(50% + 8px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.75rem;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--card);
+}
+
 .tab.on {
   color: var(--ink);
 }
@@ -113,5 +156,18 @@ function again(hash: string) {
 
 .tab:focus-visible {
   outline-offset: -4px;
+}
+
+/* 横屏：图标和文字并排 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .tab {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--t-sm);
+  }
+  .dot {
+    left: calc(50% - 12px);
+  }
 }
 </style>

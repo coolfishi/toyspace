@@ -32,6 +32,7 @@ interface OrderListResponse {
     payAmount?: number
     totalAmount?: number
     marketType?: number
+    closeReason?: string | null
     team?: RawOrderTeam | null
   }[]
   hasMore?: boolean
@@ -122,6 +123,7 @@ export function createLiveApi(config: AppConfig, fetchDelay = (ms: number) => ne
       orderTime: parseTime(raw.orderTime),
       status: (knownStatus.includes(raw.status as OrderStatus) ? raw.status : 'CREATE') as OrderStatus,
       purchaseType: raw.marketType === 0 ? 'single' : raw.marketType === 1 ? 'open' : undefined,
+      closeReason: raw.closeReason || undefined,
       team,
       teamProgress: team ? { target: team.targetCount, complete: team.completeCount } : undefined,
     }
@@ -297,6 +299,8 @@ export function createLiveApi(config: AppConfig, fetchDelay = (ms: number) => ne
       if (!data?.success) {
         throw new ApiError('business', data?.message || '退单没有成功，请稍后重试。', 'REFUND_FAILED')
       }
+      // 没付款的订单直接关闭，没有退款这回事
+      if (data.message?.includes('已取消')) return 'CLOSE'
       // 退款由支付商城异步处理，最终状态以订单列表为准
       return 'WAIT_REFUND'
     },

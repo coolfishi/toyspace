@@ -25,11 +25,14 @@ export function takeReloadScroll(): { top: number } | null {
   }
 }
 
-/** 接口数据后到会把页面撑高：几秒内跟着对准原位置，用户一动手就停 */
-export function holdScroll(top: number, ms = 5000) {
+/** 字体、接口数据后到会把页面撑高：几秒内跟着对准原位置（或某个锚点），用户一动手就停 */
+export function holdScroll(top: number | (() => number | null), ms = 5000) {
   if (typeof ResizeObserver === 'undefined') return
   const stopEvents = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
-  const apply = () => window.scrollTo({ top, behavior: 'instant' })
+  const apply = () => {
+    const to = typeof top === 'number' ? top : top()
+    if (to !== null) window.scrollTo({ top: to, behavior: 'instant' })
+  }
   const observer = new ResizeObserver(apply)
   const timer = window.setTimeout(stop, ms)
   function stop() {

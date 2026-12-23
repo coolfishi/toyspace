@@ -1,7 +1,7 @@
 """把标题字体（ZCOOL QingKe HuangYou）里实际用到的字合成一个小文件。
 
 原字体按 unicode-range 切成一百多片，手机首屏要下载十几片；合成后只下载一个文件。
-没收进来的字仍由 @fontsource 的分片兜底，漏字不会显示错，只是多下载一片。
+没收进来的字：单测 titleFont.test.ts 会报出来；后端给的陌生商品名由 @fontsource 的分片临时兜底。
 改了标题、按钮文案或商品名之后重新运行：
 
     pip install fonttools brotli
@@ -35,7 +35,9 @@ def used_chars(app):
         src = open(path, encoding='utf-8').read()
         text += ''.join(re.findall(r'<h[1-3][^>]*>(.*?)</h[1-3]>', src, flags=re.S))
         text += ''.join(re.findall(r'title="([^"]*)"', src))
-        text += ''.join(re.findall(r'title: ["\'`]([^"\'`]*)', src))
+        # title: '甲'、title: 条件 ? '甲' : '乙'，以及算出标题的 xxxTitle = computed(...)
+        for expr in re.findall(r'\btitle: ([^,\n]*)', src) + re.findall(r'\b\w*[tT]itle = computed\((.*?)\n?\}?\)\n', src, flags=re.S):
+            text += ''.join(re.findall(r'["\'`]([^"\'`]*)["\'`]', expr))
     return {ord(c) for c in text if c == '¥' or c > '\u2010'} | set(range(0x20, 0x7F))
 
 

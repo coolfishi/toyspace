@@ -4,7 +4,7 @@ withDefaults(defineProps<{ kind?: 'empty' | 'error'; title: string; detail?: str
 </script>
 
 <template>
-  <div class="note" :class="kind" :role="kind === 'error' ? 'alert' : 'status'">
+  <div class="state-note" :class="kind" :role="kind === 'error' ? 'alert' : 'status'">
     <span class="box" aria-hidden="true"><i /></span>
     <div class="copy">
       <p class="title">{{ title }}</p>
@@ -15,7 +15,8 @@ withDefaults(defineProps<{ kind?: 'empty' | 'error'; title: string; detail?: str
 </template>
 
 <style scoped>
-.note {
+/* 名字别太短：父页面里的同名样式会落到这个根节点上 */
+.state-note {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -69,7 +70,7 @@ withDefaults(defineProps<{ kind?: 'empty' | 'error'; title: string; detail?: str
 }
 
 @media (max-width: 720px) {
-  .note {
+  .state-note {
     justify-content: flex-start;
     gap: 20px;
     padding: 28px 18px;

@@ -1,16 +1,47 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useBackClose } from '@/router/backClose'
 import { clearToken, session } from './api'
+import { clearDrafts } from './formDraft'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
-import { toasts } from './toast'
+import { freshness } from './loader'
+import { clearNavTodo, navTodo, refreshNavTodo, todoText } from './todoCounts'
+import { dismissToast, holdToasts, releaseToasts, toasts } from './toast'
 
 const route = useRoute()
 const router = useRouter()
 const navOpen = ref(false)
+useBackClose(() => navOpen.value, () => (navOpen.value = false))
 const reload = () => window.location.reload()
+
+// 打字时收起底部标签栏：有的浏览器会把它顶到键盘上面，占掉看结果的地方。收键盘时晚一点再出来，免得抢走正要点的那一下
+const typing = ref(false)
+let back: ReturnType<typeof setTimeout> | undefined
+function onFocus(e: FocusEvent) {
+  clearTimeout(back)
+  const isField = e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox], [type=radio], [type=range]), textarea')
+  if (e.type === 'focusin' && isField) typing.value = window.matchMedia('(pointer: coarse)').matches
+  else back = setTimeout(() => (typing.value = false), 250)
+}
+onMounted(() => {
+  document.addEventListener('focusin', onFocus)
+  document.addEventListener('focusout', onFocus)
+})
+onBeforeUnmount(() => {
+  clearTimeout(back)
+  document.removeEventListener('focusin', onFocus)
+  document.removeEventListener('focusout', onFocus)
+})
 const inShell = computed(() => route.name !== 'login' && !!session.token)
+
+/** 顶栏写清数据是几点的；没更新成功也要说，免得把旧数据当新的 */
+const freshText = computed(() => {
+  const d = new Date(freshness.at)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${freshness.failed ? '的数据，没能更新' : '更新'}`
+})
 
 const groups = [
   { label: '经营', items: [{ to: '/', icon: 'M4 13h6V4H4zM14 20h6V11h-6zM4 20h6v-3H4zM14 7h6V4h-6z', name: '概览' }] },
@@ -38,7 +69,54 @@ const groups = [
   },
 ]
 
+// 手机底部标签栏放最常用的四个，其余在“更多”里
+const tabs = ['/', '/orders', '/teams', '/activities'].map((to) => groups.flatMap((g) => g.items).find((i) => i.to === to)!)
+const shortName: Record<string, string> = { '/orders': '订单', '/teams': '队伍', '/activities': '活动' }
+const inTabs = (path: string) => tabs.some((t) => t.to === path)
+
 watch(() => route.fullPath, () => (navOpen.value = false))
+
+// 待办数标在导航上，不在概览页也看得到。概览自己会带回这两个数，不另查
+const todoOf = (to: string) => (to === '/orders' ? navTodo.refunds : to === '/notify' ? navTodo.notifies : 0)
+const countTodo = () => {
+  if (inShell.value && route.path !== '/') void refreshNavTodo()
+}
+watch([() => route.path, inShell], countTodo, { immediate: true })
+watch(() => session.token, (t) => t || clearNavTodo())
+const todoTimer = setInterval(countTodo, 300_000)
+document.addEventListener('visibilitychange', countTodo)
+onBeforeUnmount(() => {
+  clearInterval(todoTimer)
+  document.removeEventListener('visibilitychange', countTodo)
+})
+
+// 登录成功等跳转后，原来的按钮没了、焦点掉到页面开头；接到正文上，再按 Tab 就从内容开始
+watch(
+  () => route.path,
+  async () => {
+    await nextTick()
+    if (document.activeElement && document.activeElement !== document.body) return
+    document.querySelector<HTMLElement>('main.content')?.focus({ preventScroll: true })
+  },
+  { flush: 'post' },
+)
+
+// 打开导航后键盘从第一个菜单项开始；关掉时焦点回到原来的按钮
+let opener: HTMLElement | null = null
+watch(
+  navOpen,
+  (open) => {
+    if (open) {
+      opener = document.activeElement as HTMLElement | null
+      const links = Array.from(document.querySelectorAll<HTMLElement>('#side-nav .link'))
+      links.find((l) => l.offsetParent !== null)?.focus({ preventScroll: true })
+    } else {
+      opener?.focus({ preventScroll: true })
+      opener = null
+    }
+  },
+  { flush: 'post' },
+)
 
 // 窗口矮或字号大时侧栏要滚动，保证当前页的菜单项完整露出来
 const nav = ref<HTMLElement | null>(null)
@@ -48,8 +126,19 @@ watch(
   { flush: 'post' },
 )
 
+// 手机上往上划一下就收起提示，不用去够那个小叉
+let swipeY = 0
+function onToastDown(e: PointerEvent) {
+  swipeY = e.clientY
+}
+function onToastUp(e: PointerEvent, id: number) {
+  if (e.pointerType === 'touch' && swipeY - e.clientY > 20) dismissToast(id)
+}
+
 function logout() {
   clearToken()
+  session.expired = false
+  clearDrafts()
   router.push('/login')
 }
 </script>
@@ -64,11 +153,12 @@ function logout() {
         <span class="tag">管理台</span>
       </div>
       <nav ref="nav" aria-label="管理导航">
-        <div v-for="g in groups" :key="g.label" class="group">
+        <div v-for="g in groups" :key="g.label" class="group" :class="{ 'in-tabs': g.items.every((i) => inTabs(i.to)) }">
           <p class="group-label">{{ g.label }}</p>
-          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current">
+          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current" :class="{ 'in-tabs': inTabs(item.to) }">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
+            <span v-if="todoOf(item.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(item.to)) }}</span><span class="visually-hidden">，{{ todoOf(item.to) }} 条待处理</span></span>
           </RouterLink>
         </div>
       </nav>
@@ -81,30 +171,65 @@ function logout() {
       <header class="top">
         <button type="button" class="menu" :aria-label="navOpen ? '关闭导航' : '打开导航'" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          <span v-if="navTodo.refunds || navTodo.notifies" class="spot" aria-hidden="true" />
         </button>
         <h1>{{ route.meta.title }}</h1>
+        <button v-if="freshness.run && freshness.at" type="button" class="fresh" :class="{ busy: freshness.busy, failed: freshness.failed }" :aria-label="`刷新，${freshText}`" :disabled="freshness.busy" @click="freshness.run()">
+          <span class="when num" aria-hidden="true">{{ freshText }}</span>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 11a8 8 0 1 0-.6 4.2M20 4.5V11h-6.5" /></svg>
+        </button>
+        <span v-if="freshness.loading" class="progress" aria-hidden="true" />
       </header>
-      <main class="content">
+      <main class="content" tabindex="-1">
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
           <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
         </StateNote>
         <RouterView />
       </main>
     </div>
+    <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
+      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" exact-active-class="on">
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg><span v-if="todoOf(t.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(t.to)) }}</span><span class="visually-hidden">，{{ todoOf(t.to) }} 条待处理</span></span></span>
+        {{ shortName[t.to] ?? t.name }}
+      </RouterLink>
+      <button type="button" class="tab" :class="{ on: navOpen || !inTabs(route.path) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
+        更多
+      </button>
+    </nav>
   </div>
   <RouterView v-else-if="!firstPageFailed" />
-  <main v-else class="content">
+  <main v-else class="content" tabindex="-1">
     <StateNote kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
       <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
     </StateNote>
   </main>
 
-  <TransitionGroup name="toast" tag="div" class="toasts" aria-live="polite">
-    <div v-for="t in toasts" :key="t.id" class="toast" :class="t.tone" role="status">
+  <TransitionGroup
+    name="toast"
+    tag="div"
+    class="toasts"
+    aria-live="polite"
+    @pointerenter="holdToasts"
+    @pointerleave="releaseToasts"
+    @focusin="holdToasts"
+    @focusout="releaseToasts"
+  >
+    <div
+      v-for="t in toasts"
+      :key="t.id"
+      class="toast"
+      :class="t.tone"
+      @pointerdown="onToastDown"
+      @pointerup="onToastUp($event, t.id)"
+    >
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
         <path :d="t.tone === 'error' ? 'M12 6v7M12 17.5v.5' : 'M6 12.5l4 4 8-9'" />
       </svg>
-      {{ t.text }}
+      <span>{{ t.text }}</span>
+      <button type="button" aria-label="关闭提示" @click="dismissToast(t.id)">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
     </div>
   </TransitionGroup>
 </template>
@@ -112,7 +237,7 @@ function logout() {
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: var(--sidebar) minmax(0, 1fr);
+  grid-template-columns: calc(var(--sidebar) + env(safe-area-inset-left, 0px)) minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -122,7 +247,7 @@ function logout() {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  padding: 22px 14px;
+  padding: 22px 14px 22px calc(14px + env(safe-area-inset-left, 0px));
   background: var(--ink);
   color: rgba(255, 255, 255, 0.8);
 }
@@ -221,6 +346,30 @@ nav {
   background: var(--sticker);
 }
 
+.pill {
+  min-width: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+
+.spot {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
 .as-btn {
   border: 0;
   background: transparent;
@@ -242,8 +391,91 @@ nav {
   gap: 12px;
   padding: 28px 32px 0;
 }
+/* 超大屏：标题栏和内容同宽，一起居中，刷新按钮不会孤零零挂在屏幕最右边 */
+@media (min-width: 1700px) {
+  .top,
+  .content {
+    width: 100%;
+    max-width: 1704px;
+    margin-inline: auto;
+  }
+}
+
+.fresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--graphite);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .fresh:hover {
+    background: rgba(22, 26, 58, 0.07);
+    color: var(--ink);
+  }
+}
+.fresh svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fresh.failed {
+  color: var(--danger);
+}
+.fresh.busy svg {
+  animation: turn 0.8s linear infinite;
+}
+/* 换条件、翻页时顶上的进度线；一眨眼就回来的不显示 */
+.progress {
+  position: fixed;
+  z-index: 60;
+  top: 0;
+  right: 0;
+  left: calc(var(--sidebar) + env(safe-area-inset-left, 0px));
+  height: 3px;
+  overflow: hidden;
+  animation: show 0.2s 0.15s both;
+}
+.progress::before {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--violet);
+  animation: slide 1.1s ease-in-out infinite;
+}
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .menu {
+  position: relative;
   display: none;
   border: 0;
   background: transparent;
@@ -253,7 +485,7 @@ nav {
 .content {
   /* 超大屏上各页同宽（内容 1640），表格不会拉得太散 */
   max-width: 1704px;
-  padding: 20px 32px 48px;
+  padding: 20px max(32px, env(safe-area-inset-right, 0px)) 48px 32px;
 }
 
 .toasts {
@@ -287,6 +519,38 @@ nav {
   stroke-linejoin: round;
 }
 
+.toast > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast button {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -2px -8px -2px auto;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* 点击范围外扩到 44px */
+.toast button::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
+.toast button svg {
+  margin: 0;
+}
+
 .toast-enter-active,
 .toast-leave-active,
 .toast-move {
@@ -312,11 +576,12 @@ nav {
   background: var(--danger);
 }
 
-.scrim {
+.scrim,
+.tabbar {
   display: none;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -325,7 +590,7 @@ nav {
     position: fixed;
     z-index: 60;
     left: 0;
-    width: min(280px, 82vw);
+    width: calc(min(280px, 82vw) + env(safe-area-inset-left, 0px));
     height: 100vh;
     height: 100dvh;
     transform: translateX(-100%);
@@ -336,6 +601,8 @@ nav {
   .side.open {
     transform: none;
     visibility: visible;
+    /* 立刻可见，焦点才移得进来 */
+    transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .side .link {
     min-height: 44px;
@@ -355,12 +622,37 @@ nav {
     z-index: 40;
     gap: 4px;
     height: 56px;
-    padding: 0 16px 0 6px;
+    padding: 0 var(--page-x) 0 calc(var(--page-x) - 10px);
     background: var(--ink);
     color: #fff;
   }
   .top h1 {
     font-size: 1.5rem;
+  }
+  /* 顶栏一直在，进度线贴着它的下沿 */
+  .progress {
+    position: absolute;
+    top: auto;
+    bottom: 0;
+    left: 0;
+  }
+  .progress::before {
+    background: var(--sticker);
+  }
+  .fresh {
+    min-height: 44px;
+    margin-right: -10px;
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .fresh.failed {
+    color: var(--sticker);
+  }
+  .fresh:focus-visible {
+    outline-color: var(--sticker);
+  }
+  .fresh:not(.failed):hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
   }
   .menu {
     display: grid;
@@ -369,14 +661,263 @@ nav {
     height: 44px;
   }
   .content {
-    padding: 16px 16px 40px;
+    padding: 16px var(--page-x) 40px;
   }
   /* 让开顶栏，菜单按钮一直点得到 */
+  /* 盖在顶栏上，不挡筛选和列表；几条叠在同一处，只露最新的，它收起后旧的再露出来 */
   .toasts {
-    top: 64px;
-    right: 16px;
-    left: 16px;
+    top: max(6px, env(safe-area-inset-top, 0px));
+    right: max(8px, var(--edge));
+    left: auto;
+    width: min(440px, calc(100vw - 2 * max(8px, var(--edge))));
+  }
+  .toasts > * {
+    grid-area: 1 / 1;
+  }
+  .toast {
+    align-items: center;
+    min-height: 44px;
+    padding-block: 8px;
+    touch-action: none;
+  }
+}
+
+/* 矮窗口：收紧间距，导航尽量一屏放完 */
+@media (min-width: 721px) and (max-height: 720px) {
+  .side {
+    padding-block: 14px max(10px, env(safe-area-inset-bottom, 0px));
+  }
+  .brand {
+    padding-bottom: 12px;
+  }
+  .group + .group {
+    margin-top: 8px;
+  }
+  .group-label {
+    padding-bottom: 2px;
+  }
+  .side-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding-top: 8px;
+  }
+}
+@media (min-width: 1001px) and (max-height: 720px) {
+  .link {
+    padding-block: 6px;
+  }
+}
+
+/* 还能往下滚时底边有一道浅色渐变，滚到底就被同色块盖住 */
+@media (min-width: 721px) {
+  .side nav {
+    background:
+      linear-gradient(var(--ink), var(--ink)) bottom / 100% 28px no-repeat local,
+      linear-gradient(transparent, rgba(255, 255, 255, 0.16)) bottom / 100% 28px no-repeat scroll;
+  }
+}
+
+/* 手机：底部标签栏，“更多”从底部升起 */
+@media (max-width: 720px) {
+  .menu {
+    display: none;
+  }
+  .top {
+    padding-left: var(--page-x);
+  }
+  .content {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+  .tabbar {
+    position: fixed;
+    z-index: 65;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    padding: 0 var(--edge) env(safe-area-inset-bottom);
+    background: var(--panel);
+    box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
+  }
+  .tabbar.typing {
+    visibility: hidden;
+  }
+  .tab {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    height: 58px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--graphite);
+    font: inherit;
+    font-size: 0.75rem;
+    line-height: 1.3;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .tab-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 27px;
+    border-radius: 9px;
+    transition: background 0.2s;
+  }
+  .tab-icon {
+    position: relative;
+  }
+  .tab .pill {
+    position: absolute;
+    top: -6px;
+    /* 从右边对齐：数字变长往左长，最右一格也不会伸出屏幕 */
+    right: -5px;
+    min-width: 18px;
+    padding: 0 5px;
+    font-size: 0.6875rem;
+    line-height: 18px;
+    box-shadow: 0 0 0 2px var(--panel);
+  }
+  .tab svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tab.on {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .tab.on .tab-icon {
+    background: var(--sticker);
+  }
+  /* 打开“更多”时只亮它一个 */
+  .more-open a.tab.on {
+    color: var(--graphite);
+    font-weight: inherit;
+  }
+  .more-open a.tab.on .tab-icon {
+    background: none;
+  }
+  .tab:active .tab-icon {
+    transform: scale(0.92);
+  }
+  .tab:focus-visible {
+    outline-offset: -3px;
+  }
+  .side {
+    top: auto;
+    right: 0;
+    bottom: 0;
     width: auto;
+    height: auto;
+    max-height: 80vh;
+    padding: 20px var(--page-x) calc(74px + env(safe-area-inset-bottom));
+    border-radius: 20px 20px 0 0;
+    background: var(--panel);
+    color: var(--ink);
+    transform: translateY(100%);
+  }
+  .brand,
+  .side .in-tabs,
+  .group-label {
+    display: none;
+  }
+  .side nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .side .group {
+    display: contents;
+  }
+  .side .group.in-tabs {
+    display: none;
+  }
+  .side nav .link {
+    min-height: 56px;
+    padding-inline: 16px;
+    border-radius: 14px;
+    background: var(--paper);
+    font-weight: 700;
+  }
+  .side nav .link.current {
+    background: var(--sticker);
+  }
+  /* 贴在右上角，不占文字的地方 */
+  .side nav .link {
+    position: relative;
+  }
+  .side nav .pill {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+  }
+  .side-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+    border-top-color: var(--line);
+  }
+  .side-foot .link {
+    justify-content: center;
+    color: var(--graphite);
+  }
+  .side :focus-visible {
+    outline-color: var(--violet);
+  }
+}
+
+/* 手机横屏：上下固定的栏压低，标签的图标和文字并排 */
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .top {
+    height: 48px;
+  }
+}
+@media (min-width: 480px) and (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
+  .content {
+    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+  }
+  .tab {
+    grid-auto-flow: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    height: 44px;
+    font-size: 0.8125rem;
+  }
+  .tab-icon {
+    width: 36px;
+  }
+  /* 文字在右边，数字挪到图标左上角 */
+  .tab .pill {
+    left: auto;
+    right: 50%;
+    margin: 0 6px 0 0;
+  }
+  .side {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+  .side nav {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .side nav .link {
+    min-height: 48px;
+    padding-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh.busy svg,
+  .progress::before {
+    animation: none !important;
+  }
+  .progress::before {
+    width: 100%;
   }
 }
 </style>

@@ -1,0 +1,21 @@
+import { onScopeDispose } from 'vue'
+
+/**
+ * 页面放在后台一阵子（切走、锁屏、过夜、浏览器后退缓存）再回来时，悄悄换成最新数据。
+ * 离开不到 staleMs 就不查，来回切换不会反复请求。
+ */
+export function useFreshOnReturn(refresh: () => unknown, staleMs = 60_000) {
+  let leftAt = document.hidden ? Date.now() : 0
+
+  function onChange() {
+    if (document.hidden) {
+      leftAt = Date.now()
+      return
+    }
+    const away = leftAt ? Date.now() - leftAt : 0
+    leftAt = 0
+    if (away >= staleMs) refresh()
+  }
+  document.addEventListener('visibilitychange', onChange)
+  onScopeDispose(() => document.removeEventListener('visibilitychange', onChange))
+}

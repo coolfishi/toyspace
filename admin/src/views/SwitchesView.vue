@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { api } from '@/api'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { AdminError, api } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { useLoader } from '@/loader'
+import { buyerImpact, confirmFor, guardOff, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
 
 interface Item {
@@ -18,62 +20,144 @@ interface Item {
 
 const items = ref<Item[]>([])
 const drafts = ref<Record<string, string>>({})
-const loading = ref(true)
-const error = ref('')
 const saving = ref<string | null>(null)
-const pending = ref<{ item: Item; value: string } | null>(null)
-
-async function load() {
-  loading.value = true
-  error.value = ''
+const failed = ref('')
+const pending = ref<{ item: Item; value: string; ask: Ask } | null>(null)
+/** 商城自己在用的“来源加渠道”，拦住它要提醒；读不到就不提醒，不影响改开关 */
+const own = ref<string[]>([])
+async function loadOwn() {
   try {
-    items.value = await api<Item[]>('/dcc')
-    drafts.value = Object.fromEntries(items.value.map((i) => [i.key, i.value ?? '']))
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
+    own.value = [...new Set((await api<{ source: string; channel: string }[]>('/skus')).map((s) => s.source + s.channel))]
+  } catch {
+    own.value = []
   }
 }
 
-/** 降级开启、切量调低这类会直接影响用户的改动，先确认 */
-function request(item: Item, value: string) {
-  const risky = (item.key === 'downgradeSwitch' && value === item.on) || (item.key === 'cutRange' && Number(value) < 100) || (item.key === 'rateLimiterSwitch' && value === item.off)
-  if (risky) pending.value = { item, value }
+const dirty = (item: Item) => drafts.value[item.key] !== (item.value ?? '')
+
+/** 换上新读到的值；还没保存的输入留着 */
+function take(list: Item[]) {
+  const kept = items.value.filter(dirty).map((i) => [i.key, drafts.value[i.key]])
+  items.value = list
+  drafts.value = { ...Object.fromEntries(list.map((i) => [i.key, i.value ?? ''])), ...Object.fromEntries(kept) }
+}
+
+const { loading, error, load } = useLoader(
+  () => api<Item[]>('/dcc'),
+  (list) => {
+    if (!saving.value) take(list)
+  },
+)
+
+let timer = 0
+/** 保存后在后台核对一次；读不到就保持刚保存的样子，不把整页换成错误提示 */
+function recheck() {
+  clearTimeout(timer)
+  timer = window.setTimeout(async () => {
+    try {
+      const list = await api<Item[]>('/dcc')
+      if (!saving.value) take(list)
+    } catch {
+      /* 下次进入页面会重新读 */
+    }
+  }, 600)
+}
+onBeforeUnmount(() => clearTimeout(timer))
+
+const impact = (item: Item) => buyerImpact(item, item.value, own.value)
+/** 影响买家的排前面，写在那一行里，也汇总到最上面 */
+const impacts = computed(() => items.value.filter(impact))
+const notes = computed(() => items.value.filter((i) => !impact(i) && guardOff(i)))
+
+/** 会影响买家的改动先确认；黑名单先整理成英文逗号 */
+function request(item: Item, raw: string) {
+  failed.value = ''
+  const value = item.kind === 'text' ? parseChannels(raw).join(',') : raw
+  const ask = confirmFor(item, value, own.value)
+  if (ask) pending.value = { item, value, ask }
   else apply(item, value)
 }
 
 async function apply(item: Item, value: string) {
+  if (saving.value === item.key) return
   saving.value = item.key
+  failed.value = ''
   try {
     await api(`/dcc/${item.key}`, { method: 'PUT', body: { value } })
     toast(`${item.label}已更新，立即生效`)
     pending.value = null
-    // 配置通过消息下发，稍等再读取
-    setTimeout(load, 600)
+    // 配置通过消息下发，先显示新值，稍等再核对
+    item.value = value
+    drafts.value[item.key] = value
+    recheck()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '更新失败', 'error')
+    const why = e instanceof Error ? e.message : '更新失败'
+    // 弹窗开着就写在弹窗里，离按钮近，可以直接重试
+    const unsure = e instanceof AdminError && e.unsure
+    if (pending.value) failed.value = unsure ? why : `没有改成：${why}`
+    else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error')
   } finally {
     saving.value = null
   }
 }
 
-onMounted(load)
+/** 后台给的说明偏技术，这里按对买家的影响写 */
+const hint = (item: Item) => {
+  if (item.key === 'scBlacklist') return `名单里的渠道付款后不能成团，会自动退款。写法是来源加渠道，多个用逗号隔开${own.value.length ? `；商城自己是 ${own.value.join('、')}` : ''}。`
+  if (item.key === 'downgradeSwitch') return '拼团服务出故障时用。开启后买家看不到价格，拼团和单独购买都不行。'
+  if (item.key === 'cutRange') return '按用户 ID 抽出一部分人，只有他们看得到价格、买得了。平时应该是 100%。'
+  if (item.key === 'rateLimiterSwitch') return '每个用户每秒最多查 1 次价格，防止有人刷接口。'
+  if (item.key === 'cacheSwitch') return '开启时活动和优惠配置走缓存；关闭后每次都读数据库，会慢一些。'
+  return item.hint
+}
+
+/** 加减一格；没设置过的从 0 起 */
+function nudge(item: Item, by: number) {
+  drafts.value[item.key] = String(Math.min(100, Math.max(0, Number(drafts.value[item.key] || 0) + by)))
+}
+
+/** 手指竖着划是想翻页，不是改比例：横向没怎么动就退回按下前的值 */
+let touch: { x: number; y: number; value: string } | null = null
+function onSlideStart(e: TouchEvent, item: Item) {
+  const t = e.touches[0]
+  touch = { x: t.clientX, y: t.clientY, value: drafts.value[item.key] }
+}
+function onSlideEnd(e: TouchEvent, item: Item) {
+  const t = e.changedTouches[0]
+  if (!touch || !t) return
+  const dx = Math.abs(t.clientX - touch.x)
+  const dy = Math.abs(t.clientY - touch.y)
+  const before = touch.value
+  touch = null
+  // 浏览器在松手后还会再写一次值，等它写完再退
+  if (dy > 24 && dy > dx * 2) setTimeout(() => (drafts.value[item.key] = before))
+}
+
+onMounted(() => {
+  load()
+  loadOwn()
+})
 </script>
 
 <template>
-  <p class="muted intro">改动通过拼团服务的动态配置中心下发，所有实例立即生效，不需要重启。</p>
+  <p class="muted intro">改了马上生效，不用重启服务。</p>
   <Loading v-if="loading && !items.length" kind="settings" :rows="4" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <ul v-else class="list">
-    <li v-for="item in items" :key="item.key">
+  <template v-else>
+  <p class="now" :class="{ alert: impacts.length }" role="status">
+    <template v-if="impacts.length"><b>买家受影响</b><span v-for="i in impacts" :key="i.key">{{ i.label }}：{{ impact(i) }}</span></template>
+    <template v-else><b>商城正常开放</b><span v-if="!notes.length">所有用户都能看价格、下单，限流已开启</span></template>
+    <span v-for="i in notes" :key="i.key">{{ i.label }}已关：{{ guardOff(i) }}</span>
+  </p>
+  <ul class="list">
+    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item) }">
       <div class="text">
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
-        <p class="muted">{{ item.hint }}</p>
+        <p class="muted">{{ hint(item) }}</p>
       </div>
-      <div class="control" :class="{ wide: item.kind !== 'switch' }">
+      <div class="control" :class="{ wide: item.kind !== 'switch' }" :aria-busy="saving === item.key">
         <template v-if="item.kind === 'switch'">
           <button
             type="button"
@@ -86,10 +170,13 @@ onMounted(load)
           >
             <span class="knob" />
           </button>
-          <span class="state">{{ item.value === item.on ? '开启' : '关闭' }}</span>
+          <span class="state">{{ saving === item.key ? '保存中' : item.value === item.on ? '开启' : '关闭' }}</span>
         </template>
-        <form v-else class="inline" @submit.prevent="request(item, drafts[item.key])">
+        <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="request(item, drafts[item.key])">
           <template v-if="item.kind === 'range'">
+            <button type="button" class="nudge" aria-label="减 1%" :disabled="Number(drafts[item.key] || 0) <= 0" @click="nudge(item, -1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+            </button>
             <input
               v-model="drafts[item.key]"
               class="slider"
@@ -99,23 +186,37 @@ onMounted(load)
               :style="{ '--at': `${drafts[item.key] || 50}%` }"
               :aria-label="item.label"
               :aria-valuetext="`${drafts[item.key]}%`"
+              @touchstart.passive="onSlideStart($event, item)"
+              @touchend="onSlideEnd($event, item)"
+              @touchcancel="onSlideEnd($event, item)"
             />
+            <button type="button" class="nudge" aria-label="加 1%" :disabled="Number(drafts[item.key] || 0) >= 100" @click="nudge(item, 1)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
+            </button>
             <output class="percent num">{{ drafts[item.key] === '' ? '未设置' : `${drafts[item.key]}%` }}</output>
           </template>
-          <input v-else v-model="drafts[item.key]" class="input" type="text" :aria-label="item.label" />
-          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || drafts[item.key] === (item.value ?? '')">保存</button>
+          <input v-else v-model="drafts[item.key]" class="input" type="text" enterkeyhint="done" autocomplete="off" :aria-label="item.label" placeholder="没有拦任何渠道" autocapitalize="off" autocorrect="off" spellcheck="false" />
+          <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
+            <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
+          </div>
+          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)" :aria-busy="saving === item.key">{{ saving === item.key ? '保存中' : '保存' }}</button>
+          <p v-if="dirty(item) && saving !== item.key" class="unsaved">
+            <b v-if="item.kind === 'text' && buyerImpact(item, drafts[item.key], own)">{{ buyerImpact(item, drafts[item.key], own) }}。</b>
+            还没保存，现在是 {{ item.value ? `${item.value}${item.kind === 'range' ? '%' : ''}` : '空' }}
+            <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
+          </p>
         </form>
       </div>
     </li>
   </ul>
+  </template>
 
-  <AdminModal :open="!!pending" :title="`确认修改${pending?.item.label}？`" :busy="!!saving" @close="pending = null">
-    <p v-if="pending?.item.key === 'downgradeSwitch'">开启降级后，所有用户都无法查看拼团价和参与拼团，直到手动关闭。</p>
-    <p v-else-if="pending?.item.key === 'cutRange'">切量比例改为 {{ pending?.value }}% 后，其余用户将无法参与拼团。</p>
-    <p v-else>关闭限流后，拼团查询接口不再按用户限速。</p>
+  <AdminModal :open="!!pending" :title="pending?.ask.title ?? ''" :busy="!!saving" @close="pending = null">
+    <p>{{ pending?.ask.body }}</p>
+    <p v-if="failed" class="error-line failed" role="alert">{{ failed }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="!!saving" @click="pending = null">取消</button>
-      <button type="button" class="btn btn-danger" :disabled="!!saving" @click="pending && apply(pending.item, pending.value)">确认修改</button>
+      <button type="button" class="btn btn-danger" :disabled="!!saving" :aria-busy="!!saving" @click="pending && apply(pending.item, pending.value)">{{ saving ? '保存中' : pending?.ask.action }}</button>
     </template>
   </AdminModal>
 </template>
@@ -144,6 +245,32 @@ onMounted(load)
 .list li:last-child {
   border-bottom: 0;
 }
+/* 一句话说清现在拼团是不是正常 */
+.now {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  max-width: 820px;
+  margin-bottom: 12px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 0.875rem;
+}
+.now.alert {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.list li.hot {
+  box-shadow: inset 4px 0 0 var(--warn);
+}
+.list li.hot:first-child {
+  border-top-left-radius: 14px;
+}
+.list li.hot:last-child {
+  border-bottom-left-radius: 14px;
+}
 .name {
   font-weight: 700;
 }
@@ -160,14 +287,83 @@ code {
   flex: none;
 }
 .inline {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
   align-items: center;
-  gap: 8px;
+  justify-content: end;
+  gap: 4px 8px;
+}
+.inline > .input {
+  grid-column: 1 / 3;
+}
+/* 上面一行减、滑块、加、数值，下面一行常用比例和保存 */
+.inline.ranged {
+  grid-template-columns: auto 1fr auto auto;
+}
+.nudge {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--plinth);
+  color: var(--ink);
+  cursor: pointer;
+}
+.nudge svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+.nudge:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.presets {
+  display: flex;
+  grid-column: 1 / 4;
+  gap: 6px;
+}
+.presets button {
+  position: relative;
+  min-width: 48px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--plinth);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.presets button[aria-pressed='true'] {
+  background: var(--violet-mist);
+  color: var(--violet);
+  font-weight: 700;
+}
+.unsaved b {
+  display: block;
+}
+.unsaved {
+  grid-column: 1 / -1;
+  color: var(--warn);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.inline .btn-secondary {
+  min-width: 68px;
 }
 .slider {
-  width: 160px;
+  width: 200px;
   height: 32px;
   margin: 0;
+  touch-action: pan-y;
   appearance: none;
   background: linear-gradient(90deg, var(--violet) var(--at), var(--plinth) var(--at)) center / 100% 6px no-repeat;
   cursor: pointer;
@@ -203,7 +399,7 @@ code {
   text-align: right;
 }
 .inline .input {
-  width: 160px;
+  width: 260px;
 }
 .switch {
   position: relative;
@@ -238,7 +434,7 @@ code {
   transform: translateX(20px);
 }
 .state {
-  width: 2.5em;
+  width: 3em;
   font-size: 0.8125rem;
 }
 @media (max-width: 700px) {
@@ -260,11 +456,33 @@ code {
   .slider {
     height: 44px;
   }
+  .nudge {
+    width: 44px;
+    height: 44px;
+  }
+  .presets button {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    padding: 0 4px;
+  }
+  .unsaved .btn-link {
+    min-height: 40px;
+    padding-inline: 8px;
+  }
+  .now {
+    padding: 12px 16px;
+  }
   .slider,
   .inline .input {
     flex: 1;
     width: auto;
     min-width: 0;
+  }
+}
+@media (max-width: 371px) {
+  .nudge {
+    width: 34px;
   }
 }
 </style>

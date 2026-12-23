@@ -59,6 +59,7 @@ npm run build:live   # 真实模式生产构建
 | `VITE_LIVE_SKU_MAP` | 前端商品 ID 到后端真实 SKU 的映射，例如 `{"JJ-01":"JJ-01"}` |
 | `VITE_PAY_ALLOWED_ORIGINS` | 允许提交支付表单的地址，逗号分隔 |
 | `VITE_REQUEST_TIMEOUT_MS` | 请求超时，默认 10000 |
+| `VITE_PAY_TIMEOUT_MINUTES` | 下单后多少分钟内要付款，只用来提醒买家，默认 30；改了商城的 `PAY_TIMEOUT_MINUTES` 要一起改 |
 | `GBM_PROXY_TARGET` / `MALL_PROXY_TARGET` | 仅本地开发：vite 代理目标，不会打包进前端 |
 
 对接的接口：
@@ -90,7 +91,8 @@ npm run build:live                     # 演示站用 npm run build
 
 把 `dist/` 拷贝到 Nginx 的站点目录，参考 [`deploy/nginx.conf`](deploy/nginx.conf) 配置：
 
-- `try_files $uri $uri/ /index.html`：SPA 路由回退，`/products/...`、`/orders` 刷新不会 404。
+- `try_files $uri $uri.html $uri/ /index.html`：SPA 路由回退，`/products/...`、`/orders` 刷新不会 404；`$uri.html` 让商品链接用上构建时生成的 `products/<编号>.html`，分享出去显示这件商品的卡片。
+- 商品名、图片或系列变了，重跑 `node scripts/build-share-cards.mjs` 更新 `public/share/` 里的卡片图。
 - `/api/v1/gbm/` 代理到拼团服务，`/api/v1/alipay/`、`/api/v1/login/` 代理到支付商城。
 - `/assets/` 带哈希的产物长期缓存，`index.html` 不缓存。
 

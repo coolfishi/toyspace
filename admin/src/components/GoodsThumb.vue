@@ -3,18 +3,25 @@ import { ref, watch } from 'vue'
 
 /** 商城里这件商品的正面图；商城和管理台在同一个站点下，按商品 ID 直接取 */
 const props = defineProps<{ id: string }>()
+const emit = defineEmits<{ /** 图片取到了没有 */ art: [id: string, found: boolean] }>()
 
 const missing = ref(false)
 watch(
   () => props.id,
   () => (missing.value = false),
 )
+
+function onError() {
+  missing.value = true
+  // 断网取不到图，不算商城里没有
+  if (navigator.onLine) emit('art', props.id, false)
+}
 </script>
 
 <template>
   <!-- “缺图”用伪元素写，不混进单元格文字里 -->
   <span class="goods-thumb" :class="{ missing }" :title="missing ? '商城里没有这个商品 ID 的图片' : undefined">
-    <img v-if="!missing" :src="`/art/${encodeURIComponent(id)}-1.webp`" alt="" width="36" height="44" loading="lazy" @error="missing = true" />
+    <img v-if="!missing" :src="`/art/${encodeURIComponent(id)}-1.webp`" alt="" width="36" height="44" loading="lazy" @load="emit('art', id, true)" @error="onError" />
   </span>
 </template>
 

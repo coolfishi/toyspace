@@ -1,0 +1,44 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { withForget } from '@/services'
+import type { ShopApi } from '@/services/types'
+import { useSessionStore } from '@/stores/session'
+import { forgetAll, recall, remember } from '@/utils/pageCache'
+
+beforeEach(() => {
+  forgetAll()
+  setActivePinia(createPinia())
+})
+
+describe('刚看过的页面内容', () => {
+  it('五分钟内能取回，过期就没有', () => {
+    vi.useFakeTimers()
+    remember('orders', [1])
+    vi.advanceTimersByTime(4 * 60_000)
+    expect(recall('orders')).toEqual([1])
+    vi.advanceTimersByTime(61_000)
+    expect(recall('orders')).toBeUndefined()
+    vi.useRealTimers()
+  })
+
+  it('登录、退出时清空，不会看到别人的订单', () => {
+    const session = useSessionStore()
+    remember('orders', [1])
+    session.login({ userId: 'a', displayName: 'a' })
+    expect(recall('orders')).toBeUndefined()
+    remember('orders', [1])
+    session.logout()
+    expect(recall('orders')).toBeUndefined()
+  })
+
+  it('下单、付款、退单不论成败都作废', async () => {
+    const inner = { checkout: () => Promise.resolve('好'), refund: () => Promise.reject(new Error('超时')), settleDemoPayment: vi.fn(), repay: vi.fn() }
+    const api = withForget(inner as unknown as ShopApi)
+    remember('orders', [1])
+    await expect(api.checkout({} as never, {} as never)).resolves.toBe('好')
+    expect(recall('orders')).toBeUndefined()
+    remember('orders', [1])
+    await expect(api.refund({} as never, '1')).rejects.toThrow('超时')
+    expect(recall('orders')).toBeUndefined()
+  })
+})

@@ -14,6 +14,20 @@ const remaining = computed(() => props.team.validEndTime - now.value)
 // 到期后即使接口还没刷新，也按已结束展示
 const state = computed(() => (props.team.state === 'open' && remaining.value <= 0 ? 'failed' : props.team.state))
 const left = computed(() => Math.max(0, props.team.targetCount - props.team.completeCount))
+// 自己还没付款时，“去付款”才是主按钮
+const mePaid = computed(() => props.team.members.some((m) => m.isMe && m.paid))
+// 十人以上的大团排成一行：自己、团长、再一位，其余的合成一格，空位也只留一个；进度看进度条
+const crowd = computed(() => props.team.targetCount > 10)
+const shown = computed(() => {
+  if (!crowd.value) return props.team.members
+  const rank = (m: OrderTeam['members'][number]) => (m.isMe ? 0 : m.isLeader ? 1 : 2)
+  return [...props.team.members].sort((a, b) => rank(a) - rank(b)).slice(0, 3)
+})
+const more = computed(() => props.team.members.length - shown.value.length)
+/** 合成一格的人里还有几位没付款 */
+const moreUnpaid = computed(
+  () => props.team.members.filter((m) => !m.paid).length - shown.value.filter((m) => !m.paid).length,
+)
 const empty = computed(() => Math.max(0, props.team.targetCount - props.team.members.length))
 </script>
 
@@ -35,8 +49,8 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         />
       </template>
       <template v-else>
-        <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，还差
-        <strong class="num">{{ left }}</strong> 人，<span class="keep"
+        <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，<span class="keep">还差 <strong class="num">{{ left }}</strong> 人，</span
+        ><span class="keep"
           >剩余
           <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
@@ -49,9 +63,11 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </template>
     </p>
 
-    <ul class="members" :aria-label="`队伍成员 ${team.members.length}/${team.targetCount}`">
+    <span v-if="crowd && state !== 'done'" class="gauge" aria-hidden="true"><i :style="{ width: `${Math.min(100, (team.completeCount / team.targetCount) * 100)}%` }" /></span>
+
+    <ul class="members" :class="{ many: team.targetCount > 3, trio: team.targetCount === 3, crowd }" :aria-label="`队伍成员 ${team.members.length}/${team.targetCount}`">
       <li
-        v-for="(m, i) in team.members"
+        v-for="(m, i) in shown"
         :key="i"
         class="member"
         :class="{ me: m.isMe, unpaid: !m.paid }"
@@ -60,12 +76,18 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         <span class="who">{{ m.isMe ? '我' : m.label }}</span>
         <span class="paid">{{ m.paid ? '已付款' : '待付款' }} <em v-if="m.isLeader" class="tag">团长</em></span>
       </li>
-      <li v-for="i in state === 'open' ? empty : 0" :key="`e${i}`" class="seat">
+      <li v-if="more" class="member more" :class="{ unpaid: moreUnpaid }">
+        <span class="dot num" aria-hidden="true">+{{ more }}</span>
+        <span class="who">还有 {{ more }} 人</span>
+        <span class="paid">{{ moreUnpaid ? `${moreUnpaid} 人待付` : '已付款' }}</span>
+      </li>
+      <li v-for="i in state === 'open' ? (crowd ? Math.min(empty, 1) : empty) : 0" :key="`e${i}`" class="seat">
         <!-- 空位就是邀请入口 -->
-        <button v-if="productId" type="button" class="member vacant" @click="invite(productId, team.teamId)">
+        <button v-if="productId" type="button" class="member vacant" title="邀请朋友" @click="invite(productId, team.teamId)">
           <span class="dot" aria-hidden="true">+</span>
-          <span class="who">邀请朋友</span>
+          <span class="who">空位</span>
           <span class="paid">等人加入</span>
+          <span class="visually-hidden">，邀请朋友</span>
         </button>
         <span v-else class="member vacant">
           <span class="dot" aria-hidden="true">?</span>
@@ -74,6 +96,10 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         </span>
       </li>
     </ul>
+    <!-- 还差人时最该做的就是喊人，单独给一个按钮 -->
+    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId)">
+      邀请朋友
+    </button>
 
     <p class="foot">
       <span class="num">队伍号 {{ team.teamId }}</span>
@@ -122,7 +148,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 .members {
   display: grid;
   /* 每个座位一样宽，窄屏两列，宽屏排成一行 */
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
   gap: 8px;
   margin: 0;
   padding: 0;
@@ -130,6 +156,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 }
 
 .member {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   column-gap: 8px;
@@ -165,6 +192,47 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .keep {
   white-space: nowrap;
+}
+
+.more .dot,
+.more.unpaid .dot {
+  border: 0;
+  background: var(--violet-mist);
+  color: var(--violet);
+  font-size: var(--t-xs);
+}
+
+.state-done .more .dot {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.state-failed .more .dot {
+  background: var(--plinth);
+  color: var(--graphite);
+}
+
+/* 和拼团列表里的大团同一种进度条 */
+.gauge {
+  height: 12px;
+  overflow: hidden;
+  border: 2px solid var(--violet);
+  border-radius: 5px;
+  background: var(--card);
+}
+
+.gauge i {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+}
+
+.state-failed .gauge {
+  border-color: var(--graphite);
+}
+
+.state-failed .gauge i {
+  background: var(--graphite);
 }
 
 .seat {
@@ -210,8 +278,11 @@ button.vacant .who {
 }
 
 .tag {
+  /* 贴在座位右上角，不和付款状态挤一行 */
+  position: absolute;
+  top: -6px;
+  right: 8px;
   white-space: nowrap;
-  margin-left: 2px;
   padding: 0 6px;
   border-radius: 4px;
   background: var(--violet);
@@ -252,26 +323,120 @@ button.vacant .who {
   color: var(--graphite);
 }
 
-/* 最窄的手机也排两列，十人团不会拉得太长 */
-@media (max-width: 350px) {
+/* 座位在左，邀请按钮在右 */
+@media (min-width: 601px) {
   .panel {
-    padding-inline: 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 16px;
+  }
+  .headline,
+  .gauge,
+  .members:nth-last-child(2) {
+    grid-column: 1 / -1;
+  }
+}
+@media (min-width: 601px) and (max-width: 720px) {
+  .foot {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding: 12px 14px;
+  }
+  .headline,
+  .gauge,
+  .foot {
+    grid-column: 1 / -1;
   }
   .members {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 6px;
   }
-  .member {
-    column-gap: 6px;
-    padding-inline: 6px;
+  /* 没有邀请按钮、或人多一行放不下时，座位占满整行 */
+  .members:nth-last-child(2),
+  .members.many {
+    grid-column: 1 / -1;
+  }
+  .members.many + .call {
+    grid-column: 1 / -1;
+  }
+  .member,
+  button.vacant {
+    grid-template-columns: max(52px, 3.6em);
+    justify-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: none;
+    text-align: center;
+  }
+  /* 在手机的底色上垫白，才看得出是一格 */
+  .more .dot,
+  .more.unpaid .dot,
+  .state-done .more .dot,
+  .state-failed .more .dot {
+    background: var(--card);
+  }
+  /* 下面就有邀请按钮 */
+  .crowd .seat {
+    display: none;
   }
   .dot {
-    width: 24px;
-    height: 24px;
+    grid-row: auto;
+    width: 38px;
+    height: 38px;
+  }
+  /* 圆点里已经有“我”或首字，名字只留给读屏 */
+  .who {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .paid {
+    white-space: nowrap;
+  }
+  .many .vacant .paid {
+    display: none;
+  }
+  .many .vacant {
+    align-self: start;
   }
   .tag {
-    margin-left: 0;
-    padding: 0 3px;
+    top: -5px;
+    right: 0;
+    padding: 0 4px;
+    font-size: 10px;
+    line-height: 1.5;
+  }
+}
+
+/* 窄手机：三个座位排满一行，邀请按钮放下面 */
+@media (max-width: 359px) {
+  .members.trio,
+  .members.trio + .call {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 最窄的手机：五个座位也排在一行，字调大了才换行 */
+@media (max-width: 345px) {
+  .members.many {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(max(42px, 3em), 1fr));
+    gap: 10px 4px;
+    font-size: var(--t-xs);
+  }
+  .many .member,
+  .many button.vacant {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

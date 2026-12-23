@@ -1,13 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { useBackOnline } from '@/composables/useBackOnline'
+import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { useNow } from '@/composables/useNow'
+import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
+import { recall, remember } from '@/utils/pageCache'
+import { fillSlots } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId } from '@/types'
 import { characterName, endsSoon, formatCountdown } from '@/utils/format'
 
@@ -44,6 +49,37 @@ watch(
   },
 )
 
+/** 搜的词在别的分类里有几件：这个分类没有时提示去看 */
+const elsewhere = computed(() => (query.value.trim() && category.value !== 'all' ? countOf('all') : 0))
+
+const searchInput = ref<HTMLInputElement | null>(null)
+/** 打字时结果在屏幕外（手机键盘占掉半屏）就把搜索框提到顶栏下面，边打边看得到结果 */
+async function showResults() {
+  await nextTick()
+  const input = searchInput.value
+  const first = document.querySelector('#shelf .grid, #shelf .none')
+  if (!input || !first) return
+  const top = input.getBoundingClientRect().top
+  const header = document.querySelector<HTMLElement>('header.bar')?.offsetHeight ?? 0
+  const seen = window.visualViewport?.height ?? window.innerHeight
+  if (top >= header && first.getBoundingClientRect().top < seen * 0.6) return
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: top + window.scrollY - header - (window.innerWidth > 720 ? 32 : 12), behavior: smooth ? 'smooth' : 'auto' })
+}
+watch(query, () => {
+  if (document.activeElement === searchInput.value) showResults()
+})
+/** 回车：手机上收起键盘看结果 */
+function onEnter(e: KeyboardEvent) {
+  if (e.isComposing) return
+  if (window.matchMedia?.('(pointer: coarse)').matches) searchInput.value?.blur()
+  showResults()
+}
+function clearQuery() {
+  query.value = ''
+  searchInput.value?.focus()
+}
+
 const filtered = computed(() => results.value.length < products.length)
 
 function clearFilters() {
@@ -51,9 +87,12 @@ function clearFilters() {
   category.value = 'all'
 }
 
-const teams = ref<ActiveTeam[] | null>(null)
-const teamsState = ref<'loading' | 'ready' | 'error'>('loading')
+// 从商品页返回时先显示刚才的拼团，再悄悄换新
+const seenTeams = recall<ActiveTeam[] | null>('home-teams')
+const teams = ref<ActiveTeam[] | null>(seenTeams ?? null)
+const teamsState = ref<'loading' | 'ready' | 'error'>(seenTeams === undefined ? 'loading' : 'ready')
 const teamsError = ref('')
+const TEAM_SLOTS = 4
 
 // 占位张数用上次看到的团数，多数时候加载完高度不变，下面的内容不跳
 const COUNT_KEY = 'toyspace.home.teams'
@@ -67,10 +106,12 @@ function lastCount() {
 }
 const skeletonCount = lastCount()
 
+let freshAt = 0
 async function loadTeams() {
   teamsState.value = 'loading'
   try {
-    teams.value = await api.listActiveTeams(4)
+    teams.value = await api.listActiveTeams(TEAM_SLOTS)
+    freshAt = Date.now()
     teamsState.value = 'ready'
     try {
       localStorage.setItem(COUNT_KEY, String(teams.value?.length ?? 1))
@@ -88,7 +129,63 @@ const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
 
 const liveTeams = computed(() => (teams.value ?? []).filter((t) => t.validEndTime > now.value))
 
-onMounted(loadTeams)
+onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
+onBeforeUnmount(() => teamsState.value === 'ready' && remember('home-teams', teams.value))
+useBackOnline(() => {
+  if (teamsState.value === 'error') loadTeams()
+})
+
+/** 鼠标或键盘焦点停着的那张卡，刷新时不换走 */
+function pinnedTeam(): string | null {
+  const strip = teamsSection.value
+  const card =
+    strip?.querySelector<HTMLElement>('.team-card:focus-visible') ??
+    (window.matchMedia?.('(hover: hover)').matches ? strip?.querySelector<HTMLElement>('.team-card:hover') : null)
+  return card?.dataset.team ?? null
+}
+
+/** 悄悄换成最新的拼团：离开一阵子回来、看着看着有团到点了，或一直停在这一段 */
+let refreshing: Promise<void> | null = null
+function refreshTeams(): Promise<void> {
+  if (teamsState.value !== 'ready') return Promise.resolve()
+  refreshing ??= api
+    .listActiveTeams(TEAM_SLOTS)
+    .then((fresh) => {
+      teams.value = fresh && fillSlots(teams.value ?? [], fresh, TEAM_SLOTS, pinnedTeam())
+      freshAt = Date.now()
+    })
+    // 没换成就留着原来的，到点的团会自己收起来
+    .catch(() => undefined)
+    .finally(() => (refreshing = null))
+  return refreshing
+}
+
+// 这一段在屏幕里时每半分钟更新一次人数；滑走或切到后台就不查
+const TEAMS_EVERY_MS = 30_000
+const teamsSection = ref<HTMLElement | null>(null)
+const teamsWatcher = usePolling(async () => {
+  if (!document.hidden && Date.now() - freshAt >= TEAMS_EVERY_MS / 2) await refreshTeams()
+  return false
+}, TEAMS_EVERY_MS)
+let teamsSeen: IntersectionObserver | undefined
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined' || !teamsSection.value) return
+  teamsSeen = new IntersectionObserver(
+    ([e]) =>
+      e.isIntersecting ? teamsWatcher.start(freshAt > 0 && Date.now() - freshAt >= TEAMS_EVERY_MS) : teamsWatcher.stop(),
+    // 压在顶栏后面的不算看得见
+    { rootMargin: '-80px 0px 0px' },
+  )
+  teamsSeen.observe(teamsSection.value)
+})
+onBeforeUnmount(() => teamsSeen?.disconnect())
+useFreshOnReturn(refreshTeams)
+watch(
+  () => liveTeams.value.length,
+  (n, before) => {
+    if (n < before && n < (teams.value?.length ?? 0)) refreshTeams()
+  },
+)
 </script>
 
 <template>
@@ -99,7 +196,7 @@ onMounted(loadTeams)
         <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
         <div class="hero-actions">
           <a href="#shelf" class="btn btn-primary">看全部手办</a>
-          <a href="#teams" class="btn btn-secondary">加入正在进行的拼团</a>
+          <a href="#teams" class="btn btn-secondary"><span>加入<span class="long">正在进行的</span>拼团</span></a>
         </div>
       </div>
 
@@ -122,7 +219,20 @@ onMounted(loadTeams)
             <circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2" />
             <path d="M16 16l4 4" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
-          <input v-model="query" type="search" placeholder="搜索角色、作品、系列" aria-label="搜索手办" />
+          <input
+            ref="searchInput"
+            v-model="query"
+            type="search"
+            enterkeyhint="search"
+            autocomplete="off"
+            maxlength="40"
+            placeholder="搜索角色、作品、系列"
+            aria-label="搜索手办"
+            @keydown.enter="onEnter"
+          />
+          <button v-if="query" type="button" class="wipe" aria-label="清空搜索" @click="clearQuery">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
+          </button>
         </div>
         <div class="chips" role="group" aria-label="按分类筛选">
           <button type="button" class="chip" :aria-pressed="category === 'all'" @click="category = 'all'">
@@ -164,14 +274,15 @@ onMounted(loadTeams)
     </TransitionGroup>
     <EmptyPanel
       v-else
-      :title="`没有找到“${query.trim() || '所选分类'}”`"
-      detail="换个关键词，或者看看全部六款。"
+      title="没有找到这款手办"
+      :detail="elsewhere ? `这个分类里没有“${query.trim()}”，全部手办里有 ${elsewhere} 件。` : `没有和“${query.trim()}”对得上的，换个关键词试试。`"
     >
-      <button type="button" class="btn btn-primary" @click="clearFilters">清除筛选</button>
+      <button v-if="elsewhere" type="button" class="btn btn-primary" @click="category = 'all'">看这 {{ elsewhere }} 件</button>
+      <button v-else type="button" class="btn btn-primary" @click="clearFilters">看全部手办</button>
     </EmptyPanel>
   </section>
 
-  <section id="teams" class="teams" aria-labelledby="teams-title">
+  <section id="teams" ref="teamsSection" class="teams" aria-labelledby="teams-title">
     <div class="container">
       <div class="teams-head">
         <h2 id="teams-title">正在拼团</h2>
@@ -202,13 +313,15 @@ onMounted(loadTeams)
           <RouterLink
             :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
+            :data-team="t.teamId"
             :class="findProduct(t.productId)?.category"
           >
             <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
               <span class="team-name">{{ characterName(findProduct(t.productId)!) }}</span>
               <span class="team-meta">
-                <span class="seats" aria-hidden="true">
+                <!-- 十人以上的大团只写还差几人 -->
+                <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
                   <i v-for="i in t.targetCount" :key="i" :class="{ on: i <= t.lockCount }" />
                 </span>
                 <span class="left">还差 {{ t.targetCount - t.lockCount }} 人</span>
@@ -335,6 +448,11 @@ onMounted(loadTeams)
   animation-delay: 0.16s;
 }
 
+/* 启动骨架里盒子已经摆好了，直接换成真的，不再落一遍 */
+:global(html.from-boot .hero-slot) {
+  animation: none !important;
+}
+
 @keyframes drop {
   from {
     opacity: 0;
@@ -361,8 +479,11 @@ onMounted(loadTeams)
 }
 
 .shelf {
-  padding-top: 128px;
-  scroll-margin-top: 90px;
+  /* 大段留白放在外边距里：跳过来时标题贴着顶栏，不带进首屏的残片 */
+  margin-top: 92px;
+  padding-top: 36px;
+  /* 抵掉 base.css 里 scroll-padding 多让的 12px */
+  scroll-margin-top: -12px;
 }
 
 .shelf-head {
@@ -390,7 +511,7 @@ h2 {
   flex: 1 1 220px;
 }
 
-.search svg {
+.search > svg {
   position: absolute;
   left: 14px;
   top: 50%;
@@ -401,10 +522,50 @@ h2 {
 .search input {
   width: 100%;
   height: 44px;
-  padding: 0 14px 0 40px;
+  padding: 0 44px 0 40px;
   border: 2px solid var(--line);
   border-radius: var(--r-field);
   background: var(--card);
+}
+
+.search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.wipe {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.wipe svg {
+  width: 20px;
+  height: 20px;
+  padding: 3px;
+  border-radius: 50%;
+  background: var(--graphite);
+  fill: none;
+  stroke: var(--card);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.wipe:focus-visible {
+  outline-offset: -6px;
+}
+
+@media (hover: hover) {
+  .wipe:hover svg {
+    background: var(--ink);
+  }
 }
 
 .search input:focus {
@@ -531,8 +692,7 @@ h2 {
 }
 
 .sort-leave-active {
-  position: absolute;
-  visibility: hidden;
+  display: none;
 }
 
 /* 正在拼团：整条墨蓝色带 */
@@ -542,7 +702,7 @@ h2 {
   background: var(--ink);
   color: #fff;
   /* 正好停在导航下沿，不露出上一段的底色 */
-  scroll-margin-top: calc(var(--header-h) - 1px);
+  scroll-margin-top: -13px;
 }
 
 .teams :deep(.state) {
@@ -582,10 +742,27 @@ h2 {
   list-style: none;
 }
 
+.team-strip li {
+  display: grid;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 换上来的新团淡入，看得出这里变了 */
+  .team-strip li {
+    animation: team-in 0.3s ease-out;
+  }
+  @keyframes team-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
 /* 拼团票：左边票根是手办，右边副券撕线，上下各咬一个半圆缺口 */
 .team-card {
   --series: var(--naruto);
-  --stub: 112px;
+  /* 跟着字号走，字调大时“去参团”也放得下 */
+  --stub: 7rem;
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr) var(--stub);
   align-items: stretch;
@@ -662,6 +839,17 @@ h2 {
   height: 12px;
   border-radius: 4px;
   border: 2px solid var(--series);
+}
+
+.seats.many {
+  gap: 2px;
+  margin-right: 5px;
+}
+
+.seats.many i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
 }
 
 .seats i.on {
@@ -817,7 +1005,33 @@ h2 {
     margin: 48px auto -40px;
   }
   .shelf {
-    padding-top: 96px;
+    margin-top: 60px;
+  }
+}
+
+/* 平板竖屏：标题排成一行，手办留在第一屏 */
+@media (min-width: 600px) and (max-width: 860px) and (orientation: portrait) {
+  .hero-copy h1 {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14vw;
+  }
+  .hero-copy p {
+    margin-top: 18px;
+    font-size: var(--t-lg);
+  }
+}
+
+/* 小屏手机：标题收一点，盒子能露出来 */
+@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+  .hero-copy {
+    padding-top: 20px;
+  }
+  .hero-copy h1 {
+    font-size: 24vw;
+  }
+  .hero-shelf {
+    margin-top: 40px;
   }
 }
 
@@ -849,18 +1063,45 @@ h2 {
 
 /* 手机横屏：标题收小，按钮留在第一屏 */
 @media (max-height: 500px) and (orientation: landscape) {
+  .hero-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
   .hero-copy {
-    padding-block: 24px;
+    align-self: start;
+    padding-block: 14px 24px;
   }
   .hero-copy h1 {
-    font-size: min(9.6vw, 5rem);
+    font-size: min(7.6vw, 4.5rem);
   }
   .hero-copy p {
-    margin-top: 10px;
+    margin-top: 8px;
     font-size: var(--t-sm);
+    line-height: 1.5;
   }
-  .hero-actions {
-    margin-top: 14px;
+  .hero-copy .hero-actions {
+    margin-top: 10px;
+  }
+  .hero-shelf {
+    margin-top: 34px;
+  }
+}
+@media (max-width: 360px), (min-width: 861px) and (max-width: 999px), (max-height: 500px) and (orientation: landscape) {
+  .hero-actions .long {
+    display: none;
+  }
+}
+
+/* 卡片窄的时候座位格一行放不下，旁边已经写了还差几人 */
+@media (max-width: 480px), (min-width: 721px) and (max-width: 960px) {
+  .seats.lots {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  .seats.many {
+    display: none;
   }
 }
 
@@ -930,7 +1171,7 @@ h2 {
     padding: 0 4px;
   }
   .team-card {
-    --stub: 82px;
+    --stub: min(5.125rem, 27vw);
     grid-template-columns: 78px minmax(0, 1fr) var(--stub);
     min-height: 104px;
   }
@@ -941,7 +1182,7 @@ h2 {
     font-size: 1.25rem;
   }
   .team-go {
-    font-size: 1.0625rem;
+    font-size: min(1.0625rem, 6vw);
   }
 }
 
@@ -966,7 +1207,8 @@ h2 {
     margin-top: 44px;
   }
   .shelf {
-    padding-top: 104px;
+    margin-top: 72px;
+    padding-top: 32px;
   }
 }
 
@@ -1019,6 +1261,14 @@ h2 {
     .hero-slot :deep(.sticker b) {
       font-size: 1rem;
     }
+  }
+}
+
+/* 大显示器：六件排成一行，不用翻两屏才看完 */
+@media (min-width: 1700px) {
+  .grid {
+    --shelf-gap: 20px;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 </style>

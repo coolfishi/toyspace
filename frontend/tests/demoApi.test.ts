@@ -16,6 +16,8 @@ describe('商品筛选', () => {
     expect(filterProducts(products, '', 'jjk').map((p) => p.id)).toEqual(['JJ-01', 'JJ-02', 'JJ-03'])
     expect(filterProducts(products, 'pop up parade', 'all')).toHaveLength(5)
     expect(filterProducts(products, '五条悟', 'all').map((p) => p.id)).toEqual(['JJ-01'])
+    expect(filterProducts(products, ' 五条悟　POP ', 'all').map((p) => p.id)).toEqual(['JJ-01'])
+    expect(filterProducts(products, '五条悟 火影', 'all')).toEqual([])
     expect(filterProducts(products, '不存在的东西', 'all')).toEqual([])
     expect(filterProducts(products, '粘土人', 'jjk')).toEqual([])
   })

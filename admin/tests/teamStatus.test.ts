@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest'
+import { remainText, teamView } from '@/teamStatus'
+
+const NOW = Date.parse('2026-12-23T12:00:00Z')
+const team = (status: number, lock: number, paid: number, minutes: number) => ({
+  target_count: 5,
+  lock_count: lock,
+  complete_count: paid,
+  status,
+  valid_end_time: new Date(NOW + minutes * 60_000).toISOString(),
+})
+
+describe('队伍现在怎么样', () => {
+  it('还在拼：写还差几人、几人待付、剩多久', () => {
+    expect(teamView(team(0, 4, 3, 55), NOW)).toMatchObject({ label: '拼团中', note: '1 人待付，还差 1 人', remain: '55 分钟', soon: false })
+    expect(teamView(team(0, 5, 4, 8), NOW)).toMatchObject({ note: '1 人待付', soon: true })
+    expect(teamView(team(0, 2, 2, 90), NOW).note).toBe('还差 3 人')
+  })
+
+  it('超时了还有人付着款：提醒等退款；退完就不提醒', () => {
+    expect(teamView(team(0, 2, 1, 0), NOW)).toMatchObject({ label: '已超时', tone: 'warn', note: '1 人等退款', alert: true })
+    expect(teamView(team(0, 0, 0, -5), NOW)).toMatchObject({ label: '已超时', tone: 'muted', note: '', alert: false })
+  })
+
+  it('已成团、没见过的状态不多说', () => {
+    expect(teamView(team(1, 5, 5, -5), NOW)).toMatchObject({ label: '已成团', note: '', remain: '' })
+    expect(teamView(team(9, 1, 1, 5), NOW).label).toBe('9')
+  })
+
+  it('剩余时间按量级说', () => {
+    const M = 60_000
+    expect([0.5, 8, 60, 125, 1440, 1500].map((m) => remainText(m * M))).toEqual(['不到 1 分钟', '8 分钟', '1 小时', '2 小时 5 分', '1 天', '1 天 1 小时'])
+  })
+})

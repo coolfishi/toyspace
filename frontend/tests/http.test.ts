@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, errorMessage, request } from '@/services/http'
+import { ApiError, errorMessage, request, isUnsure } from '@/services/http'
 
 function mockFetch(impl: (url: string, init: RequestInit) => Promise<Response>) {
   const fn = vi.fn(impl)
@@ -38,6 +38,15 @@ describe('request', () => {
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'business', message: '库存同步中' })
   })
 
+  it('拼团服务写给开发看的说明不原样给买家', async () => {
+    for (const [code, info] of [['0001', '未知失败'], ['0004', '更新记录为0'], ['E0001', '不存在对应的折扣计算服务']]) {
+      mockFetch(async () => json({ code, info }))
+      await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ code, message: '系统没有处理成功，请稍后再试。' })
+    }
+    mockFetch(async () => json({ code: 'E0005', info: '拼团组队失败，记录更新为0' }))
+    await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ message: expect.stringContaining('满员') })
+  })
+
   it('限流码 0006 与 HTTP 429 归为 rate_limit', async () => {
     mockFetch(async () => json({ code: '0006', info: '接口限流' }))
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'rate_limit' })
@@ -74,6 +83,33 @@ describe('request', () => {
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'network' })
     mockFetch(async () => new Response('', { status: 502 }))
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'http', code: '502' })
+  })
+
+  it('断在半路算结果未知；点之前就没网的不算', async () => {
+    const fail = () => mockFetch(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    fail()
+    expect(isUnsure(await request('/x', { timeoutMs: 1000 }).catch((e: unknown) => e))).toBe(true)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    expect(isUnsure(await request('/x', { timeoutMs: 1000 }).catch((e: unknown) => e))).toBe(false)
+    vi.restoreAllMocks()
+  })
+
+  it('回信传到一半断掉也会超时，不会一直等', async () => {
+    vi.useFakeTimers()
+    mockFetch(async (_url, init) => {
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"code"'))
+          init.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')))
+        },
+      })
+      return new Response(body)
+    })
+    const pending = request<never>('/x', { timeoutMs: 500 }).catch((e: ApiError) => e)
+    await vi.advanceTimersByTimeAsync(600)
+    expect((await pending).kind).toBe('timeout')
   })
 
   it('GET 请求拼接查询参数', async () => {

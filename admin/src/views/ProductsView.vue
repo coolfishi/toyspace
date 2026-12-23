@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import Badge from '@/components/Badge.vue'
+import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
+import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
+import { useLoader } from '@/loader'
+import { usePhone, useTablet } from '@/media'
+import { onRow } from '@/rowClick'
+import { activityView, hasPrice, whyNoTeam } from '@/activityStatus'
 import { groupPrice } from '@/price'
+import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -22,14 +30,15 @@ interface Activity {
   activity_id: number
   activity_name: string
   status: number
+  start_time?: string
+  end_time?: string
   market_plan?: string | null
   market_expr?: string | null
 }
 
 const rows = ref<Sku[]>([])
 const activities = ref<Activity[]>([])
-const loading = ref(true)
-const error = ref('')
+const now = ref(Date.now())
 
 const editing = ref<string | null>(null)
 const open = ref(false)
@@ -37,31 +46,79 @@ const busy = ref(false)
 const formError = ref('')
 const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityId: '' as string | number })
 
+const { errors: err, dirty, onChange, pass, markDirty } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
+
 const preview = computed(() => {
   const price = Number(form.originalPrice)
   const activity = activities.value.find((a) => a.activity_id === form.activityId)
   return {
     single: price > 0 ? fmtMoney(price) : '—',
     group: activity ? groupPrice(price, activity.market_plan ?? null, activity.market_expr ?? null) : null,
-    note: !activity ? '不参加拼团' : activity.status === 1 ? '' : '活动未生效，暂时不能拼团',
+    note: whyNoTeam(activity, now.value),
   }
 })
 
-const confirmDelete = ref<Sku | null>(null)
+/**
+ * 商城的商品写在前端配置里，图片也在那边：取不到图，就是商城里还没有这件，买家看不到。
+ */
+const unlisted = reactive(new Set<string>())
+const onArt = (id: string, found: boolean) => (found ? unlisted.delete(id) : unlisted.add(id))
+// 正在打 ID 时先不说，停下来再看
+const typedId = ref('')
+let typing: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => form.goodsId.trim(),
+  (id) => {
+    typedId.value = ''
+    clearTimeout(typing)
+    typing = setTimeout(() => (typedId.value = id), editing.value ? 0 : 600)
+  },
+)
+onBeforeUnmount(() => clearTimeout(typing))
+const hidden = computed(() => !!typedId.value && !skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)).goodsId && unlisted.has(typedId.value))
 
-async function load() {
-  loading.value = true
-  error.value = ''
-  try {
-    ;[rows.value, activities.value] = await Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')])
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-  }
+const confirmDelete = ref<Sku | null>(null)
+const deleteError = ref('')
+/** 有过拼团订单的永远删不掉，再点也没用，换成能停卖的办法 */
+const keepsOrders = computed(() => deleteError.value.includes('拼团订单'))
+watch(confirmDelete, () => (deleteError.value = ''))
+/** 解绑活动后买家看不到价格，等于停卖 */
+function unbind() {
+  const s = confirmDelete.value
+  if (!s) return
+  confirmDelete.value = null
+  edit(s)
+  form.activityId = ''
+}
+const phone = usePhone()
+const tablet = useTablet()
+
+const activityOf = (s: Sku) => activities.value.find((x) => x.activity_id === s.activity_id)
+/** 现在拼不了：写明原因 */
+const blocked = (s: Sku) => whyNoTeam(activityOf(s), now.value)
+/** 列表里直接写出拼团价，不用点进去算；现在不能拼就不写 */
+function teamPrice(s: Sku) {
+  const a = activityOf(s)
+  return a && activityView(a, now.value).live ? groupPrice(Number(s.original_price), a.market_plan ?? null, a.market_expr ?? null) : null
 }
 
+/** 手机上从编辑弹窗里删除：先关掉编辑，再确认 */
+function askDelete() {
+  confirmDelete.value = rows.value.find((s) => s.goods_id === editing.value) ?? null
+  open.value = false
+}
+
+const { loading, error, load } = useLoader(
+  () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
+  (d) => {
+    ;[rows.value, activities.value] = d
+    now.value = Date.now()
+  },
+  { cacheKey: () => 'products' },
+)
+
 function create() {
+  newSku.reset()
   editing.value = null
   Object.assign(form, { goodsId: '', goodsName: '', originalPrice: '', activityId: '' })
   formError.value = ''
@@ -75,40 +132,54 @@ function edit(s: Sku) {
   open.value = true
 }
 
-async function save() {
+const newSku = safeCreate(async () => (await api<Sku[]>('/skus')).map((s) => ({ id: s.goods_id, name: s.goods_name })))
+async function save(ev: Event) {
+  if (busy.value) return
+  if (!pass(ev.target as Element)) return
   busy.value = true
   formError.value = ''
   try {
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
     if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
-    else await api('/skus', { method: 'POST', body })
-    toast(editing.value ? '商品已保存' : '商品已创建')
+    else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
+    toast(editing.value ? '商品已保存' : unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
     await load()
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : '保存失败'
+    keepDraft('sku', e, editing.value, form)
+    formError.value = priceRefused(Number(form.originalPrice), editing.value ? editError(e) : (e as Error).message)
   } finally {
     busy.value = false
   }
 }
 
 async function remove() {
+  if (busy.value) return
   const s = confirmDelete.value
   if (!s) return
   busy.value = true
+  deleteError.value = ''
   try {
     await api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' })
     toast('商品已删除')
     confirmDelete.value = null
     await load()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '删除失败', 'error')
+    deleteError.value = e instanceof Error ? e.message : '删除失败'
   } finally {
     busy.value = false
   }
 }
 
-onMounted(load)
+useDrafts(load, () => {
+  const draft = takeDraft<typeof form>('sku')
+  if (!draft) return false
+  editing.value = draft.id as string | null
+  Object.assign(form, draft.form)
+  open.value = true
+  markDirty()
+  return true
+})
 </script>
 
 <template>
@@ -117,11 +188,65 @@ onMounted(load)
     <button type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
-  <Loading v-if="loading" />
+  <Loading v-if="loading && !rows.length" pic />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
   <StateNote v-else-if="!rows.length" title="还没有商品" detail="点右上角“新增商品”，放上第一件。" />
+  <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
+  <div v-else-if="phone" class="feed">
+    <ul>
+      <li v-for="s in rows" :key="s.goods_id">
+        <button type="button" class="feed-row with-thumb" aria-haspopup="dialog" @click="edit(s)">
+          <GoodsThumb :id="s.goods_id" @art="onArt" />
+          <strong class="feed-title">{{ s.goods_name }}</strong>
+          <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
+          <span class="feed-sub" :class="{ blocked: !s.activity_id }">{{ s.activity_id ? s.activity_name : blocked(s) }}</span>
+          <Badge v-if="s.activity_id && blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
+          <span v-if="teamPrice(s) !== null" class="feed-state team-price">拼团 {{ fmtMoney(teamPrice(s)) }}</span>
+          <span class="feed-meta num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">商城里看不到</span><span v-else-if="s.activity_id && blocked(s).includes('，')" class="blocked">{{ blocked(s).split('，')[1] }}</span><span v-else>更新 {{ fmtShortTime(s.update_time) }}</span></span>
+        </button>
+      </li>
+    </ul>
+  </div>
+  <!-- 平板：两行一格的紧凑表格，点整行也能编辑 -->
+  <div v-else-if="tablet" class="table-wrap mid">
+    <table v-fit>
+      <thead>
+        <tr>
+          <th>商品</th>
+          <th class="num">原价</th>
+          <th>拼团活动</th>
+          <th>渠道和更新</th>
+          <th><span class="visually-hidden">操作</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr v-for="s in rows" :key="s.goods_id" class="go" @click="onRow($event, () => edit(s))">
+          <td class="with-pic">
+            <GoodsThumb :id="s.goods_id" @art="onArt" />
+            <b>{{ s.goods_name }}</b>
+            <small class="num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></small>
+          </td>
+          <td class="num"><b>{{ fmtMoney(s.original_price) }}</b></td>
+          <td class="name">
+            <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
+              <small v-if="blocked(s)" class="blocked">{{ blocked(s) }}</small>
+              <small v-else-if="teamPrice(s) !== null">拼团价 {{ fmtMoney(teamPrice(s)) }}</small></template>
+            <span v-else class="blocked">{{ blocked(s) }}</span>
+          </td>
+          <td>
+            {{ s.source }} / {{ s.channel }}
+            <small>{{ fmtShortTime(s.update_time) }} 更新</small>
+          </td>
+          <td>
+            <button type="button" class="btn btn-link" @click="edit(s)">编辑</button>
+            <button type="button" class="btn btn-link danger" @click="confirmDelete = s">删除</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
   <div v-else class="table-wrap">
     <table v-cards>
       <thead>
@@ -137,12 +262,14 @@ onMounted(load)
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id">
           <td class="goods">
-            <GoodsThumb :id="s.goods_id" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}</span></span>
+            <GoodsThumb :id="s.goods_id" @art="onArt" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></span></span>
           </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td class="long">
-            <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span></template>
-            <span v-else class="muted">未参加拼团</span>
+            <template v-if="s.activity_id">{{ s.activity_name }} <span class="muted num">#{{ s.activity_id }}</span>
+              <span v-if="blocked(s)" class="sub blocked">{{ blocked(s) }}</span>
+              <span v-else-if="teamPrice(s) !== null" class="sub muted">拼团价 {{ fmtMoney(teamPrice(s)) }}</span></template>
+            <span v-else class="blocked">{{ blocked(s) }}</span>
           </td>
           <td class="muted">{{ s.source }} / {{ s.channel }}</td>
           <td class="muted">{{ fmtShortTime(s.update_time) }}</td>
@@ -155,33 +282,39 @@ onMounted(load)
     </table>
   </div>
 
-  <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" @close="open = false">
-    <form id="sku-form" class="stack" @submit.prevent="save">
+  <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" :dirty="dirty" form @close="open = false">
+    <form id="sku-form" class="stack pair-land" novalidate @submit.prevent="save" @change="onChange">
       <label class="field">
         <span>商品 ID</span>
-        <input v-model="form.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
-        <small>字母、数字、横线，最多 16 位；创建后不能修改。</small>
+        <input v-model="form.goodsId" name="goodsId" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" :aria-invalid="!!err.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
+        <small v-if="err.goodsId" class="bad">{{ err.goodsId }}</small>
+        <!-- 说的是这个 ID，就写在这一格下面，小屏上也看得到 -->
+        <small v-else-if="hidden" class="unlisted" role="status">商城里还没有这个 ID，存了买家也看不到。要先在前端商品配置里加上图片和介绍。</small>
+        <small v-else>字母、数字、横线，最多 16 位；创建后不能修改。</small>
       </label>
       <label class="field">
         <span>商品名称</span>
-        <input v-model="form.goodsName" class="input" maxlength="128" required />
+        <input v-model="form.goodsName" name="goodsName" autocomplete="off" :aria-invalid="!!err.goodsName" class="input" maxlength="128" required />
+        <small v-if="err.goodsName" class="bad">{{ err.goodsName }}</small>
       </label>
       <label class="field">
         <span>原价（元）</span>
-        <input v-model="form.originalPrice" class="input" type="number" min="0.01" step="0.01" required />
+        <input v-model="form.originalPrice" name="originalPrice" inputmode="decimal" enterkeyhint="done" :aria-invalid="!!err.originalPrice" class="input" type="number" min="0.01" step="0.01" required />
+        <small v-if="err.originalPrice" class="bad">{{ err.originalPrice }}</small>
       </label>
       <label class="field">
         <span>拼团活动</span>
         <select v-model="form.activityId" class="input">
-          <option value="">不参加拼团</option>
+          <option value="">不绑活动</option>
           <option v-for="a in activities" :key="a.activity_id" :value="a.activity_id">
-            {{ a.activity_name }}（#{{ a.activity_id }}{{ a.status === 1 ? '' : '，未生效' }}）
+            {{ a.activity_name }}（#{{ a.activity_id }}{{ activityView(a, now).live ? '' : `，${activityView(a, now).label}` }}）
           </option>
         </select>
+        <small v-if="!hasPrice(activities.find((a) => a.activity_id === form.activityId))" :class="{ unlisted: dirty }">要绑“生效中”的活动，商城里才有价格、才能买。</small>
       </label>
       <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
       <div class="preview" aria-live="polite">
-        <GoodsThumb v-if="form.goodsId.trim()" :id="form.goodsId.trim()" />
+        <GoodsThumb v-if="form.goodsId.trim()" :id="form.goodsId.trim()" @art="onArt" />
         <span v-else class="blank" aria-hidden="true" />
         <p>
           <strong>{{ form.goodsName || '商品名称' }}</strong><br />
@@ -191,22 +324,33 @@ onMounted(load)
       </div>
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
-    <template #actions>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="open = false">取消</button>
-      <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
+    <template #actions="{ close }">
+      <button v-if="phone && editing" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
+      <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
 
   <AdminModal :open="!!confirmDelete" title="删除商品？" :busy="busy" @close="confirmDelete = null">
-    <p>删除“{{ confirmDelete?.goods_name }}”后，前端对应的商品将无法购买。已有拼团订单的商品不能删除。</p>
+    <p v-if="!keepsOrders">删除“{{ confirmDelete?.goods_name }}”后，买家就买不了它了，不能恢复。有过拼团订单的商品不能删除。</p>
+    <p v-else class="error-line" role="alert">
+      “{{ confirmDelete?.goods_name }}”有过拼团订单，不能删除。{{ confirmDelete?.activity_id ? '想停卖的话，把活动解绑就行：买家看不到价格，买不了，还没凑齐的团也加不进新人。' : '它没绑活动，买家现在已经买不了。' }}
+    </p>
+    <p v-if="deleteError && !keepsOrders" class="error-line failed" role="alert">{{ deleteError }}</p>
     <template #actions>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirmDelete = null">保留</button>
-      <button type="button" class="btn btn-danger" :disabled="busy" @click="remove">删除商品</button>
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirmDelete = null">{{ keepsOrders ? '关闭' : '保留' }}</button>
+      <button v-if="!keepsOrders" type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除商品' }}</button>
+      <button v-else-if="confirmDelete?.activity_id" type="button" class="btn btn-primary" @click="unbind">去解绑活动</button>
     </template>
   </AdminModal>
 </template>
 
 <style scoped>
+.team-price {
+  color: var(--violet);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
 /* 文字自己换行，按钮留在右边；字号调大放不下时按钮才换行 */
 .intro {
   flex: 1 1 12em;
@@ -218,5 +362,14 @@ onMounted(load)
   height: 44px;
   border: 1.5px dashed var(--field-line);
   border-radius: 6px;
+}
+.field .unlisted {
+  color: var(--warn);
+  font-weight: 600;
+}
+.blocked.blocked {
+  color: var(--warn);
+  font-size: 0.75rem;
+  font-weight: 700;
 }
 </style>

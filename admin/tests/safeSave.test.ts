@@ -1,0 +1,32 @@
+import { describe, expect, it, vi } from 'vitest'
+import { AdminError } from '../src/api'
+import { editError, safeCreate } from '../src/safeSave'
+
+const lost = () => Promise.reject(new AdminError('x', 0, true))
+const old = { id: 1, name: '五条悟 2 人团' }
+const made = { id: 2, name: '五条悟 2 人团' }
+
+describe('新增时没等到结果', () => {
+  it('列表里多出同名的一条就当建好了；原来就有的同名不算', async () => {
+    await expect(safeCreate(async () => [old, made]).run(made.name, [1], lost)).resolves.toBeUndefined()
+    await expect(safeCreate(async () => [old]).run(made.name, [1], lost)).rejects.toThrow('还没有')
+  })
+  it('当时查不了：再点保存先核对，建好了就不再提交', async () => {
+    const list = vi.fn().mockRejectedValueOnce(new Error('断网')).mockResolvedValue([old, made])
+    const post = vi.fn(lost)
+    const c = safeCreate(list)
+    await expect(c.run(made.name, [1], post)).rejects.toThrow('可能已经创建')
+    // 列表这时已经刷新过，也不能把新的那条当成原来就有的
+    await expect(c.run(made.name, [1, 2], post)).resolves.toBeUndefined()
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+  it('服务器明确拒绝时原样报错，不去核对', async () => {
+    const list = vi.fn()
+    await expect(safeCreate(list).run('a', [], () => Promise.reject(new AdminError('商品 ID 已存在。', 400)))).rejects.toThrow('已存在')
+    expect(list).not.toHaveBeenCalled()
+  })
+  it('编辑时可以放心再点', () => {
+    expect(editError(new AdminError('x', 0, true))).toContain('不会重复')
+    expect(editError(new AdminError('填得不对', 400))).toBe('填得不对')
+  })
+})

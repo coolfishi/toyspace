@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import WechatTip from '@/components/WechatTip.vue'
 import { isWechat } from '@/utils/wechat'
-import { ref, watch } from 'vue'
+import { nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppHeader from '@/components/AppHeader.vue'
 import StateBlock from '@/components/StateBlock.vue'
@@ -23,6 +23,17 @@ watch(
     // 手办图正在两页之间过渡，不再叠一层淡入
     if (document.documentElement.classList.contains('figure-morph')) return
     main.value?.animate?.({ opacity: [0, 1] }, { duration: 260, easing: 'ease-out' })
+  },
+  { flush: 'post' },
+)
+
+// 登录成功等跳转后，原来的按钮没了、焦点掉到页面开头；接到正文上，再按 Tab 就从内容开始
+watch(
+  () => route.path,
+  async () => {
+    await nextTick()
+    if (document.activeElement && document.activeElement !== document.body) return
+    main.value?.focus({ preventScroll: true })
   },
   { flush: 'post' },
 )

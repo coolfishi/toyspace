@@ -1,14 +1,23 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
+import { useLoader } from '@/loader'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
+import CopyId from '@/components/CopyId.vue'
 import Loading from '@/components/Loading.vue'
+import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
-import { orderStatuses } from '@/orderStatus'
+import FilterChips from '@/components/FilterChips.vue'
+import { groupByDay } from '@/days'
+import { usePhone, useTablet } from '@/media'
+import { onRow } from '@/rowClick'
+import { orderStatuses, orderView } from '@/orderStatus'
+import { useTodoCounts } from '@/todoCounts'
+import { needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
 interface Order {
   order_id: string
@@ -25,47 +34,97 @@ interface Order {
   trade_no: string | null
   settle_status: number
   close_reason: string | null
+  refund_time: string | null
 }
 
-const settle: Record<number, string> = { 0: '未结算', 1: '已结算', 2: '被拒' }
-
 const route = useRoute()
+const router = useRouter()
 const status = ref(queryText(route.query.status))
 const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Order> | null>(null)
-const loading = ref(true)
-const error = ref('')
+const phone = usePhone()
+const tablet = useTablet()
+const days = computed(() => groupByDay(data.value?.list ?? [], (o) => o.order_time))
+/** 要人处理的排在前面，手机上不用滑就看得到 */
+const { counts: todo, refresh: countTodo } = useTodoCounts('/orders', ['WAIT_REFUND'])
+const options = computed(() => [
+  { value: '', label: '全部' },
+  ...['WAIT_REFUND', 'PAY_WAIT', 'PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'CREATE'].map((value) => ({
+    value,
+    // 退完款的订单也归在“已关闭”里
+    label: value === 'CLOSE' ? '已关闭、已退款' : orderStatuses[value].label,
+    count: todo.value[value],
+    tone: 'danger' as const,
+  })),
+])
+
+const { loading, error, load: fetchList } = useLoader(
+  () => {
+    countTodo()
+    return api<Page<Order>>(`/orders?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`)
+  },
+  (d) => {
+    data.value = d
+    loadTeams(d.list)
+  },
+  { cacheKey: () => JSON.stringify(['orders', ...[page.value, status.value, keyword.value.trim()]]) },
+)
+
+/** 付了款的拼团单，另查各自的队伍：在凑人还是卡住了。查不到就不写，不影响列表 */
+const teams = ref<Record<string, WaitTeam>>({})
+const asking = new Set<string>()
+function loadTeams(list: Order[]) {
+  for (const id of new Set(list.filter(needsTeam).map((o) => o.team_id!))) {
+    if (asking.has(id)) continue
+    asking.add(id)
+    api<Page<WaitTeam>>(`/teams?${new URLSearchParams({ page: '1', pageSize: '5', keyword: id })}`)
+      .then(({ list }) => {
+        const team = list.find((t) => String(t.team_id) === id)
+        if (team) teams.value[id] = team
+      })
+      .catch(() => undefined)
+      .finally(() => asking.delete(id))
+  }
+}
+const now = ref(new Date())
+const ticker = window.setInterval(() => (now.value = new Date()), 30_000)
+onBeforeUnmount(() => window.clearInterval(ticker))
+const wait = (o: Order) => orderWait(o, teams.value[o.team_id ?? ''], now.value)
 
 async function load() {
   memo.save()
-  loading.value = true
-  error.value = ''
-  try {
-    const q = new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })
-    data.value = await api<Page<Order>>(`/orders?${q}`)
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : '加载失败'
-  } finally {
-    loading.value = false
-    memo.restoreScroll()
-  }
+  await fetchList()
+  memo.restoreScroll()
 }
 
+const box = ref<InstanceType<typeof SearchBox> | null>(null)
+/** 点“查询”或键盘上的搜索：收起手机键盘，露出结果 */
+function submit() {
+  box.value?.done()
+  search()
+}
 function search() {
   page.value = 1
   load()
 }
 
-/** 状态下面那行小字：关闭原因，或拼团单的结算情况 */
+/** 状态下面那行小字：在等什么、为什么关闭；退款没有别的原因就写什么时候退的 */
 function stateNote(o: Order) {
-  if (o.close_reason) return o.close_reason
-  return o.market_type === 1 && o.pay_time ? `结算：${settle[o.settle_status]}` : ''
+  const note = wait(o)?.text || orderView(o).note
+  return note || (o.status === 'CLOSE' && o.refund_time ? `${fmtShortTime(o.refund_time)} 退回` : '')
 }
 
 function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
+}
+
+/** 点整行看链路；按住 Ctrl 或 ⌘ 点和链接一样，在新标签页打开 */
+function openTrace(o: Order, e: MouseEvent) {
+  const to = { path: '/trace', query: { orderId: o.order_id } }
+  if (e.ctrlKey || e.metaKey) window.open(router.resolve(to).href, '_blank', 'noopener')
+  else router.push(to)
 }
 
 /** 清掉筛选条件，回到全部 */
@@ -85,18 +144,16 @@ useQueryChange(() => {
 </script>
 
 <template>
-  <form class="toolbar" @submit.prevent="search">
-    <select v-model="status" class="input narrow" aria-label="订单状态" @change="search">
-      <option value="">全部状态</option>
-      <option v-for="(s, k) in orderStatuses" :key="k" :value="k">{{ s.label }}</option>
-    </select>
-    <input v-model="keyword" class="input search" placeholder="订单、用户、商品、队伍" aria-label="搜索订单" />
-    <button type="submit" class="btn btn-secondary">查询</button>
+  <form class="toolbar" @submit.prevent="submit">
+    <FilterChips v-model="status" :options="options" label="订单状态" @change="search" />
     <span class="spacer" />
-    <span class="muted">用户在商城里下的订单，拼团单与拼团队伍一一对应</span>
+    <div class="find">
+      <SearchBox ref="box" v-model="keyword" placeholder="订单、用户、商品、队伍" label="搜索订单" @clear="search" />
+      <button type="submit" class="btn btn-secondary">查询</button>
+    </div>
   </form>
 
-  <Loading v-if="loading && !data" />
+  <Loading v-if="loading && !data" pic day />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -104,7 +161,71 @@ useQueryChange(() => {
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <div class="table-wrap" :aria-busy="loading">
+    <!-- 手机：一单一行，整行点进链路 -->
+    <div v-if="phone" class="feed" :aria-busy="loading">
+      <section v-for="g in days" :key="g.day" :aria-label="g.day">
+        <h2 class="feed-day">{{ g.day }}</h2>
+        <ul>
+          <li v-for="{ row: o, time } in g.items" :key="o.order_id">
+            <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="feed-row with-thumb">
+              <GoodsThumb :id="o.product_id" />
+              <strong class="feed-title">{{ o.product_name }}</strong>
+              <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
+              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="wait(o)?.text || orderView(o).note">，<span class="why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span></template></span>
+              <Badge class="feed-state" :tone="orderView(o).tone" :label="orderView(o).label" />
+              <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+    </div>
+    <!-- 平板：相关的两项叠成一格，一屏能看到更多单 -->
+    <div v-else-if="tablet" class="table-wrap mid" :aria-busy="loading">
+      <table v-fit>
+        <thead>
+          <tr>
+            <th>商品和订单号</th>
+            <th>方式和用户</th>
+            <th class="num">实付</th>
+            <th>状态</th>
+            <th>下单和付款</th>
+            <th><span class="visually-hidden">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
+            <td class="with-pic">
+              <GoodsThumb :id="o.product_id" />
+              <b>{{ o.product_name }}</b>
+              <small class="num"><CopyId :value="o.order_id" name="订单号" /></small>
+            </td>
+            <td>
+              <template v-if="o.market_type === 1"
+                >拼团 <RouterLink v-if="o.team_id" :to="{ path: '/teams', query: { keyword: o.team_id } }" title="查看这个队伍" class="num">{{ o.team_id }}</RouterLink></template
+              >
+              <template v-else>单独购买</template>
+              <small class="num">{{ mask(o.user_id) }}</small>
+            </td>
+            <td class="num">
+              <b>{{ fmtMoney(o.pay_amount) }}</b>
+              <small v-if="Number(o.total_amount) !== Number(o.pay_amount)">原价 {{ fmtMoney(o.total_amount) }}</small>
+            </td>
+            <td>
+              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
+              <small v-if="stateNote(o)" class="note" :class="{ alert: wait(o)?.alert }">{{ stateNote(o) }}</small>
+            </td>
+            <td>
+              {{ fmtShortTime(o.order_time) }}
+              <small>{{ o.pay_time ? `${fmtShortTime(o.pay_time)} 付款` : '未付款' }}</small>
+            </td>
+            <td>
+              <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div v-else class="table-wrap" :aria-busy="loading">
       <table v-cards>
         <thead>
           <tr>
@@ -120,8 +241,8 @@ useQueryChange(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="o in data.list" :key="o.order_id">
-            <td class="num">{{ o.order_id }}</td>
+          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
+            <td class="num"><CopyId :value="o.order_id" name="订单号" /></td>
             <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name">{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>
@@ -135,11 +256,11 @@ useQueryChange(() => {
               {{ fmtMoney(o.pay_amount) }}
               <span v-if="Number(o.total_amount) !== Number(o.pay_amount)" class="muted sub">原价 {{ fmtMoney(o.total_amount) }}</span>
               <!-- 手机卡片里状态移到了标题行，补充说明跟在金额后面 -->
-              <span v-if="stateNote(o)" class="muted sub on-card">{{ stateNote(o) }}</span>
+              <span v-if="stateNote(o)" class="sub on-card" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
             </td>
             <td>
-              <Badge :tone="orderStatuses[o.status]?.tone ?? 'muted'" :label="orderStatuses[o.status]?.label ?? o.status" />
-              <span v-if="stateNote(o)" class="muted sub off-card">{{ stateNote(o) }}</span>
+              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
+              <span v-if="stateNote(o)" class="sub off-card note" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
             <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>
@@ -155,10 +276,19 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
-.narrow {
-  width: 160px;
+/* 关闭原因可能是一整句话：折行，不把别的列挤出去 */
+.note {
+  max-width: 13em;
+  white-space: normal;
 }
-.search {
-  width: 260px;
+/* 放不下就整句换行，不从词中间断开 */
+.why {
+  display: inline-block;
+}
+/* 卡住了，要人去看 */
+.alert,
+.mid small.alert {
+  color: var(--danger);
+  font-weight: 600;
 }
 </style>

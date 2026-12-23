@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { api } from '@/services'
 import { mechanismOf, stages, type Stage } from './mechanisms'
 import { clearTrace, entries, setXray, xrayEnabled, type TraceEntry } from './trace'
@@ -77,12 +77,60 @@ watch(
 
 // 手机抽屉按内容伸缩，把实际高度告诉页面，底部购买栏跟着停在抽屉上沿
 const panel = ref<HTMLElement | null>(null)
+const list = ref<HTMLElement | null>(null)
 const root = document.documentElement
+
+/** 手机竖屏抽屉有两档：半屏能边看边操作，拉高后专心读步骤。横屏和电脑是侧栏，没有这两档 */
+const tall = ref(false)
+const dragH = ref<number | null>(null)
+const isSheet = () => window.matchMedia('(max-width: 1099px) and (min-height: 501px), (max-width: 560px)').matches
+const halfHeight = () => Math.min(window.innerHeight * 0.58, 520)
+const tallHeight = () => window.innerHeight - 72
+let grab: { y: number; h: number; trail: { y: number; at: number }[] } | null = null
+
+function onGrab(e: PointerEvent) {
+  if (e.button !== 0 || !panel.value || !isSheet() || (e.target as HTMLElement).closest('button')) return
+  ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
+  grab = { y: e.clientY, h: panel.value.offsetHeight, trail: [{ y: e.clientY, at: e.timeStamp }] }
+}
+function onPull(e: PointerEvent) {
+  if (!grab) return
+  grab.trail.push({ y: e.clientY, at: e.timeStamp })
+  const h = grab.h + grab.y - e.clientY
+  dragH.value = Math.max(64, Math.min(tallHeight(), h))
+}
+function onDrop(e: PointerEvent) {
+  if (!grab) return
+  const from = grab.trail.find((t) => e.timeStamp - t.at <= 100)
+  const speed = from ? (e.clientY - from.y) / Math.max(16, e.timeStamp - from.at) : 0
+  const h = dragH.value ?? grab.h
+  const moved = h - grab.h
+  grab = null
+  dragH.value = null
+  if (e.type !== 'pointerup' || Math.abs(moved) < 8) return
+  const flick = Math.abs(speed) > 0.4 && Math.abs(moved) > 24
+  if (!flick && Math.abs(moved) < 60) return
+  // 往上到拉高；往下退一档，从拉高一口气拖到底就直接收起
+  if (moved > 0) tall.value = true
+  else if (tall.value && h > halfHeight() * 0.65) tall.value = false
+  else minimized.value = true
+}
+
+// 打开时翻到刚做的那一步，它后面可能又跟了几条价格查询
+watch(minimized, async (off) => {
+  if (off) {
+    tall.value = false
+    return
+  }
+  await nextTick()
+  const open = list.value?.querySelector<HTMLElement>('.row[aria-expanded="true"]')?.parentElement
+  if (open && list.value) list.value.scrollTop = open.offsetTop - list.value.offsetTop - 8
+})
 const observer =
   typeof ResizeObserver === 'undefined'
     ? null
     : new ResizeObserver(() => {
-        if (panel.value) root.style.setProperty('--xray-h', `${panel.value.offsetHeight}px`)
+        if (panel.value) root.style.setProperty('--xray-h', isSheet() ? `${Math.min(panel.value.offsetHeight, halfHeight())}px` : '0px')
       })
 watch(
   panel,
@@ -116,14 +164,22 @@ onBeforeUnmount(() => {
     </svg>
     <span v-if="entries.length" class="count num">{{ entries.length }}</span>
   </button>
-  <aside v-if="xrayEnabled && !minimized" ref="panel" class="xray" aria-labelledby="xray-title">
-    <header class="head">
+  <aside
+    v-if="xrayEnabled && !minimized"
+    ref="panel"
+    class="xray"
+    :class="{ tall, pulling: dragH !== null }"
+    :style="dragH !== null ? { height: `${dragH}px`, maxHeight: 'none' } : undefined"
+    aria-labelledby="xray-title"
+  >
+    <header class="head" @pointerdown="onGrab" @pointermove="onPull" @pointerup="onDrop" @pointercancel="onDrop">
       <div>
         <h2 id="xray-title">透视</h2>
         <p class="sub">{{ isDemo ? '演示站：请求在本地模拟，链路按真实后端说明' : '真实站：下面是浏览器发出的真实请求' }}</p>
       </div>
       <div class="tools">
         <button v-if="entries.length" type="button" class="tool" @click="clearTrace">清空</button>
+        <button type="button" class="tool size" :aria-pressed="tall" @click="tall = !tall">{{ tall ? '半屏' : '拉高' }}</button>
         <button type="button" class="tool" @click="minimized = true">收起</button>
         <button type="button" class="tool close" aria-label="关闭透视模式" @click="setXray(false)">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -149,7 +205,7 @@ onBeforeUnmount(() => {
         在页面上操作试试：打开一件商品看拼团价，发起拼团，再付款。每一步背后的处理链会出现在这里。
       </p>
 
-      <ul v-else class="list" aria-live="polite">
+      <ul v-else ref="list" class="list" aria-live="polite">
         <li v-for="e in entries" :key="e.id" class="entry" :class="[e.source, e.status]">
           <button type="button" class="row" :aria-expanded="expanded.has(e.id)" @click="toggle(e.id)">
             <span class="badge">{{ sourceLabel[e.source] }}</span>
@@ -301,6 +357,11 @@ onBeforeUnmount(() => {
 
 .tool.close {
   padding: 0;
+}
+
+/* 只有手机竖屏的抽屉能拉高 */
+.tool.size {
+  display: none;
 }
 
 /* 六步排成一行，连线把先后顺序串起来 */
@@ -588,7 +649,7 @@ pre {
     left: 0;
     width: auto;
     max-height: var(--xray-max);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 var(--edge) env(safe-area-inset-bottom);
     --from: translateY(100%);
     border-radius: 16px 16px 0 0;
     box-shadow: 0 -12px 30px -12px rgba(0, 0, 0, 0.5);
@@ -629,6 +690,80 @@ pre {
   .sub {
     order: 1;
     flex: 1 0 100%;
+  }
+}
+
+@media (max-width: 1099px) {
+  .tool {
+    min-width: 44px;
+    height: 44px;
+  }
+}
+
+/* 手机竖屏抽屉：顶部有提手，按住头部上拉变高、下拉收起 */
+@media (max-width: 1099px) and (min-height: 501px), (max-width: 560px) {
+  .tool.size {
+    display: grid;
+  }
+  .xray.tall {
+    height: calc(100vh - 72px);
+    height: calc(100dvh - 72px);
+    max-height: none;
+    /* 和同色的顶栏分开 */
+    box-shadow: 0 -1px 0 rgba(255, 255, 255, 0.28), 0 -14px 30px -6px rgba(0, 0, 0, 0.6);
+  }
+  .head {
+    position: relative;
+    align-items: center;
+    padding-top: 18px;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .head::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.35);
+  }
+}
+
+/* 矮屏：每条记录上已经标了“本地模拟”或“真实请求”，这句说明让给步骤 */
+@media (max-width: 1099px) and (max-height: 700px) {
+  .sub {
+    display: none;
+  }
+  .head {
+    padding-bottom: 6px;
+  }
+  .flow {
+    padding-block: 8px;
+  }
+}
+
+/* 手机横屏：放右侧，左边还能看着页面 */
+@media (min-width: 561px) and (max-width: 1099px) and (max-height: 500px) {
+  .xray {
+    top: 0;
+    left: auto;
+    width: calc(min(380px, 50vw) + env(safe-area-inset-right, 0px));
+    max-height: none;
+    padding: 0 env(safe-area-inset-right, 0px) 0 0;
+    border-radius: 0;
+    box-shadow: -12px 0 30px -18px rgba(0, 0, 0, 0.6);
+    --from: translateX(100%);
+  }
+  .head {
+    align-items: center;
+    padding: 6px 12px;
+  }
+  .list {
+    flex: 1;
   }
 }
 </style>

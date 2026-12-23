@@ -13,17 +13,24 @@ function go(i: number) {
   current.value = i
   const el = track.value
   if (!el) return
+  jumping = true
   const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   el.scrollTo?.({ left: i * el.clientWidth, behavior: smooth ? 'smooth' : 'auto' })
 }
 
 let settle: ReturnType<typeof setTimeout> | undefined
+let jumping = false
+function sync() {
+  const el = track.value
+  if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
+}
 function onScroll() {
-  // 等滚动停下再更新，避免点缩略图时途经的图片闪一下选中
+  // 手指滑时过半就跟着变；点缩略图时等停下，途经的图片不闪选中
+  if (!jumping) sync()
   clearTimeout(settle)
   settle = setTimeout(() => {
-    const el = track.value
-    if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
+    jumping = false
+    sync()
   }, 80)
 }
 
@@ -246,35 +253,91 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-/* 手机横屏和平板保持左右两栏，不走这里 */
-@media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
+/* 手机竖屏和横屏；平板保持缩略图竖排 */
+@media (max-width: 720px) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
   .gallery {
     grid-template-columns: 1fr;
   }
   .main {
     order: 0;
-    height: clamp(280px, min(96vw, 47vh), 620px);
+    height: clamp(240px, min(96vw, 47vh), 620px);
     min-height: 0;
   }
-  .thumbs {
-    grid-auto-flow: column;
-    justify-content: start;
-    padding: 3px 5px 5px;
+  /* 手机直接左右滑：缩略图收成图上的小横条，省下的高度让名称和价格进第一屏 */
+  .gallery {
+    position: relative;
   }
-  .thumb img {
-    width: 60px;
-    height: 60px;
+  /* 图框比照片宽，取景上移，保住头顶 */
+  .track img {
+    object-position: center 8%;
+    background-position: center 8%;
   }
+  .counter,
+  .thumb img,
   .thumb span {
     display: none;
   }
+  .thumbs {
+    position: absolute;
+    z-index: 2;
+    /* 盒子内边距 10px，加上图内的 12px，和“看全图”同一条线 */
+    right: 22px;
+    bottom: 22px;
+    grid-auto-flow: column;
+    align-items: center;
+    align-content: center;
+    gap: 0;
+    height: 36px;
+    padding: 0 8px;
+    border-radius: 8px;
+    background: rgba(5, 7, 28, 0.7);
+  }
+  .thumb {
+    place-content: center;
+    gap: 0;
+    height: 44px;
+    padding: 0 4px;
+  }
+  .thumb::before {
+    content: '';
+    width: 16px;
+    height: 4px;
+    border-radius: 2px;
+    background: #fff;
+    opacity: 0.5;
+    transition: width 0.2s, opacity 0.2s;
+  }
+  .thumb[aria-pressed='true']::before {
+    width: 28px;
+    background: var(--sticker);
+    opacity: 1;
+  }
+  .thumb:focus-visible {
+    outline: 2px solid var(--sticker);
+    outline-offset: -4px;
+  }
 }
 
-/* 小平板单栏：图框偏宽，取景上移，保住头顶 */
-@media (min-width: 521px) and (max-width: 720px) and (orientation: portrait) {
-  .track img {
-    object-position: center 12%;
-    background-position: center 12%;
+/* 小屏手机：主图矮一点，名字不被底部购买栏盖住 */
+@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+  .main {
+    height: clamp(190px, 35vh, 230px);
+  }
+}
+
+/* 横屏：主图占满顶栏以下的高度 */
+@media (max-height: 500px) and (min-width: 561px) {
+  .main {
+    height: clamp(220px, calc(100vh - 150px), 340px);
+  }
+}
+
+@media (forced-colors: active) {
+  .thumb::before {
+    background: CanvasText !important;
+  }
+  .thumb[aria-pressed='true']::before {
+    background: Highlight !important;
   }
 }
 </style>

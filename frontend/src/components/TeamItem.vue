@@ -21,6 +21,9 @@ const full = computed(() => props.team.lockCount >= props.team.targetCount)
 const done = computed(() => props.team.completeCount >= props.team.targetCount)
 const left = computed(() => Math.max(0, props.team.targetCount - props.team.lockCount))
 
+/** 十人以上的大团：一格一格数不过来，换成进度条 */
+const crowd = computed(() => props.team.targetCount > 10)
+
 /** 自己的团还缺人：按钮换成喊朋友来 */
 const canInvite = computed(() => !!props.team.isMine && !expired.value && !full.value && !done.value)
 
@@ -37,12 +40,14 @@ const blockedLabel = computed(() => {
   <li class="team" :class="{ inactive: expired || full }">
     <div class="seats" role="img" :aria-label="`${team.lockCount} / ${team.targetCount} 人`">
       <span
-        v-for="i in team.targetCount"
+        v-for="i in crowd ? 0 : team.targetCount"
         :key="i"
         class="seat"
         :class="{ taken: i <= team.lockCount }"
         aria-hidden="true"
       />
+      <span v-if="crowd" class="gauge" aria-hidden="true"><i :style="{ width: `${(team.lockCount / team.targetCount) * 100}%` }" /></span>
+      <span v-if="crowd" class="num" aria-hidden="true">{{ team.lockCount }}/{{ team.targetCount }}</span>
     </div>
     <div class="info">
       <p class="owner">
@@ -123,6 +128,35 @@ const blockedLabel = computed(() => {
   background: var(--violet);
 }
 
+.gauge {
+  width: 106px;
+  height: 12px;
+  border: 2px solid var(--violet);
+  border-radius: 5px;
+  background: var(--card);
+}
+
+.gauge i {
+  display: block;
+  height: 100%;
+  background: var(--violet);
+}
+
+.seats .num {
+  font-size: var(--t-xs);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.inactive .gauge {
+  border-color: var(--graphite);
+  background: transparent;
+}
+
+.inactive .gauge i {
+  background: var(--graphite);
+}
+
 .inactive .seat {
   border-color: var(--graphite);
   background: transparent;
@@ -184,7 +218,7 @@ const blockedLabel = computed(() => {
 }
 
 /* 小屏手机，以及平板竖屏、手机横屏的窄右栏：座位和文字上下排 */
-@media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
+@media (max-width: 420px), (min-width: 721px) and (max-width: 860px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
   .team {
     --stub: 7.25rem;
     grid-template-columns: minmax(0, 1fr) calc(var(--stub) - 12px);

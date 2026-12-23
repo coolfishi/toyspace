@@ -19,13 +19,43 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 )
+// 手机上往上划一下就收起来，不用去够那个小叉
+let from: { id: number; y: number } | null = null
+function onDown(e: PointerEvent, id: number) {
+  if (e.pointerType !== 'touch') return
+  toast.hold()
+  from = { id, y: e.clientY }
+}
+function onUp(e: PointerEvent, id: number) {
+  if (e.pointerType !== 'touch') return
+  if (from?.id === id && e.type === 'pointerup' && from.y - e.clientY > 20) toast.dismiss(id)
+  toast.release()
+  from = null
+}
+
 onBeforeUnmount(() => window.removeEventListener('scroll', place))
 </script>
 
 <template>
-  <div class="toasts" aria-live="polite" :style="{ '--bar-top': `${top}px` }">
+  <div
+    class="toasts"
+    aria-live="polite"
+    :style="{ '--bar-top': `${top}px` }"
+    @pointerenter="toast.hold()"
+    @pointerleave="toast.release()"
+    @focusin="toast.hold()"
+    @focusout="toast.release()"
+  >
     <TransitionGroup name="toast">
-      <div v-for="t in toast.items" :key="t.id" class="toast" :class="t.tone" role="status">
+      <div
+        v-for="t in toast.items"
+        :key="t.id"
+        class="toast"
+        :class="t.tone"
+        @pointerdown="onDown($event, t.id)"
+        @pointerup="onUp($event, t.id)"
+        @pointercancel="onUp($event, t.id)"
+      >
         <svg class="icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <circle cx="12" cy="12" r="11" fill="#fff" />
           <path v-if="t.tone === 'success'" d="M7 12.5l3.4 3.4L17 9" />
@@ -54,6 +84,11 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
   pointer-events: none;
 }
 
+/* 手机上几条叠在同一处，只露最新的一条；它收起后还没到时间的旧提示再露出来 */
+.toasts > * {
+  grid-area: 1 / 1;
+}
+
 .toast {
   display: flex;
   align-items: center;
@@ -63,6 +98,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
   background: var(--ink);
   color: #fff;
   box-shadow: 0 10px 24px -10px rgba(22, 26, 58, 0.6);
+  touch-action: none;
   font-size: var(--t-sm);
   pointer-events: auto;
 }
@@ -118,6 +154,9 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
     right: max(var(--gutter), calc((100vw - var(--maxw)) / 2 + var(--gutter)));
     gap: 8px;
     width: 360px;
+  }
+  .toasts > * {
+    grid-area: auto;
   }
   .toast {
     min-height: 52px;

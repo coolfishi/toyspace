@@ -1,4 +1,7 @@
 :root {
+  /* 手机横屏时刘海和圆角一侧要多让一点 */
+  --edge: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+  --page-x: max(16px, calc(var(--edge) + 8px));
   /* 与商城同一套颜色：墙灰 / 白 / 墨蓝 / 咒术靛蓝 / 贴纸黄 */
   --paper: #e9ecf1;
   --panel: #ffffff;
@@ -115,6 +118,27 @@ textarea {
   cursor: not-allowed;
 }
 
+/* 正在处理的那个按钮：前面转圈，不像不能点的那样发灰 */
+.btn[aria-busy='true'] {
+  opacity: 0.85;
+  cursor: progress;
+}
+.btn[aria-busy='true']::before {
+  content: '';
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: btn-turn 0.8s linear infinite;
+}
+@keyframes btn-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .btn-primary {
   background: var(--ink);
   color: #fff;
@@ -208,6 +232,24 @@ select.input {
   appearance: none;
 }
 
+.input:disabled {
+  border-color: var(--line);
+  background: var(--plinth);
+  color: var(--graphite);
+  opacity: 1;
+  -webkit-text-fill-color: var(--graphite);
+  cursor: not-allowed;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.field small.bad {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .input:focus {
   outline: none;
   border-color: var(--ink);
@@ -239,6 +281,30 @@ select.input {
 .preview b {
   color: var(--violet);
   font-size: 1.125rem;
+}
+
+/* 表单里当场说的：存了也不会生效 */
+.conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.conflict p {
+  flex: 1 1 14em;
+  margin: 0;
+}
+
+.conflict .btn {
+  border: 1.5px solid currentColor;
+  background: transparent;
+  color: inherit;
 }
 
 .stack {
@@ -329,7 +395,7 @@ td.goods .goods-thumb {
     white-space: normal;
     /* 角色名不从中间断开 */
     word-break: keep-all;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
   /* 活动名、说明可能很长：换行显示，不把后面的列挤出去 */
   td.long {
@@ -364,6 +430,9 @@ td.goods .goods-thumb {
   tbody tr:hover {
     background: var(--row-hover);
   }
+  tbody tr.go {
+    cursor: pointer;
+  }
 }
 
 .toolbar {
@@ -378,11 +447,39 @@ td.goods .goods-thumb {
   flex: 1;
 }
 
+.toolbar .find {
+  display: flex;
+  min-width: 0;
+  gap: 10px;
+}
+
+/* 平板：搜索框和查询按钮不拆开；一行放不下时整组换行并占满 */
+@media (max-width: 1260px) {
+  .toolbar .find {
+    flex: 1 1 250px;
+  }
+  .toolbar .find .search {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 721px) and (max-width: 1260px) {
+  .toolbar .spacer:has(+ .find) {
+    display: none;
+  }
+}
+
 .error-line {
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+/* 确认弹窗里，接在说明文字下面 */
+.error-line.failed {
+  margin-top: 12px;
 }
 
 .spinner {
@@ -404,6 +501,10 @@ td.goods .goods-thumb {
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  /* 转圈停住，靠文字说明在忙 */
+  .btn[aria-busy='true']::before {
+    animation: none !important;
   }
 }
 
@@ -454,6 +555,117 @@ td.goods .goods-thumb {
   }
 }
 
+/* 平板的紧凑表格：一格两行，主要的在上，次要的在下 */
+.table-wrap.mid {
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+}
+
+.mid > table > thead > tr > th {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 0;
+  box-shadow: inset 0 -1px var(--line);
+}
+
+.mid > table > thead > tr > th,
+.mid > table > tbody > tr:not(.detail) > td {
+  padding: 10px 8px;
+}
+
+.mid > table > * > tr > :first-child:not([colspan]) {
+  padding-left: 16px;
+}
+
+.mid > table > tbody > tr:not(.detail) > td {
+  height: 64px;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.mid > table > tbody > tr:not(.detail) > td:last-child {
+  width: 1%;
+  text-align: right;
+}
+
+/* 点得准：操作文字上下撑满一行 */
+.mid > table > tbody > tr:not(.detail) > td:last-child > .btn-link {
+  min-height: 44px;
+  padding-inline: 8px;
+}
+
+.mid .inner th.num,
+.mid .inner td.num {
+  text-align: left;
+}
+
+@media (max-width: 1000px) {
+  /* 表头停在吸顶的顶栏下面 */
+  .mid > table > thead > tr > th {
+    top: 56px;
+  }
+}
+
+@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+  .mid > table > thead > tr > th {
+    top: 48px;
+  }
+}
+
+/* 字号调大或内容特别长、两行一格也放不下时：可以横向滑动，操作列固定在右侧 */
+.table-wrap.mid.wide {
+  overflow: auto hidden;
+}
+
+.mid.wide > table > thead > tr > th {
+  top: 0;
+}
+
+.mid.wide > table > thead > tr > th:last-child,
+.mid.wide > table > tbody > tr:not(.detail) > td:last-child {
+  position: sticky;
+  z-index: 1;
+  right: 0;
+  background: linear-gradient(90deg, transparent, var(--panel) 14px);
+}
+
+.mid.wide > table > tbody > tr:not(.detail):hover > td:last-child {
+  background: linear-gradient(90deg, transparent, var(--row-hover) 14px);
+}
+
+.mid small {
+  display: block;
+  white-space: inherit;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+
+.mid > table > tbody > tr > td.name,
+.mid > table > tbody > tr:not(.detail) > td.with-pic,
+.mid > table > tbody > tr:not(.detail) > td.name {
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.mid > table > tbody > tr > td.with-pic:first-child {
+  position: relative;
+  padding-left: 68px;
+}
+
+.mid .with-pic .goods-thumb {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  margin: 0;
+  transform: translateY(-50%);
+}
+
 /* 手机和平板：每行变成一张卡片（平板并排两列），列名由 v-cards 指令写到 data-label */
 @media (min-width: 1261px) {
   .on-card {
@@ -465,7 +677,7 @@ td.goods .goods-thumb {
   .input,
   select.input,
   textarea.input {
-    height: 44px;
+    height: max(44px, 2.25rem);
     /* 小于 16px 时 iOS 聚焦会放大页面 */
     font-size: 1rem;
   }
@@ -473,7 +685,7 @@ td.goods .goods-thumb {
     height: auto;
   }
   .btn:not(.btn-link) {
-    height: 44px;
+    height: max(44px, 2.25rem);
   }
   .grid-2 {
     grid-template-columns: 1fr;
@@ -493,9 +705,8 @@ td.goods .goods-thumb {
   .toolbar .input.narrow {
     flex-basis: 100%;
   }
-  .toolbar .input.search {
-    flex: 1 1 0;
-    min-width: 0;
+  .toolbar .find {
+    flex: 1 1 100%;
   }
   .toolbar .spacer {
     display: none;
@@ -678,91 +889,186 @@ td.goods .goods-thumb {
   }
 }
 
-/* 启动画面（index.html 里的静态外壳），页面挂载时整体换掉 */
-.boot {
+/* 手机上的订单、队伍、通知：一条一行，只留关键信息，整行可点 */
+.feed {
   display: grid;
-  place-content: center;
-  gap: 14px;
-  min-height: 100vh;
-  line-height: 1;
+  gap: 18px;
 }
 
-.boot p {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+.feed[aria-busy='true'] {
+  opacity: 0.55;
+  transition: opacity 0.15s 0.15s;
+}
+
+.feed ul {
   margin: 0;
-  font-family: var(--font-title);
-  font-size: 2.5rem;
+  padding: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow-panel);
+  list-style: none;
+  overflow: hidden;
 }
 
-.boot-run {
-  height: 4px;
-  border-radius: 2px;
-  background: linear-gradient(var(--ink), var(--ink)) no-repeat 0 0 / 35% 100%, var(--plinth);
-  animation: boot-run 1s ease-in-out infinite alternate;
+.feed li + li {
+  border-top: 1px solid var(--line);
 }
 
-/* 已登录：先画出侧栏，手机上是顶栏 */
-.boot-side {
-  display: none;
-  background: var(--ink);
-  color: #fff;
+.feed-day {
+  margin-bottom: 8px;
+  color: var(--graphite);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 
-.signed-in .boot-side {
-  position: fixed;
-  inset: 0 auto 0 0;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  width: var(--sidebar);
-  padding: 22px 24px;
+.feed-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  width: 100%;
+  padding: 13px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
 }
 
-.boot-side span {
-  font-family: var(--font-title);
-  font-size: 1.75rem;
-  line-height: 1.1;
+.feed-row:active {
+  background: var(--row-hover);
 }
 
-.boot-side span + span {
-  font-family: var(--font-figure);
+.feed-row:focus-visible {
+  outline-offset: -3px;
+}
+
+.feed-row.with-thumb {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+}
+
+.feed .feed-row .goods-thumb {
+  grid-row: 1 / span 3;
+  align-self: start;
+  width: 52px;
+  height: 64px;
+  border-radius: 8px;
+}
+
+.feed-title {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  /* 在系列和角色之间换行，不把角色名拆开 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.feed-end {
+  justify-self: end;
+  align-self: start;
+}
+
+b.feed-end {
   font-size: 1rem;
-  letter-spacing: 0.04em;
-  color: var(--sticker);
+  line-height: 1.35;
 }
 
-.signed-in .boot p {
-  display: none;
+.feed-state {
+  justify-self: end;
 }
 
-.signed-in .boot {
-  padding-left: var(--sidebar);
+.feed-sub,
+.feed-line {
+  min-width: 0;
+  font-size: 0.8125rem;
 }
 
-.signed-in .boot-run {
-  width: 160px;
+.feed-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  grid-column: 1 / -1;
 }
 
-@media (max-width: 860px) {
-  .signed-in .boot-side {
-    inset: 0 0 auto;
-    align-items: center;
-    width: auto;
-    height: 56px;
-    padding: 0 16px;
-  }
-
-  .signed-in .boot {
-    padding-left: 0;
-  }
+.feed-line > b {
+  flex: none;
+  white-space: nowrap;
 }
 
-@keyframes boot-run {
-  to {
-    background-position: 100% 0, 0 0;
-  }
+.feed-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  grid-column: 1 / -1;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+
+.with-thumb .feed-meta {
+  grid-column: 2 / -1;
+}
+
+/* 能展开的行：右下角一个朝下的箭头，展开后朝上 */
+.feed-row.foldable {
+  position: relative;
+}
+
+.feed-row.foldable .feed-meta {
+  padding-right: 24px;
+}
+
+.feed-row.foldable::after {
+  content: '';
+  position: absolute;
+  right: 18px;
+  bottom: 21px;
+  width: 7px;
+  height: 7px;
+  border: solid var(--graphite);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.2s;
+}
+
+.feed-row.foldable[aria-expanded='true']::after {
+  transform: translateY(4px) rotate(225deg);
+}
+
+.feed-detail {
+  display: grid;
+  gap: 12px;
+  padding: 4px 14px 14px;
+}
+
+.feed-detail a:not(.btn) {
+  color: var(--violet);
+}
+
+.feed .members {
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: none;
+}
+
+.feed-detail.slim {
+  padding-top: 0;
+}
+
+.feed-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.feed-actions .btn {
+  flex: 1;
+}
+
+.btn-soft {
+  background: var(--violet-mist);
+  color: var(--violet);
 }
 
 /* 段落末行不留孤零零一两个字；不支持的浏览器照常换行 */
@@ -779,7 +1085,7 @@ small {
 }
 
 /* 手机上打开弹窗或菜单时，后面的页面不跟着滚 */
-@media (max-width: 860px) {
+@media (max-width: 1000px) {
   html:has(.overlay, .side.open) {
     overflow: hidden;
   }
@@ -842,5 +1148,132 @@ small {
   }
   .cards > tbody > tr {
     border: 1px solid CanvasText;
+  }
+}
+
+/* 按下的反馈：能点的都先变淡一下，系统自带的灰块已关掉。自己写了按下效果的除外 */
+:where(a[href], button, [role='button'], summary):active {
+  opacity: 0.6;
+}
+
+:where(.btn, .feed-row, .tab, :disabled):active {
+  opacity: 1;
+}
+
+/* 换页进度条（router/routeProgress.ts） */
+.route-bar {
+  position: fixed;
+  z-index: 400;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--sticker);
+  /* 浅色底上也看得清 */
+  box-shadow: 0 1px 0 rgba(22, 26, 58, 0.5);
+  transform-origin: left;
+  animation: route-bar 8s cubic-bezier(0.1, 0.7, 0.2, 1) both;
+  pointer-events: none;
+}
+
+.route-bar.done {
+  opacity: 0;
+  transition: opacity 0.2s 0.1s;
+}
+
+@keyframes route-bar {
+  from {
+    transform: scaleX(0.05);
+  }
+  to {
+    transform: scaleX(0.92);
+  }
+}
+
+/* 用键盘移动焦点时，停在吸顶顶栏和底部标签栏之间，不躲到它们后面 */
+@media (max-width: 1000px) {
+  html {
+    scroll-padding-top: 72px;
+  }
+}
+
+@media (max-width: 720px) {
+  html {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+}
+
+/* 手机横屏填表：按内容长短分栏，活动的九项一屏看全 */
+@media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .grid-2.pairs {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+  .grid-2.pairs > .c3 {
+    grid-column: span 3;
+  }
+  .grid-2.pairs > .c4 {
+    grid-column: span 4;
+  }
+  .grid-2.pairs > .c6 {
+    grid-column: span 6;
+  }
+  .pair-land {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+  }
+  .pair-land > :not(.field) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 换页后焦点放在正文容器上，只为接着按 Tab，不画框 */
+.content:focus {
+  outline: none;
+}
+
+/* 打印和存成 PDF：只留内容，不印导航、筛选和按钮 */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    box-shadow: none !important;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .side,
+  .scrim,
+  .tabbar,
+  .menu,
+  .fresh svg,
+  .toolbar,
+  .btn,
+  .pager button,
+  .copy,
+  .toasts {
+    display: none !important;
+  }
+  .shell {
+    display: block !important;
+  }
+  .top {
+    position: static !important;
+    background: none !important;
+  }
+  .top,
+  .top * {
+    color: var(--ink) !important;
+  }
+  .content {
+    padding: 0 !important;
+  }
+  tr,
+  li {
+    break-inside: avoid;
   }
 }

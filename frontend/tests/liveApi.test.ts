@@ -149,6 +149,11 @@ describe('订单', () => {
     mockFetch(() => ({ code: '0000', data: { success: true } }))
     const api = createLiveApi(config, async () => {})
     await expect(api.refund(user, 'A2')).resolves.toBe('WAIT_REFUND')
+    mockFetch(() => ({ code: '0000', data: { orderList: [{ orderId: 'A3', status: 'CLOSE', closeReason: '已退款', payAmount: 1 }] } }))
+    expect((await api.listOrders(user, null, 10)).orders[0].closeReason).toBe('已退款')
+    // 没付款的订单是取消，不能说成退款中
+    mockFetch(() => ({ code: '0000', data: { success: true, message: '订单已取消' } }))
+    await expect(api.refund(user, 'A2')).resolves.toBe('CLOSE')
     mockFetch(() => ({ code: '0000', data: { success: false, message: '订单已发货' } }))
     await expect(api.refund(user, 'A2')).rejects.toMatchObject({ kind: 'business', message: '订单已发货' })
   })

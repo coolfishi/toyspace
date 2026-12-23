@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { nextTick, onUpdated, ref, useId, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
+import { useBackClose } from '@/router/backClose'
 
-const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean }>()
+const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean; /** 填过还没保存：误点外面、按 Esc 时先问一句 */ dirty?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
@@ -9,9 +10,50 @@ let restore: HTMLElement | null = null
 
 const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
 
-function close() {
-  if (!props.busy) emit('close')
+/** 手机键盘弹出时，弹窗只占键盘上方看得见的那一块，保存按钮和正在填的一格都露着 */
+const visible = ref<{ top: string; height: string } | null>(null)
+let shownHeight = 0
+let settle: ReturnType<typeof setTimeout> | undefined
+function fitKeyboard() {
+  const v = window.visualViewport
+  const field = document.activeElement
+  if (!v || !(field instanceof HTMLElement) || !panel.value?.contains(field) || !field.matches('input, textarea') || v.scale > 1.05) {
+    visible.value = null
+    shownHeight = 0
+    return
+  }
+  // 键盘只盖住画面、页面没跟着变矮的浏览器才需要改高度
+  visible.value = window.innerHeight - v.height > 80 ? { top: `${v.offsetTop}px`, height: `${v.height}px` } : null
+  if (Math.abs(v.height - shownHeight) < 1) return
+  shownHeight = v.height
+  // 等弹窗按新高度排好再滚，否则按旧高度算会以为已经看得见（开了“减少动态效果”时样式还会晚一帧）
+  clearTimeout(settle)
+  settle = setTimeout(() => field.scrollIntoView?.({ block: 'nearest' }), 60)
 }
+function unfit() {
+  visible.value = null
+  shownHeight = 0
+  clearTimeout(settle)
+  window.visualViewport?.removeEventListener('resize', fitKeyboard)
+  window.visualViewport?.removeEventListener('scroll', fitKeyboard)
+}
+onBeforeUnmount(unfit)
+
+const asking = ref(false)
+const stay = ref<HTMLButtonElement | null>(null)
+async function close() {
+  if (props.busy) return
+  if (!props.dirty) return emit('close')
+  if (asking.value) return keepEditing()
+  asking.value = true
+  await nextTick()
+  stay.value?.focus({ preventScroll: true })
+}
+function keepEditing() {
+  asking.value = false
+  panel.value?.focus({ preventScroll: true })
+}
+useBackClose(() => props.open, close)
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') return close()
@@ -32,15 +74,32 @@ function onKeydown(e: KeyboardEvent) {
 watch(
   () => props.open,
   async (open) => {
+    asking.value = false
     if (open) {
       restore = document.activeElement as HTMLElement | null
       await nextTick()
-      panel.value?.querySelector<HTMLElement>('input, select, textarea, button.btn-primary')?.focus()
-    } else if (restore && document.contains(restore)) {
-      restore.focus()
+      window.visualViewport?.addEventListener('resize', fitKeyboard)
+      window.visualViewport?.addEventListener('scroll', fitKeyboard)
+      // 触屏上不替人点进第一格：键盘一弹就挡住半张表，还没看清要填什么
+      const touch = window.matchMedia('(pointer: coarse)').matches
+      const first = panel.value?.querySelector<HTMLElement>('input, select, textarea, button.btn-primary')
+      if (touch && first?.matches('input, select, textarea')) panel.value?.focus()
+      else first?.focus()
+    } else {
+      unfit()
+      if (restore && document.contains(restore)) restore.focus()
     }
   },
 )
+
+// 出错原因写在表单末尾，表单长时可能在滚动区外；一出现就滚到看得见的地方
+let shownError = ''
+onUpdated(() => {
+  const line = panel.value?.querySelector<HTMLElement>('.error-line')
+  const text = line?.textContent ?? ''
+  if (text && text !== shownError) line?.scrollIntoView?.({ block: 'nearest' })
+  shownError = text
+})
 
 // 提交时按钮被禁用，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
 onUpdated(() => {
@@ -53,8 +112,8 @@ onUpdated(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="overlay" @mousedown.self="close">
-      <div ref="panel" class="panel" :class="{ wide }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
+    <div v-if="open" class="overlay" :class="{ typing: visible }" :style="visible ? { top: visible.top, height: visible.height, bottom: 'auto', '--seen': visible.height } : undefined" @mousedown.self="close">
+      <div ref="panel" class="panel" :class="{ wide, form }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
         <div class="head">
           <h2 :id="titleId">{{ title }}</h2>
           <button type="button" class="x" aria-label="关闭" :disabled="busy" @click="close">
@@ -62,7 +121,12 @@ onUpdated(() => {
           </button>
         </div>
         <div class="body"><slot /></div>
-        <div v-if="$slots.actions" class="foot"><slot name="actions" /></div>
+        <div v-if="asking" class="foot ask" role="alert">
+          <p>改动还没保存</p>
+          <button ref="stay" type="button" class="btn btn-secondary" @click="keepEditing">继续编辑</button>
+          <button type="button" class="btn btn-danger" @click="emit('close')">放弃改动</button>
+        </div>
+        <div v-else-if="$slots.actions" class="foot"><slot name="actions" :close="close" /></div>
       </div>
     </div>
   </Teleport>
@@ -87,6 +151,8 @@ onUpdated(() => {
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
+  /* 跳到某一格时，上面留出它的标题，下面让开吸住的按钮 */
+  scroll-padding: 44px 0 96px;
   padding: 22px 22px 0;
   border-radius: 18px;
   background: var(--panel);
@@ -133,6 +199,15 @@ onUpdated(() => {
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
+.ask {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ask p {
+  flex: 1 1 7em;
+  margin: 0;
+  font-weight: 700;
+}
 .head h2 {
   font-size: 1.625rem;
 }
@@ -143,6 +218,11 @@ onUpdated(() => {
   from {
     opacity: 0;
     transform: translateY(16px);
+  }
+}
+@media (max-width: 360px) {
+  .ask p {
+    flex-basis: 100%;
   }
 }
 @media (max-width: 560px) {
@@ -165,5 +245,67 @@ onUpdated(() => {
   .foot :deep(.btn) {
     flex: 1;
   }
+}
+/* 键盘弹出后按看得见的高度收 */
+.overlay.typing .panel {
+  max-height: calc(var(--seen) - 12px);
+}
+.overlay.typing .foot {
+  padding-block: 8px 10px;
+}
+/* 手机横屏填表：标题、按钮收成顶上一条，剩下的高度都给输入框，只滚动表单 */
+@media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .overlay {
+    padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+  .panel.form {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    width: min(760px, 100%);
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding: 0;
+    overflow: hidden;
+    scroll-padding: 0;
+  }
+  .form .head {
+    display: contents;
+  }
+  .form .head h2 {
+    grid-area: 1 / 1;
+    padding-left: 18px;
+    font-size: 1.25rem;
+  }
+  .form .foot {
+    position: static;
+    grid-area: 1 / 2;
+    margin: 0;
+    padding: 5px 0;
+    border: 0;
+  }
+  .form .ask {
+    flex-wrap: nowrap;
+  }
+  .form .ask p {
+    flex: none;
+  }
+  .form .x {
+    grid-area: 1 / 3;
+    margin: 0 6px;
+  }
+  .form .body {
+    grid-area: 2 / 1 / auto / -1;
+    align-self: stretch;
+    padding: 12px 18px 14px;
+    overflow: auto;
+    scroll-padding: 32px 0 12px;
+    border-top: 1px solid var(--line);
+  }
+}
+.x:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 </style>

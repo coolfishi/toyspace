@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { isWechat } from '@/utils/wechat'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useBackOnline } from '@/composables/useBackOnline'
+import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
@@ -11,6 +13,8 @@ import { artPreview, findProduct } from '@/data/products'
 import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
 import { safeRedirect } from '@/utils/intent'
+import { invitedTeamId } from '@/utils/invite'
+import { clearLoginScene, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, type LoginScene } from '@/utils/loginScene'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +25,9 @@ const isDemo = api.mode === 'demo'
 const redirect = computed(() => safeRedirect(route.query.redirect))
 // 从哪件商品过来，就放哪件的特写
 const fromProduct = computed(() => findProduct(/^\/products\/([\w-]+)/.exec(redirect.value)?.[1] ?? ''))
+// 朋友的邀请链接：回去就是加入那个团
+const invited = computed(() => !!fromProduct.value && !!invitedTeamId(new URL(redirect.value, window.location.origin).searchParams.get('team')))
+const toOrders = computed(() => /^\/orders\b/.test(redirect.value))
 // 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
 const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
 const artId = computed(() => fromProduct.value?.id ?? 'JJ-01')
@@ -29,9 +36,13 @@ const busy = ref(false)
 const error = ref('')
 
 function finish(user: User) {
+  clearLoginScene()
   session.login(user)
-  toast.show(`已登录：${user.displayName}`, 'success')
-  router.replace(redirect.value)
+  // 回到朋友的团时加入按钮就在页面顶部，提示条会盖住它；右上角变成“退出”已经看得出登录了
+  if (!invited.value) toast.show(`已登录：${user.displayName}`, 'success')
+  // 就是从那一页点过来的：退回去，停在原来的位置，也不多留一条重复的浏览记录
+  if (window.history.state?.back === redirect.value) router.back()
+  else router.replace(redirect.value)
 }
 
 async function demoLogin() {
@@ -48,12 +59,16 @@ async function demoLogin() {
 }
 
 // 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
-const inWechat = isWechat() && !!window.matchMedia?.('(pointer: coarse)').matches
-const QR_TTL_MS = 5 * 60_000
+const touch = !!window.matchMedia?.('(pointer: coarse)').matches
+const inWechat = isWechat() && touch
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
-let ticket = ''
-let sceneStr = ''
+const scene = ref<LoginScene | null>(null)
+/** 连着两次没连上才说，偶尔一次不打扰 */
+const misses = ref(0)
+const now = useNow()
+const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil((scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
+let expireTimer: ReturnType<typeof setTimeout> | undefined
 
 function newScene() {
   const bytes = new Uint8Array(12)
@@ -61,35 +76,51 @@ function newScene() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()
 }
 
-const poller = usePolling(
-  async () => {
-    const user = await api.wechatCheckLogin(ticket, sceneStr)
-    if (user) {
-      finish(user)
-      return true
-    }
+const poller = usePolling(async () => {
+  const s = scene.value
+  if (!s) return true
+  let user: User | null
+  try {
+    user = await api.wechatCheckLogin(s.ticket, s.sceneStr)
+  } catch {
+    if (s === scene.value) misses.value += 1
     return false
-  },
-  3000,
-  QR_TTL_MS,
-)
+  }
+  // 等结果时换过二维码了，旧的不算
+  if (s !== scene.value) return false
+  misses.value = 0
+  if (user) {
+    finish(user)
+    return true
+  }
+  // 二维码过期后再多等一会儿：最后几秒扫的，微信里已经说登录成功了
+  return Date.now() - s.at >= SCENE_LIFE_MS
+}, 3000)
+
+/** 显示二维码并开始等；resumed 是页面重新加载后接着等，先马上查一次 */
+function wait(s: LoginScene, resumed = false) {
+  scene.value = s
+  misses.value = 0
+  qrSrc.value = `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${encodeURIComponent(s.ticket)}`
+  const left = s.at + QR_TTL_MS - Date.now()
+  qrState.value = left > 0 ? 'ready' : 'expired'
+  poller.start(resumed)
+  if (left > 0) expireTimer = setTimeout(() => qrState.value === 'ready' && !session.isLoggedIn && (qrState.value = 'expired'), left)
+}
 
 async function loadQr() {
   poller.stop()
+  clearTimeout(expireTimer)
+  clearLoginScene()
+  scene.value = null
   qrState.value = 'loading'
   error.value = ''
   try {
-    sceneStr = newScene()
-    ticket = await api.wechatQrTicket(sceneStr)
-    qrSrc.value = `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${encodeURIComponent(ticket)}`
-    qrState.value = 'ready'
-    poller.start()
-    setTimeout(() => {
-      if (qrState.value === 'ready' && !session.isLoggedIn) {
-        poller.stop()
-        qrState.value = 'expired'
-      }
-    }, QR_TTL_MS)
+    const sceneStr = newScene()
+    const ticket = await api.wechatQrTicket(sceneStr)
+    const s = { sceneStr, ticket, at: Date.now() }
+    saveLoginScene(s)
+    wait(s)
   } catch (e) {
     // 服务端还没配置微信公众号：不是临时故障，不提示重试
     if (isApiError(e) && e.code === 'WECHAT_UNCONFIGURED') {
@@ -100,10 +131,15 @@ async function loadQr() {
     qrState.value = 'error'
   }
 }
+// 断网时没加载出来的，网络恢复后自己再取一次
+useBackOnline(() => {
+  if (!isDemo && qrState.value === 'error') loadQr()
+})
 
 // 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
 function onQrImageError() {
   poller.stop()
+  clearLoginScene()
   error.value = '二维码图片没有加载出来，请检查网络后重试。'
   qrState.value = 'error'
 }
@@ -112,13 +148,17 @@ function onQrImageError() {
 const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
 
 onMounted(() => {
-  if (!isDemo) loadQr()
+  if (isDemo) return
+  const saved = readLoginScene()
+  if (saved) wait(saved, true)
+  else loadQr()
 })
+onBeforeUnmount(() => clearTimeout(expireTimer))
 </script>
 
 <template>
   <section class="container login">
-    <div class="card">
+    <div class="card" :class="{ live: !isDemo }">
       <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
         <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId], backgroundImage: artPreview(`${artId}-3`) }" alt="" width="550" height="800" />
       </div>
@@ -126,7 +166,9 @@ onMounted(() => {
       <div class="panel" :class="{ 'with-qr': showsQr }">
         <h1>登录玩集</h1>
         <p class="lead">
-          <template v-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
+          <template v-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
+          <template v-else-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
+          <template v-else-if="toOrders">登录后就能看到你的订单和拼团进度。</template>
           <template v-else>登录后可以开团、参团和查看订单。</template>
         </p>
 
@@ -135,7 +177,7 @@ onMounted(() => {
             <p class="acc-name">体验账号：体验玩家</p>
             <p class="acc-note">演示专用账号，订单只保存在这台设备上，可随时在页面顶部重置。</p>
           </div>
-          <button type="button" class="btn btn-primary btn-block" :disabled="busy" @click="demoLogin">
+          <button type="button" class="btn btn-primary btn-block" :disabled="busy" :aria-busy="busy" @click="demoLogin">
             <span v-if="busy" class="spinner" aria-hidden="true" />
             {{ busy ? '正在登录' : '用体验账号登录' }}
           </button>
@@ -166,11 +208,24 @@ onMounted(() => {
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
           </div>
-          <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
+          <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
+          <p v-if="qrState === 'loading'" class="qr-state calm">正在取二维码</p>
+          <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
+          <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
+          <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
+          <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
+          <div class="qr-tip">
             <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
-            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
             <!-- 手机上没法扫自己的屏幕 -->
-            <p v-if="!inWechat" class="qr-phone">就在这台手机上？先截屏，再用微信“扫一扫”从相册选取。</p>
+            <template v-else-if="touch">
+              <ol class="steps">
+                <li>截屏，存下这个二维码</li>
+                <li>打开微信“扫一扫”，从相册选这张截图</li>
+                <li>关注公众号，再回到这里，会自动登录</li>
+              </ol>
+              <p class="other">用另一台手机时，直接扫码就行。</p>
+            </template>
+            <p v-else>用微信扫码并关注公众号，登录会自动完成。</p>
           </div>
         </div>
 
@@ -289,15 +344,73 @@ h1 {
   color: var(--graphite);
 }
 
-.qr-phone {
-  display: none;
+.qr-state {
+  color: var(--warn);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
-@media (hover: none) and (pointer: coarse) {
-  .qr-phone {
-    display: block;
-    margin-top: 6px;
-  }
+.qr-state.calm {
+  color: var(--graphite);
+  font-weight: 400;
+}
+
+.swap {
+  position: relative;
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--violet);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* 点击区域外扩，视觉大小不变 */
+.swap::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+
+.steps {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  color: var(--ink);
+  text-align: left;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--sticker);
+  color: var(--ink);
+  font-family: var(--font-num);
+  font-size: 0.8125rem;
+}
+
+.other {
+  margin-top: 8px;
+  text-align: left;
 }
 
 .qr-failed {
@@ -348,10 +461,43 @@ h1 {
   .qr {
     justify-self: center;
   }
-  .qr-tip {
+  .qr-tip,
+  .qr-state {
     text-align: center;
   }
 }
+/* 演示登录：矮屏和小平板先压扁照片，再矮就不放，登录按钮始终在第一屏 */
+@media (max-width: 760px) and (max-height: 720px), (min-width: 520px) and (max-width: 760px) {
+  .art:not(.short) {
+    aspect-ratio: 16 / 6;
+  }
+  .art:not(.short) img {
+    object-position: center var(--face, 13%);
+    background-position: center var(--face, 13%);
+  }
+}
+@media (max-width: 760px) and (max-height: 640px) and (orientation: portrait) {
+  .qr {
+    width: 196px;
+    height: 196px;
+  }
+  .qr img {
+    width: 180px;
+    height: 180px;
+  }
+}
+@media (max-width: 760px) and (max-height: 640px) {
+  .art:not(.short) {
+    display: none;
+  }
+}
+/* 矮一些的手机不放照片，二维码和步骤都在第一屏 */
+@media (max-width: 760px) and (max-height: 760px) {
+  .art.short {
+    display: none;
+  }
+}
+
 /* 手机横屏：压掉上下留白，登录按钮留在第一屏 */
 @media (max-height: 500px) and (orientation: landscape) {
   .login {
@@ -398,14 +544,27 @@ h1 {
     width: 180px;
     height: 180px;
   }
-  .qr-tip {
+  .qr-tip,
+  .qr-state {
     text-align: left;
   }
 }
 
-/* 更窄的横屏放不下照片，只留登录 */
+/* 横屏手机放不下照片、二维码和步骤三样，只留登录；演示登录没有二维码，宽一些的横屏还放得下照片 */
 @media (max-width: 820px) and (max-height: 500px) and (orientation: landscape) {
-  .art {
+  .art:not(.short) {
+    display: none;
+  }
+  .card {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+  .card.live {
+    grid-template-columns: 1fr;
+    max-width: 640px;
+  }
+  .art.short {
     display: none;
   }
   /* 二维码在左，标题和说明在右 */
@@ -418,13 +577,19 @@ h1 {
   .panel.with-qr .method {
     display: block;
   }
+  .panel.with-qr .qr-state {
+    margin-bottom: 4px;
+  }
+  .panel.with-qr .other {
+    margin-top: 4px;
+  }
   .panel .qr {
     position: absolute;
     top: 8px;
     left: 12px;
   }
 }
-@media (max-height: 345px) and (max-width: 820px) and (orientation: landscape) {
+@media (max-height: 345px) and (max-width: 960px) and (orientation: landscape) {
   .panel.with-qr {
     min-height: 190px;
   }

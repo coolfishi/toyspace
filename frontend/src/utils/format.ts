@@ -40,15 +40,30 @@ export interface StatusView {
   note?: string
 }
 
-export function orderStatusView(order: Order): StatusView {
+/** 队伍到期没凑齐；接口还没刷新时按截止时间判断 */
+export function teamEnded(order: Order, now = Date.now()): boolean {
+  const team = order.team
+  return !!team && (team.state === 'failed' || (team.state === 'open' && team.validEndTime <= now))
+}
+
+/** 付过款、退完了才关闭的订单 */
+export function isRefunded(order: Order): boolean {
+  return order.status === 'CLOSE' && !!order.closeReason?.includes('退款')
+}
+
+export function orderStatusView(order: Order, now = Date.now()): StatusView {
   switch (order.status) {
     case 'CREATE':
     case 'PAY_WAIT':
+      // 队伍已经结束，付款会被拒绝，不能再让人去付
+      if (teamEnded(order, now)) return { label: '待支付', tone: 'closed', note: '拼团已结束，不用再付款；取消后可以重新下单' }
       return { label: '待支付', tone: 'wait', note: '还没付款，可以继续付款或取消订单' }
     case 'PAY_SUCCESS':
-      if (order.team?.state === 'failed') {
+      if (teamEnded(order, now)) {
         return { label: '支付完成', tone: 'paid', note: '拼团到期未凑齐，稍后自动退款' }
       }
+      // 人齐了，只是商城还没收到拼团服务的通知（失败时要等到 0 点补发）：对买家来说就是成了
+      if (order.team?.state === 'done') return { label: '拼团成功', tone: 'done', note: '已成团，等待发货' }
       if (order.teamProgress) {
         const { complete, target } = order.teamProgress
         return { label: '支付完成', tone: 'paid', note: `拼团中，已有 ${complete}/${target} 人付款` }
@@ -58,11 +73,20 @@ export function orderStatusView(order: Order): StatusView {
       return {
         label: order.purchaseType === 'single' ? '交易完成' : '拼团成功',
         tone: 'done',
-        note: order.purchaseType === 'single' ? undefined : '已成团，等待发货',
+        note: order.purchaseType === 'single' ? '单独购买，等待发货' : '已成团，等待发货',
       }
     case 'WAIT_REFUND':
-      return { label: '退款处理中', tone: 'refund', note: '退款将原路退回，到账后状态自动更新' }
+      return {
+        label: '退款处理中',
+        tone: 'refund',
+        note: order.closeReason?.includes('到期') ? '拼团到期没凑齐，正在原路退款' : '退款将原路退回，到账后状态自动更新',
+      }
     case 'CLOSE':
+      if (isRefunded(order)) {
+        // 标签已经写了“已退款”，说明里只留原因
+        const why = order.closeReason?.replace(/，?已(自动)?退款$/, '')
+        return { label: '已退款', tone: 'closed', note: why ? `${why}，已原路退回` : '付的钱已原路退回' }
+      }
       return { label: '已关闭', tone: 'closed', note: order.closeReason }
   }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
+import { useBackClose } from '@/router/backClose'
 
 const props = withDefaults(
   defineProps<{
@@ -26,6 +27,7 @@ function focusables(): HTMLElement[] {
 function requestClose() {
   if (!props.locked) emit('close')
 }
+useBackClose(() => props.open, requestClose)
 
 /** 手机底部抽屉：按住顶部往下拖可以关闭，和点 × 一样 */
 const dragY = ref(0)
@@ -74,6 +76,8 @@ function onKeydown(e: KeyboardEvent) {
     requestClose()
     return
   }
+  // 按住回车不松手，不能把下一步的按钮也一起按了
+  if (e.key === 'Enter' && e.repeat) e.preventDefault()
   if (e.key !== 'Tab') return
   const items = focusables()
   if (items.length === 0) {
@@ -104,6 +108,8 @@ watch(
       await nextTick()
       const preferred = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
       ;(preferred ?? focusables()[0] ?? panel.value)?.focus()
+      // 屏幕很矮（或放大到几倍）时，聚焦底部按钮会把标题滚出去；打开时总是从头看起
+      if (panel.value) panel.value.scrollTop = 0
     } else {
       document.body.style.overflow = ''
       // 关闭后焦点回到触发按钮
@@ -305,9 +311,18 @@ onBeforeUnmount(() => {
 /* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
 @media (min-width: 561px) and (max-height: 500px) {
   .panel {
+    max-width: 600px;
+    width: 100%;
     padding-bottom: 0;
   }
+  .actions :deep(.btn) {
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding-inline: 14px;
+    font-size: var(--t-sm);
+  }
   .actions {
+    flex-wrap: nowrap;
     position: sticky;
     bottom: 0;
     z-index: 1;
@@ -315,6 +330,30 @@ onBeforeUnmount(() => {
     padding: 12px 24px 16px;
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line);
+  }
+}
+
+/* 最矮的横屏：标题和上下边距再收一收，规则那两行不被按钮盖住 */
+@media (min-width: 561px) and (max-height: 350px) {
+  .overlay {
+    padding-block: 8px;
+  }
+  .panel {
+    max-height: calc(100vh - 16px);
+    max-height: calc(100dvh - 16px);
+    padding-top: 14px;
+  }
+  .head {
+    margin-bottom: 8px;
+  }
+  .head h2 {
+    font-size: 1.625rem;
+  }
+  .close {
+    margin-top: -4px;
+  }
+  .actions {
+    padding-block: 8px 10px;
   }
 }
 

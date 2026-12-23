@@ -2,11 +2,13 @@
 import { useRouter } from 'vue-router'
 import { appConfig, liveConfigIssues } from '@/config/env'
 import { resetDemoData } from '@/services'
+import { useOrderBadgeStore } from '@/stores/orderBadge'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import { setXray, xrayEnabled } from '@/xray/trace'
 
 const session = useSessionStore()
+const badge = useOrderBadgeStore()
 const toast = useToastStore()
 const router = useRouter()
 const isDemo = appConfig.mode === 'demo'
@@ -62,7 +64,7 @@ function resetDemo() {
           透视
         </button>
         <RouterLink to="/" class="nav-link page-link" exact-active-class="current">首页</RouterLink>
-        <RouterLink to="/orders" class="nav-link page-link" active-class="current">我的订单</RouterLink>
+        <RouterLink to="/orders" class="nav-link page-link" active-class="current">我的订单<span v-if="badge.count" class="dot num"><span aria-hidden="true">{{ badge.count }}</span><span class="visually-hidden">，{{ badge.count }} 笔有结果了</span></span></RouterLink>
         <button v-if="session.isLoggedIn" type="button" class="nav-link as-btn" @click="logout">退出</button>
         <RouterLink v-else to="/login" class="nav-link login" active-class="current">登录</RouterLink>
       </nav>
@@ -206,6 +208,19 @@ nav {
   font-weight: 700;
   box-shadow: inset 0 -3px 0 var(--sticker);
   border-radius: 0;
+}
+
+.dot {
+  min-width: 18px;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--sticker);
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 18px;
+  text-align: center;
 }
 
 .as-btn {
