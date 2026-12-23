@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
@@ -362,6 +362,16 @@ const CONFETTI = [
   [58, 90, -15], [66, 7, 30], [74, 80, -50], [79, 24, 10], [87, 60, 55], [92, 14, -30], [95, 84, 25],
 ]
 
+/** 提交了几秒还没回音：说一声还在等，别让人以为卡住了 */
+const slow = ref(false)
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+watch(busy, (b) => {
+  clearTimeout(slowTimer)
+  slow.value = false
+  if (b) slowTimer = setTimeout(() => (slow.value = true), 4000)
+})
+onBeforeUnmount(() => clearTimeout(slowTimer))
+
 const locked = computed(() => busy.value || phase.value === 'cashier')
 </script>
 
@@ -399,7 +409,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           </p>
         </div>
       </div>
-      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused" class="hint">确认后在新打开的页面付款。</p>
+      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused && !slow" class="hint">确认后在新打开的页面付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">
@@ -457,6 +467,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </div>
     </template>
 
+    <p v-if="slow" ref="errorLine" class="hint slow" role="status">网络有点慢，还在等结果，请不要关闭页面。</p>
     <p v-if="error" ref="errorLine" class="error" role="alert">{{ error }}</p>
 
     <template #actions>
@@ -619,6 +630,12 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 .result .fact {
   font-size: var(--t-sm);
   color: var(--graphite);
+}
+
+.slow,
+.error {
+  /* 滚出来时别停在底部按钮后面 */
+  scroll-margin-bottom: 96px;
 }
 
 .hint.warn {
