@@ -66,6 +66,8 @@ export interface Step {
   key: string
   title: string
   detail: string
+  /** 系统里具体做了什么，排查时才看 */
+  tech?: string
   at: string | null
   source: Source
   tone: Tone
@@ -152,7 +154,8 @@ export function buildTimeline(
       steps.push({
         key: 'lock',
         title: memberIndex === 0 ? '锁单：开团' : `锁单：参团（第 ${memberIndex + 1} 人）`,
-        detail: `队伍 ${order.team_id}${team ? `，${team.target_count} 人团，截止 ${fmt(team.valid_end_time)}` : ''}；锁单责任链校验通过，Redis 占用组队名额`,
+        detail: `队伍 ${order.team_id}${team ? `，${team.target_count} 人团，截止 ${fmt(team.valid_end_time)}` : ''}`,
+        tech: '锁单责任链校验通过，Redis 占用组队名额',
         at: member.create_time,
         source: '拼团库',
         tone: 'ok',
@@ -192,7 +195,8 @@ export function buildTimeline(
       steps.push({
         key: 'settle',
         title: '结算被拒',
-        detail: '拼团结算责任链拒绝（付款时间晚于队伍截止时间等），商城自动原路退款',
+        detail: '拼团没有接受这笔付款（例如付款时已过截止时间），商城自动原路退款',
+        tech: '结算责任链拒绝',
         at: null,
         source: '商城库',
         tone: 'fail',
@@ -201,7 +205,8 @@ export function buildTimeline(
       steps.push({
         key: 'settle',
         title: '拼团结算',
-        detail: '结算责任链：渠道黑名单 → 外部交易单号 → 付款时间早于截止 → 完成人数加一',
+        detail: '付款已计入队伍人数',
+        tech: '结算责任链：渠道黑名单 → 外部交易单号 → 付款时间早于截止 → 完成人数加一',
         at: member?.out_trade_time ?? null,
         source: '拼团库',
         tone: 'ok',
@@ -262,7 +267,8 @@ export function buildTimeline(
     steps.push({
       key: 'unlock',
       title: '拼团退单',
-      detail: `${refundTask ? REFUND_CATEGORY[refundTask.notify_category ?? ''] ?? '退单' : '退单'}：退单责任链 + 对应策略，释放组队名额${r ? `；${r.text}` : ''}`,
+      detail: `${refundTask ? REFUND_CATEGORY[refundTask.notify_category ?? ''] ?? '退单' : '退单'}${r ? `；${r.text}` : ''}`,
+      tech: '退单责任链 + 对应策略，释放组队名额',
       at: refundTask?.create_time ?? null,
       source: refundTask ? '通知任务' : '拼团库',
       tone: r?.tone ?? 'ok',

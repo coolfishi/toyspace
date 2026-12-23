@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, fmtTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
@@ -11,6 +11,10 @@ import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import { orderView } from '@/orderStatus'
+import { copyText } from '@/copy'
+import { toast } from '@/toast'
+import { usePhone } from '@/media'
+import { adviceFor, pickOrderId, type Advice } from '@/trace/advice'
 import { gapText } from '@/trace/gap'
 import {
   buildTimeline,
@@ -34,6 +38,8 @@ const recent = ref<TraceOrder[] | null>(null)
 const order = ref<TraceOrder | null>(null)
 const team = ref<TraceTeam | null>(null)
 const timeline = ref<Timeline | null>(null)
+
+const advice = ref<Advice | null>(null)
 
 const NOTIFY_PAGES = 3
 
@@ -71,13 +77,15 @@ const { loading, error, load, reset } = useLoader(
       members = mem
     }
     const tasks = Number(o.market_type) === 1 ? await notifiesFor(o.team_id, orderId) : []
-    return { o, t, line: buildTimeline(o, t, members, tasks) }
+    return { o, t, line: buildTimeline(o, t, members, tasks), tip: adviceFor(o, t, tasks) }
   },
   (d) => {
     ensureTitleFont(d.o.product_name)
     order.value = d.o
     team.value = d.t
     timeline.value = d.line
+    advice.value = d.tip
+    copied.value = false
   },
   {
     cacheKey: () => `trace:${current}`,
@@ -94,6 +102,7 @@ function clear() {
   order.value = null
   team.value = null
   timeline.value = null
+  advice.value = null
 }
 
 async function lookup(orderId: string) {
@@ -103,7 +112,7 @@ async function lookup(orderId: string) {
 }
 
 function submit() {
-  const id = input.value.trim()
+  const id = (input.value = pickOrderId(input.value))
   // 订单号没变时地址不会变，直接重新查
   if (id && id === route.query.orderId) return lookup(id)
   router.replace({ query: id ? { orderId: id } : {} })
@@ -148,7 +157,8 @@ onMounted(() => {
 const focus = computed(() => {
   const t = timeline.value
   if (!t) return -1
-  const i = focusStep(t.steps)
+  // 正在退款的，进行到的就是退款这一步
+  const i = order.value?.status === 'WAIT_REFUND' ? t.steps.findIndex((s) => s.key === 'refund') : focusStep(t.steps)
   // 已经了结的、用户没付款自动关闭的，摘要一句话就说完了
   if (i < 0 || t.steps[i].key === 'pay' || (t.summaryTone === 'ok' && t.steps[i].tone !== 'fail')) return -1
   return i
@@ -159,6 +169,29 @@ function goFocus() {
   el?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' })
   el?.focus({ preventScroll: true })
 }
+
+/** 粘贴买家发来的一整句话时，只留订单号 */
+function onPaste(e: ClipboardEvent) {
+  const id = pickOrderId(e.clipboardData?.getData('text') ?? '')
+  if (!/^\d{12}$/.test(id)) return
+  e.preventDefault()
+  input.value = id
+}
+
+const copied = ref(false)
+let copyTimer = 0
+async function copyReply(e: MouseEvent) {
+  if (!advice.value) return
+  if (!(await copyText(advice.value.reply, e.currentTarget as HTMLElement))) return toast('没能复制，请手动选中这段话', 'error')
+  copied.value = true
+  clearTimeout(copyTimer)
+  copyTimer = window.setTimeout(() => (copied.value = false), 1600)
+}
+onBeforeUnmount(() => clearTimeout(copyTimer))
+
+/** 手机上默认收起系统细节，步骤能少滑一屏；电脑上地方够，一直显示 */
+const phone = usePhone()
+const showTech = ref(false)
 
 /** 距离上一个有时间的步骤过了多久 */
 function gapOf(i: number) {
@@ -183,8 +216,8 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
         v-model="input"
         class="input search"
         inputmode="numeric"
-        maxlength="12"
         placeholder="输入 12 位商城订单号"
+        @paste="onPaste"
         aria-label="订单号"
       />
       <button type="submit" class="btn btn-primary" :disabled="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
@@ -218,12 +251,19 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
           </p>
         </div>
         <p class="now" :class="timeline.summaryTone">{{ keepDates(timeline.summary) }}</p>
-        <button v-if="focus >= 0" type="button" class="btn jump" :class="timeline.steps[focus].tone" @click="goFocus">
-          <span class="no num">{{ focus + 1 }}</span>
-          <span class="where">{{ timeline.steps[focus].title }}</span>
-          <span class="go">{{ timeline.steps[focus].tone === 'wait' ? '进行到这一步' : '看问题出在哪' }}</span>
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
-        </button>
+        <div v-if="advice" class="advice">
+          <p class="act" :class="{ todo: advice.todo }">{{ advice.act }}</p>
+          <div v-if="focus >= 0 || advice.notifyStatus" class="moves">
+            <RouterLink v-if="advice.notifyStatus" :to="{ path: '/notify', query: { status: String(advice.notifyStatus) } }" class="btn" :class="advice.todo ? 'btn-primary' : 'btn-soft'">去通知任务重发</RouterLink>
+            <button v-if="focus >= 0" type="button" class="btn" :class="advice.notifyStatus ? 'btn-soft' : 'btn-link see'" @click="goFocus">看第 {{ focus + 1 }} 步</button>
+          </div>
+          <div class="reply">
+            <b>可以这样回复买家</b>
+            <p>{{ advice.reply }}</p>
+            <button type="button" class="btn btn-secondary" @click="copyReply">{{ copied ? '已复制' : '复制回复' }}</button>
+            <span class="visually-hidden" role="status">{{ copied ? '已复制回复' : '' }}</span>
+          </div>
+        </div>
       </section>
 
       <!-- 编号表示事件的先后顺序 -->
@@ -236,6 +276,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
           </div>
           <p v-if="s.key === 'pay' && order.trade_no" class="detail">支付宝交易号 <CopyId class="long" :value="order.trade_no" name="交易号" /></p>
           <p v-else class="detail">{{ keepDates(s.detail) }}</p>
+          <p v-if="s.tech && (!phone || showTech)" class="tech">{{ s.tech }}</p>
           <p v-if="s.at" class="at num">
             {{ fmtTime(s.at) }}
             <span v-if="gapOf(i)" class="gap">{{ gapOf(i) }}</span>
@@ -243,6 +284,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
           <RouterLink v-if="s.notifyStatus" :to="{ path: '/notify', query: { status: String(s.notifyStatus) } }" class="btn btn-soft resend">去通知任务重新发送</RouterLink>
         </li>
       </ol>
+      <button v-if="phone && timeline.steps.some((s) => s.tech)" type="button" class="btn btn-link more" :aria-expanded="showTech" @click="showTech = !showTech">{{ showTech ? '收起系统细节' : '显示系统细节' }}</button>
     </div>
 
     <!-- 起始页直接列出来；没查到时也给出能点的下一步 -->
@@ -391,51 +433,61 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   color: var(--danger);
 }
 
-.jump {
-  display: flex;
-  flex: 1 0 100%;
-  align-items: center;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1.5px solid var(--line);
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-}
-.jump .no {
+.advice {
   display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--violet);
-  color: #fff;
-  font-size: 0.75rem;
+  flex: 1 0 100%;
+  gap: 12px;
 }
-.jump.warn .no {
-  background: var(--warn);
+.act {
+  font-size: 0.9375rem;
 }
-.jump.fail .no {
-  background: var(--danger);
+.act.todo {
+  font-weight: 700;
 }
-.jump .where {
-  flex: 1;
-  min-width: 0;
+.moves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
-.jump .go {
+.reply {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.reply b {
+  margin: 0;
   color: var(--graphite);
   font-size: 0.8125rem;
-  font-weight: 400;
+  font-weight: 700;
 }
-.jump svg {
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.reply p {
+  grid-column: 1;
+  max-width: 44em;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.reply .btn {
+  grid-row: 1 / 3;
+  grid-column: 2;
+}
+.see {
+  min-height: 44px;
+  margin-block: -10px;
+  padding-inline: 0;
+}
+.tech {
+  max-width: 60em;
+  margin-top: 2px;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+.more {
+  min-height: 44px;
+  display: block;
+  margin: 4px auto 0;
 }
 .resend {
   justify-self: start;
@@ -557,6 +609,12 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   color: var(--ink);
 }
 
+/* 窗口矮时摘要放不下，跟着页面一起滚 */
+@media (min-width: 1261px) and (max-height: 719px) {
+  .summary.summary {
+    position: static;
+  }
+}
 /* 宽屏：订单摘要放左边跟着走，时间线在右边 */
 @media (min-width: 1261px) {
   .readable {
@@ -564,7 +622,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   }
   .result {
     display: grid;
-    grid-template-columns: 320px minmax(0, 1fr);
+    grid-template-columns: 340px minmax(0, 1fr);
     gap: 14px;
     align-items: start;
   }
@@ -582,12 +640,31 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   .now {
     flex: 1 0 100%;
   }
+  .reply {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reply .btn {
+    grid-row: auto;
+    grid-column: 1;
+    margin-top: 8px;
+  }
   .timeline {
     margin-top: 0;
   }
 }
 
 @media (max-width: 600px) {
+  .reply {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .reply .btn {
+    grid-row: auto;
+    grid-column: 1;
+    margin-top: 8px;
+  }
+  .moves .btn:not(.see) {
+    flex: 1;
+  }
   .summary {
     align-items: start;
     padding: 16px;

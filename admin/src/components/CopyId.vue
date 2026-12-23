@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import { copyText } from '@/copy'
 import { toast } from '@/toast'
 
 /** 编号：点一下就复制。电脑上鼠标移到这一行才露出图标，触屏上一直显示 */
@@ -7,28 +8,8 @@ const props = defineProps<{ value: string; name: string }>()
 const done = ref(false)
 let timer = 0
 
-/** 非 https 地址下没有剪贴板接口，退回老办法 */
-function legacyCopy(text: string) {
-  const box = document.createElement('textarea')
-  box.value = text
-  box.style.cssText = 'position:fixed;opacity:0'
-  document.body.append(box)
-  box.select()
-  const ok = document.execCommand('copy')
-  box.remove()
-  return ok
-}
-
 async function copy(e: MouseEvent) {
-  const button = e.currentTarget as HTMLElement
-  let ok = false
-  try {
-    await navigator.clipboard.writeText(props.value)
-    ok = true
-  } catch {
-    ok = legacyCopy(props.value)
-    button.focus({ preventScroll: true })
-  }
+  const ok = await copyText(props.value, e.currentTarget as HTMLElement)
   if (!ok) return toast('没能复制，请手动选中编号', 'error')
   toast(`已复制${props.name} ${props.value}`)
   done.value = true
