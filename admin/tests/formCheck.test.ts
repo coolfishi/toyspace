@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityErrors, discountErrors, exprError, skuErrors } from '../src/formCheck'
+import { activityErrors, discountErrors, exprError, priceRefused, skuErrors } from '../src/formCheck'
 
 const act = { activityName: '两人团', discountId: '1', takeLimitCount: 1, target: 2, validTime: 60, startTime: '2026-12-01T10:00', endTime: '2026-12-02T10:00' }
 
@@ -28,5 +28,13 @@ describe('表单填写检查，和后端的规则一致', () => {
     expect(skuErrors({ ...sku, goodsId: 'nr-01' }, ['NR-01']).goodsId).toBe('这个 ID 已经有商品了')
     expect(skuErrors({ goodsId: '手办', goodsName: '', originalPrice: '' })).toEqual({ goodsId: '只能用字母、数字和横线', goodsName: '还没填商品名称', originalPrice: '还没填原价' })
     expect(skuErrors({ ...sku, originalPrice: '19.999' }).originalPrice).toBeTruthy()
+  })
+})
+
+describe('后台误判小数位数的价格', () => {
+  it('说明不是填错，给出两边能存的价格；别的错误原样', () => {
+    expect(priceRefused(69.9, '商品价格最多两位小数。')).toBe('你没有填错，是后台暂时存不了 ¥69.90 这个数。可以先用 ¥69.89 或 ¥69.91。')
+    expect(priceRefused(69.9, '商品 ID 已存在。')).toBe('商品 ID 已存在。')
+    expect(skuErrors({ goodsId: 'A', goodsName: 'a', originalPrice: 1_000_000 })).toEqual({ originalPrice: '最多 999999.99' })
   })
 })

@@ -477,6 +477,11 @@ td.goods .goods-thumb {
   color: var(--danger);
 }
 
+/* 确认弹窗里，接在说明文字下面 */
+.error-line.failed {
+  margin-top: 12px;
+}
+
 .spinner {
   width: 16px;
   height: 16px;

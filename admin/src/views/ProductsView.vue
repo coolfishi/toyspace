@@ -6,7 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
-import { skuErrors, useFormCheck } from '@/formCheck'
+import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -78,6 +78,18 @@ onBeforeUnmount(() => clearTimeout(typing))
 const hidden = computed(() => !!typedId.value && !skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)).goodsId && unlisted.has(typedId.value))
 
 const confirmDelete = ref<Sku | null>(null)
+const deleteError = ref('')
+/** 有过拼团订单的永远删不掉，再点也没用，换成能停卖的办法 */
+const keepsOrders = computed(() => deleteError.value.includes('拼团订单'))
+watch(confirmDelete, () => (deleteError.value = ''))
+/** 解绑活动后买家看不到价格，等于停卖 */
+function unbind() {
+  const s = confirmDelete.value
+  if (!s) return
+  confirmDelete.value = null
+  edit(s)
+  form.activityId = ''
+}
 const phone = usePhone()
 const tablet = useTablet()
 
@@ -135,7 +147,7 @@ async function save(ev: Event) {
     await load()
   } catch (e) {
     keepDraft('sku', e, editing.value, form)
-    formError.value = editing.value ? editError(e) : (e as Error).message
+    formError.value = priceRefused(Number(form.originalPrice), editing.value ? editError(e) : (e as Error).message)
   } finally {
     busy.value = false
   }
@@ -146,13 +158,14 @@ async function remove() {
   const s = confirmDelete.value
   if (!s) return
   busy.value = true
+  deleteError.value = ''
   try {
     await api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' })
     toast('商品已删除')
     confirmDelete.value = null
     await load()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '删除失败', 'error')
+    deleteError.value = e instanceof Error ? e.message : '删除失败'
   } finally {
     busy.value = false
   }
@@ -319,10 +332,15 @@ useDrafts(load, () => {
   </AdminModal>
 
   <AdminModal :open="!!confirmDelete" title="删除商品？" :busy="busy" @close="confirmDelete = null">
-    <p>删除“{{ confirmDelete?.goods_name }}”后，前端对应的商品将无法购买。已有拼团订单的商品不能删除。</p>
+    <p v-if="!keepsOrders">删除“{{ confirmDelete?.goods_name }}”后，买家就买不了它了，不能恢复。有过拼团订单的商品不能删除。</p>
+    <p v-else class="error-line" role="alert">
+      “{{ confirmDelete?.goods_name }}”有过拼团订单，不能删除。{{ confirmDelete?.activity_id ? '想停卖的话，把活动解绑就行：买家看不到价格，买不了，还没凑齐的团也加不进新人。' : '它没绑活动，买家现在已经买不了。' }}
+    </p>
+    <p v-if="deleteError && !keepsOrders" class="error-line failed" role="alert">{{ deleteError }}</p>
     <template #actions>
-      <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirmDelete = null">保留</button>
-      <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除商品' }}</button>
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirmDelete = null">{{ keepsOrders ? '关闭' : '保留' }}</button>
+      <button v-if="!keepsOrders" type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除商品' }}</button>
+      <button v-else-if="confirmDelete?.activity_id" type="button" class="btn btn-primary" @click="unbind">去解绑活动</button>
     </template>
   </AdminModal>
 </template>

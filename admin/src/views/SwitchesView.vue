@@ -271,9 +271,6 @@ onMounted(() => {
 .list li.hot:last-child {
   border-bottom-left-radius: 14px;
 }
-.failed {
-  margin-top: 12px;
-}
 .name {
   font-weight: 700;
 }

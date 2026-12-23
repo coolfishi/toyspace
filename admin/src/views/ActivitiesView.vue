@@ -289,19 +289,24 @@ async function saveDiscount(ev: Event) {
 
 const confirm = ref<{ kind: 'activity' | 'discount'; id: string | number; name: string; skus?: number } | null>(null)
 // 名称会出现在弹窗标题里
-watch(confirm, (c) => c && ensureTitleFont(c.name))
+watch(confirm, (c) => {
+  removeError.value = ''
+  if (c) void ensureTitleFont(c.name)
+})
+const removeError = ref('')
 async function remove() {
   if (busy.value) return
   const c = confirm.value
   if (!c) return
   busy.value = true
+  removeError.value = ''
   try {
     await api(c.kind === 'activity' ? `/activities/${c.id}` : `/discounts/${c.id}`, { method: 'DELETE' })
     toast('已删除')
     confirm.value = null
     await load()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '删除失败', 'error')
+    removeError.value = e instanceof Error ? e.message : '删除失败'
   } finally {
     busy.value = false
   }
@@ -677,6 +682,7 @@ useDrafts(load, () => {
   <AdminModal :open="!!confirm" :title="`删除“${confirm?.name}”？`" :busy="busy" @close="confirm = null">
     <p v-if="confirm?.kind === 'activity'"><template v-if="confirm.skus">绑着的 {{ confirm.skus }} 件商品会没有活动，买家就买不了了。最好先到商品页给它们换个活动。</template><template v-else>没有商品绑着它，删除后不可恢复。</template></p>
     <p v-else>这条优惠没有活动在使用，删除后不可恢复。</p>
+    <p v-if="removeError" class="error-line failed" role="alert">{{ removeError }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirm = null">保留</button>
       <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除' }}</button>

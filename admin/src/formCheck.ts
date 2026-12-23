@@ -67,7 +67,24 @@ export function skuErrors(f: SkuForm, taken: string[] = []): Errors<SkuForm> {
   else if (taken.some((t) => t.toLowerCase() === id.toLowerCase())) e.goodsId = '这个 ID 已经有商品了'
   if (blank(f.goodsName)) e.goodsName = '还没填商品名称'
   if (!isMoney(f.originalPrice)) e.originalPrice = blank(f.originalPrice) ? '还没填原价' : '填大于 0 的数字，最多两位小数'
+  // 商品表存得下更大的，订单表只放得下这么多
+  else if (Number(f.originalPrice) > 999_999.99) e.originalPrice = '最多 999999.99'
   return e
+}
+
+/**
+ * 后端按 价格×100 是不是整数来判断小数位数，69.9、19.99 这样的会算出零头，误判成“超过两位小数”。
+ * 自己查过没问题、后端却这么说时，告诉人不是填错了，并给出两边最近的能存的价格
+ */
+export function priceRefused(price: number, message: string): string {
+  if (!isMoney(price) || !message.includes('最多两位小数')) return message
+  const cents = Math.round(price * 100)
+  const near = (step: 1 | -1) => {
+    for (let c = cents + step; c > 0 && c < cents + 100; c += step) if (Math.round((c / 100) * 100) === (c / 100) * 100) return `¥${(c / 100).toFixed(2)}`
+    return ''
+  }
+  const others = [near(-1), near(1)].filter(Boolean).join(' 或 ')
+  return `你没有填错，是后台暂时存不了 ¥${price.toFixed(2)} 这个数。可以先用 ${others}。`
 }
 
 /**
