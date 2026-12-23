@@ -25,6 +25,7 @@ import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
+import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
@@ -111,6 +112,24 @@ const ticker = setInterval(() => {
 }, 15_000)
 onBeforeUnmount(() => clearInterval(ticker))
 watch(orders, () => (tick.value = Date.now()))
+
+// 等到结果的订单（成团、没凑齐退款、退款到账）：离开期间变的，回来也要说一声
+const newsIds = ref<string[]>([])
+let awaited = readAwaited()
+let firstLook = !seen
+const news = computed(() =>
+  newsIds.value
+    .filter((id) => id !== paidOrder.value?.orderId)
+    .flatMap((id) => orders.value.find((o) => o.orderId === id) ?? [])
+    .map((o) => ({ order: o, ...newsLine(o) })),
+)
+watch(orders, (list) => {
+  const fresh = settledSince(awaited, list, firstLook).map((o) => o.orderId)
+  firstLook = false
+  if (fresh.length) newsIds.value = [...new Set([...fresh, ...newsIds.value])]
+  awaited = nextAwaited(awaited, list)
+  saveAwaited(awaited)
+})
 
 /** 商城说已经付不了的订单（过了时限、拼团结束了）：列表里还没关，但不能再让人去付 */
 const unpayable = ref(new Map<string, string>())
@@ -296,7 +315,9 @@ function settlePending() {
     (o) => (pending.orderId ? o.orderId === pending.orderId : o.productId === pending.productId && o.orderTime >= pending.since - 60_000) && !isUnpaid(o),
   )
   if (!settled) return
-  const showBanner = justPaid.value && settled.status !== 'CLOSE'
+  // 付完才发现团已经结束：钱付过又退了，不能说成没付
+  const refunded = settled.status === 'WAIT_REFUND' || isRefunded(settled)
+  const showBanner = refunded || (justPaid.value && settled.status !== 'CLOSE')
   stopWaiting()
   if (showBanner) paidOrder.value = settled
   else if (settled.status === 'CLOSE') toast.show('支付未完成，订单已关闭。', 'info')
@@ -310,7 +331,7 @@ async function refreshLoaded(): Promise<boolean> {
   const page = await api.listOrders(session.user, null, size)
   const waiting = new Set(orders.value.filter((o) => o.status === 'WAIT_REFUND').map((o) => o.orderId))
   orders.value = page.orders
-  const back = page.orders.filter((o) => waiting.has(o.orderId) && isRefunded(o))
+  const back = page.orders.filter((o) => waiting.has(o.orderId) && isRefunded(o) && !newsIds.value.includes(o.orderId))
   if (back.length) toast.show(`¥${formatPrice(back.reduce((sum, o) => sum + o.payAmount, 0))} 已原路退回`, 'success')
   followRefundTarget()
   lastId.value = page.lastId
@@ -500,6 +521,27 @@ onMounted(async () => {
       </div>
     </div>
 
+    <div v-if="news.length && state === 'ready'" class="pending paid" :class="news.some((n) => n.good) ? 'success' : 'closed'" role="status">
+      <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">
+        <circle cx="24" cy="24" r="22" fill="currentColor" />
+        <path :d="news.some((n) => n.good) ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <p v-if="news.length === 1">
+        <strong>{{ news[0].title }}</strong><br />
+        “{{ titleOf(news[0].order).name }}”{{ news[0].detail }}
+      </p>
+      <div v-else class="news">
+        <strong>{{ news.length }} 笔订单有结果了</strong>
+        <ul>
+          <li v-for="n in news" :key="n.order.orderId">“{{ titleOf(n.order).name }}”{{ n.title }}</li>
+        </ul>
+      </div>
+      <div class="paid-acts">
+        <RouterLink v-if="news.length === 1 && !news[0].good && thumbOf(news[0].order)" :to="`/products/${news[0].order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
+        <button type="button" class="btn btn-quiet" @click="newsIds = []">知道了</button>
+      </div>
+    </div>
+
     <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
     <StateBlock
       v-else-if="state === 'error'"
@@ -675,6 +717,18 @@ h1 {
   border-radius: var(--r-plinth);
   background: var(--violet-mist);
   color: var(--violet);
+}
+
+.news {
+  flex: 1 1 140px;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.news ul {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .pending p {

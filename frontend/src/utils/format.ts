@@ -73,7 +73,7 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
       return {
         label: order.purchaseType === 'single' ? '交易完成' : '拼团成功',
         tone: 'done',
-        note: order.purchaseType === 'single' ? undefined : '已成团，等待发货',
+        note: order.purchaseType === 'single' ? '单独购买，等待发货' : '已成团，等待发货',
       }
     case 'WAIT_REFUND':
       return {
