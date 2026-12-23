@@ -220,6 +220,15 @@ select.input {
   cursor: not-allowed;
 }
 
+.input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.field small.bad {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .input:focus {
   outline: none;
   border-color: var(--ink);

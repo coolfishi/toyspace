@@ -6,6 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
+import { activityErrors, discountErrors, exprError, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone } from '@/media'
@@ -41,7 +42,7 @@ interface Discount {
 
 const plans: Record<string, { label: string; hint: string; placeholder: string }> = {
   ZJ: { label: '直减', hint: '在原价上减去固定金额', placeholder: '20' },
-  MJ: { label: '满减', hint: '满多少减多少，用英文逗号分隔', placeholder: '100,10' },
+  MJ: { label: '满减', hint: '原价不到门槛的商品不优惠', placeholder: '' },
   ZK: { label: '折扣', hint: '0 到 1 之间，0.8 表示八折', placeholder: '0.8' },
   N: { label: 'N 元购', hint: '直接按这个价格成交', placeholder: '9.9' },
 }
@@ -104,6 +105,8 @@ const act = reactive({
   endTime: '',
 })
 
+const { errors: actErr, dirty: actDirty, onChange: actChange, pass: actPass, markDirty: actMark } = useFormCheck(act, actOpen, () => activityErrors(act), { startTime: 'endTime' })
+
 /** 分钟数换成好读的说法 */
 function duration(min: number) {
   if (!min) return '—'
@@ -159,7 +162,8 @@ function editActivity(a: Activity) {
   actOpen.value = true
 }
 
-async function saveActivity() {
+async function saveActivity(ev: Event) {
+  if (!actPass(ev.target as Element)) return
   busy.value = true
   actError.value = ''
   try {
@@ -182,9 +186,33 @@ const disOpen = ref(false)
 const disEditing = ref<string | null>(null)
 const disError = ref('')
 const dis = reactive({ discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
+const { errors: disErr, dirty: disDirty, onChange: disChange, pass: disPass, markDirty: disMark } = useFormCheck(dis, disOpen, () => discountErrors(dis))
+/** 满减分两格填，存的时候还是“满多少,减多少” */
+const mjPart = (i: 0 | 1) =>
+  computed({
+    get: () => dis.marketExpr.split(',')[i] ?? '',
+    set: (v: string) => {
+      const parts = [mjFull.value, mjCut.value]
+      parts[i] = v.replace(/,/g, '').trim()
+      dis.marketExpr = parts.join(',')
+    },
+  })
+const mjFull = mjPart(0)
+const mjCut = mjPart(1)
+/** 每种方式的写法不同，换方式时不带着上一种的数字；换回来还在 */
+const exprs: Record<string, string> = {}
+const marketPlan = computed({
+  get: () => dis.marketPlan,
+  set: (v: string) => {
+    exprs[dis.marketPlan] = dis.marketExpr
+    dis.marketPlan = v
+    dis.marketExpr = exprs[v] ?? ''
+  },
+})
+watch(disOpen, () => Object.keys(exprs).forEach((k) => delete exprs[k]))
 /** 拿常见的原价举例 */
 const SAMPLE = 199
-const samplePrice = computed(() => groupPrice(SAMPLE, dis.marketPlan, dis.marketExpr))
+const samplePrice = computed(() => (exprError(dis.marketPlan, dis.marketExpr) ? null : groupPrice(SAMPLE, dis.marketPlan, dis.marketExpr)))
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
@@ -201,7 +229,8 @@ function editDiscount(d: Discount) {
   disOpen.value = true
 }
 
-async function saveDiscount() {
+async function saveDiscount(ev: Event) {
+  if (!disPass(ev.target as Element)) return
   busy.value = true
   disError.value = ''
   try {
@@ -244,10 +273,12 @@ useDrafts(load, () => {
     actEditing.value = a.id as number | null
     Object.assign(act, a.form)
     actOpen.value = true
+    actMark()
   } else if (d) {
     disEditing.value = d.id as string | null
     Object.assign(dis, d.form)
     disOpen.value = true
+    disMark()
   }
   return !!(a || d)
 })
@@ -384,18 +415,20 @@ useDrafts(load, () => {
     </section>
   </div>
 
-  <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" wide form @close="actOpen = false">
-    <form id="act-form" class="stack" @submit.prevent="saveActivity">
+  <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" :dirty="actDirty" wide form @close="actOpen = false">
+    <form id="act-form" class="stack" novalidate @submit.prevent="saveActivity" @change="actChange">
       <div class="grid-2 pairs">
         <label class="field full c4">
           <span>活动名称</span>
-          <input v-model="act.activityName" class="input" maxlength="128" required />
+          <input v-model="act.activityName" name="activityName" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
+          <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
         </label>
         <label class="field full-sm c4">
           <span>优惠规则</span>
-          <select v-model="act.discountId" class="input" required>
+          <select v-model="act.discountId" name="discountId" :aria-invalid="!!actErr.discountId" class="input" required>
             <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ d.discount_name }}（{{ describe(d.market_plan, d.market_expr) }}）</option>
           </select>
+          <small v-if="actErr.discountId" class="bad">{{ actErr.discountId }}</small>
         </label>
         <label class="field full-sm c4">
           <span>成团方式</span>
@@ -406,16 +439,19 @@ useDrafts(load, () => {
         </label>
         <label class="field c3">
           <span>成团人数</span>
-          <input v-model.number="act.target" class="input" type="number" min="1" max="20" required />
+          <input v-model.number="act.target" name="target" :aria-invalid="!!actErr.target" class="input" type="number" min="1" max="20" required />
+          <small v-if="actErr.target" class="bad">{{ actErr.target }}</small>
         </label>
         <label class="field c3">
           <span>每人参与次数</span>
-          <input v-model.number="act.takeLimitCount" class="input" type="number" min="1" max="100" required />
+          <input v-model.number="act.takeLimitCount" name="takeLimitCount" :aria-invalid="!!actErr.takeLimitCount" class="input" type="number" min="1" max="100" required />
+          <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
         </label>
         <label class="field c3">
           <span>拼团时长（分钟）</span>
-          <input v-model.number="act.validTime" class="input" type="number" min="1" max="10080" required />
-          <small>超时未成团会退款。</small>
+          <input v-model.number="act.validTime" name="validTime" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
+          <small v-if="actErr.validTime" class="bad">{{ actErr.validTime }}</small>
+          <small v-else>超时未成团会退款。</small>
         </label>
         <label class="field c3">
           <span>状态</span>
@@ -425,11 +461,13 @@ useDrafts(load, () => {
         </label>
         <label class="field full-sm c6">
           <span>开始时间</span>
-          <input v-model="act.startTime" class="input" type="datetime-local" required />
+          <input v-model="act.startTime" name="startTime" :aria-invalid="!!actErr.startTime" class="input" type="datetime-local" required />
+          <small v-if="actErr.startTime" class="bad">{{ actErr.startTime }}</small>
         </label>
         <label class="field full-sm c6">
           <span>结束时间</span>
-          <input v-model="act.endTime" class="input" type="datetime-local" required />
+          <input v-model="act.endTime" name="endTime" :aria-invalid="!!actErr.endTime" class="input" type="datetime-local" required />
+          <small v-if="actErr.endTime" class="bad">{{ actErr.endTime }}</small>
         </label>
       </div>
       <!-- 边填边看：这些设置合起来是什么活动 -->
@@ -439,29 +477,41 @@ useDrafts(load, () => {
       </div>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
-    <template #actions>
+    <template #actions="{ close }">
       <button v-if="phone && actRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
-      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="actOpen = false">取消</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
 
-  <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" form @close="disOpen = false">
-    <form id="dis-form" class="stack pair-land" @submit.prevent="saveDiscount">
+  <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" :dirty="disDirty" form @close="disOpen = false">
+    <form id="dis-form" class="stack pair-land" novalidate @submit.prevent="saveDiscount" @change="disChange">
       <label class="field">
         <span>优惠名称</span>
-        <input v-model="dis.discountName" class="input" maxlength="64" required />
+        <input v-model="dis.discountName" name="discountName" :aria-invalid="!!disErr.discountName" class="input" maxlength="64" required />
+        <small v-if="disErr.discountName" class="bad">{{ disErr.discountName }}</small>
       </label>
       <label class="field">
         <span>优惠方式</span>
-        <select v-model="dis.marketPlan" class="input">
+        <select v-model="marketPlan" name="marketPlan" class="input">
           <option v-for="(p, k) in plans" :key="k" :value="k">{{ p.label }}</option>
         </select>
       </label>
-      <label class="field">
+      <div v-if="dis.marketPlan === 'MJ'" class="field" role="group" aria-labelledby="mj-label">
+        <span id="mj-label">规则</span>
+        <!-- 只填了前一格时先不说缺，等填到后一格 -->
+        <span class="mj">
+          <label>满 <input v-model="mjFull" name="marketExpr" class="input" inputmode="decimal" placeholder="100" maxlength="12" :aria-invalid="!!disErr.marketExpr && !(mjFull && !mjCut)" @change="!mjCut && $event.stopPropagation()" /></label>
+          <label>减 <input v-model="mjCut" name="marketExpr" class="input" inputmode="decimal" placeholder="10" maxlength="12" :aria-invalid="!!disErr.marketExpr" /></label>
+        </span>
+        <small v-if="disErr.marketExpr" class="bad">{{ disErr.marketExpr }}</small>
+        <small v-else>{{ planInfo?.hint }}</small>
+      </div>
+      <label v-else class="field">
         <span>规则</span>
-        <input v-model="dis.marketExpr" class="input" :placeholder="planInfo?.placeholder" maxlength="32" required />
-        <small>{{ planInfo?.hint }}</small>
+        <input v-model="dis.marketExpr" name="marketExpr" :aria-invalid="!!disErr.marketExpr" class="input" inputmode="decimal" :placeholder="planInfo?.placeholder" maxlength="32" required />
+        <small v-if="disErr.marketExpr" class="bad">{{ disErr.marketExpr }}</small>
+          <small v-else>{{ planInfo?.hint }}</small>
       </label>
       <label class="field">
         <span>说明（选填）</span>
@@ -473,9 +523,9 @@ useDrafts(load, () => {
       </div>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
-    <template #actions>
+    <template #actions="{ close }">
       <button v-if="phone && disRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
-      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="disOpen = false">取消</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
@@ -491,6 +541,19 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
+.mj {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  font-size: 0.875rem;
+}
+.mj label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
 .sections {
   gap: 36px;
 }

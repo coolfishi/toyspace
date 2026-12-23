@@ -6,6 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
+import { skuErrors, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone } from '@/media'
@@ -42,6 +43,8 @@ const open = ref(false)
 const busy = ref(false)
 const formError = ref('')
 const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityId: '' as string | number })
+
+const { errors: err, dirty, onChange, pass, markDirty } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
 
 const preview = computed(() => {
   const price = Number(form.originalPrice)
@@ -94,7 +97,8 @@ function edit(s: Sku) {
   open.value = true
 }
 
-async function save() {
+async function save(ev: Event) {
+  if (!pass(ev.target as Element)) return
   busy.value = true
   formError.value = ''
   try {
@@ -134,6 +138,7 @@ useDrafts(load, () => {
   editing.value = draft.id as string | null
   Object.assign(form, draft.form)
   open.value = true
+  markDirty()
   return true
 })
 </script>
@@ -200,20 +205,23 @@ useDrafts(load, () => {
     </table>
   </div>
 
-  <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" form @close="open = false">
-    <form id="sku-form" class="stack pair-land" @submit.prevent="save">
+  <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" :dirty="dirty" form @close="open = false">
+    <form id="sku-form" class="stack pair-land" novalidate @submit.prevent="save" @change="onChange">
       <label class="field">
         <span>商品 ID</span>
-        <input v-model="form.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
-        <small>字母、数字、横线，最多 16 位；创建后不能修改。</small>
+        <input v-model="form.goodsId" name="goodsId" :aria-invalid="!!err.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
+        <small v-if="err.goodsId" class="bad">{{ err.goodsId }}</small>
+          <small v-else>字母、数字、横线，最多 16 位；创建后不能修改。</small>
       </label>
       <label class="field">
         <span>商品名称</span>
-        <input v-model="form.goodsName" class="input" maxlength="128" required />
+        <input v-model="form.goodsName" name="goodsName" :aria-invalid="!!err.goodsName" class="input" maxlength="128" required />
+        <small v-if="err.goodsName" class="bad">{{ err.goodsName }}</small>
       </label>
       <label class="field">
         <span>原价（元）</span>
-        <input v-model="form.originalPrice" class="input" type="number" min="0.01" step="0.01" required />
+        <input v-model="form.originalPrice" name="originalPrice" :aria-invalid="!!err.originalPrice" class="input" type="number" min="0.01" step="0.01" required />
+        <small v-if="err.originalPrice" class="bad">{{ err.originalPrice }}</small>
       </label>
       <label class="field">
         <span>拼团活动</span>
@@ -236,9 +244,9 @@ useDrafts(load, () => {
       </div>
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
-    <template #actions>
+    <template #actions="{ close }">
       <button v-if="phone && editing" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
-      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="open = false">取消</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>

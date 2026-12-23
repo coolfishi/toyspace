@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 
-const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean }>()
+const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean; /** 填过还没保存：误点外面、按 Esc 时先问一句 */ dirty?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
@@ -38,8 +38,19 @@ function unfit() {
 }
 onBeforeUnmount(unfit)
 
-function close() {
-  if (!props.busy) emit('close')
+const asking = ref(false)
+const stay = ref<HTMLButtonElement | null>(null)
+async function close() {
+  if (props.busy) return
+  if (!props.dirty) return emit('close')
+  if (asking.value) return keepEditing()
+  asking.value = true
+  await nextTick()
+  stay.value?.focus({ preventScroll: true })
+}
+function keepEditing() {
+  asking.value = false
+  panel.value?.focus({ preventScroll: true })
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -61,6 +72,7 @@ function onKeydown(e: KeyboardEvent) {
 watch(
   () => props.open,
   async (open) => {
+    asking.value = false
     if (open) {
       restore = document.activeElement as HTMLElement | null
       await nextTick()
@@ -107,7 +119,12 @@ onUpdated(() => {
           </button>
         </div>
         <div class="body"><slot /></div>
-        <div v-if="$slots.actions" class="foot"><slot name="actions" /></div>
+        <div v-if="asking" class="foot ask" role="alert">
+          <p>改动还没保存</p>
+          <button ref="stay" type="button" class="btn btn-secondary" @click="keepEditing">继续编辑</button>
+          <button type="button" class="btn btn-danger" @click="emit('close')">放弃改动</button>
+        </div>
+        <div v-else-if="$slots.actions" class="foot"><slot name="actions" :close="close" /></div>
       </div>
     </div>
   </Teleport>
@@ -180,6 +197,15 @@ onUpdated(() => {
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
+.ask {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ask p {
+  flex: 1 1 7em;
+  margin: 0;
+  font-weight: 700;
+}
 .head h2 {
   font-size: 1.625rem;
 }
@@ -190,6 +216,11 @@ onUpdated(() => {
   from {
     opacity: 0;
     transform: translateY(16px);
+  }
+}
+@media (max-width: 360px) {
+  .ask p {
+    flex-basis: 100%;
   }
 }
 @media (max-width: 560px) {
@@ -251,6 +282,12 @@ onUpdated(() => {
     margin: 0;
     padding: 5px 0;
     border: 0;
+  }
+  .form .ask {
+    flex-wrap: nowrap;
+  }
+  .form .ask p {
+    flex: none;
   }
   .form .x {
     grid-area: 1 / 3;
