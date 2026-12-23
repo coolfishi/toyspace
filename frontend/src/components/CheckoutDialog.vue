@@ -4,7 +4,7 @@ import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
-import { GROUP_REFUSED } from '@/services/http'
+import { GROUP_REFUSED, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
@@ -160,7 +160,7 @@ function handleCheckoutError(e: unknown) {
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
     refused.value = errorMessage(e).replace(/。$/, '')
     emit('stale')
-  } else if (isApiError(e) && e.kind === 'timeout') error.value = '没有等到下单结果。网络好了再点一次，不会重复下单。'
+  } else if (isUnsure(e)) error.value = '没有等到下单结果。网络好了再点一次，不会重复下单。'
   else handleError(e)
 }
 

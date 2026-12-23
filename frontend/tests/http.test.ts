@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, errorMessage, request } from '@/services/http'
+import { ApiError, errorMessage, request, isUnsure } from '@/services/http'
 
 function mockFetch(impl: (url: string, init: RequestInit) => Promise<Response>) {
   const fn = vi.fn(impl)
@@ -74,6 +74,33 @@ describe('request', () => {
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'network' })
     mockFetch(async () => new Response('', { status: 502 }))
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ kind: 'http', code: '502' })
+  })
+
+  it('断在半路算结果未知；点之前就没网的不算', async () => {
+    const fail = () => mockFetch(async () => {
+      throw new TypeError('Failed to fetch')
+    })
+    fail()
+    expect(isUnsure(await request('/x', { timeoutMs: 1000 }).catch((e: unknown) => e))).toBe(true)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    expect(isUnsure(await request('/x', { timeoutMs: 1000 }).catch((e: unknown) => e))).toBe(false)
+    vi.restoreAllMocks()
+  })
+
+  it('回信传到一半断掉也会超时，不会一直等', async () => {
+    vi.useFakeTimers()
+    mockFetch(async (_url, init) => {
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"code"'))
+          init.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')))
+        },
+      })
+      return new Response(body)
+    })
+    const pending = request<never>('/x', { timeoutMs: 500 }).catch((e: ApiError) => e)
+    await vi.advanceTimersByTimeAsync(600)
+    expect((await pending).kind).toBe('timeout')
   })
 
   it('GET 请求拼接查询参数', async () => {

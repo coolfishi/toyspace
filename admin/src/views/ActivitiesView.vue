@@ -13,6 +13,7 @@ import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityProblem, activityStatus, activityView } from '@/activityStatus'
 import { groupPrice } from '@/price'
+import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Activity {
@@ -129,6 +130,7 @@ const preview = computed(() => {
 })
 
 function newActivity() {
+  newAct.reset()
   actEditing.value = null
   const end = new Date()
   end.setMonth(end.getMonth() + 3)
@@ -164,6 +166,7 @@ function editActivity(a: Activity) {
   actOpen.value = true
 }
 
+const newAct = safeCreate(async () => (await api<Activity[]>('/activities')).map((a) => ({ id: a.activity_id, name: a.activity_name })))
 async function saveActivity(ev: Event) {
   if (busy.value) return
   if (!actPass(ev.target as Element)) return
@@ -172,13 +175,13 @@ async function saveActivity(ev: Event) {
   try {
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
     if (actEditing.value) await api(`/activities/${actEditing.value}`, { method: 'PUT', body })
-    else await api('/activities', { method: 'POST', body })
+    else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
     toast(actEditing.value ? '活动已保存，缓存已刷新' : '活动已创建')
     actOpen.value = false
     await load()
   } catch (e) {
     keepDraft('activity', e, actEditing.value, act)
-    actError.value = e instanceof Error ? e.message : '保存失败'
+    actError.value = actEditing.value ? editError(e) : (e as Error).message
   } finally {
     busy.value = false
   }
@@ -219,6 +222,7 @@ const samplePrice = computed(() => (exprError(dis.marketPlan, dis.marketExpr) ? 
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
+  newDis.reset()
   disEditing.value = null
   Object.assign(dis, { discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
   disError.value = ''
@@ -232,6 +236,7 @@ function editDiscount(d: Discount) {
   disOpen.value = true
 }
 
+const newDis = safeCreate(async () => (await api<Discount[]>('/discounts')).map((d) => ({ id: d.discount_id, name: d.discount_name })))
 async function saveDiscount(ev: Event) {
   if (busy.value) return
   if (!disPass(ev.target as Element)) return
@@ -239,13 +244,13 @@ async function saveDiscount(ev: Event) {
   disError.value = ''
   try {
     if (disEditing.value) await api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis })
-    else await api('/discounts', { method: 'POST', body: dis })
+    else await newDis.run(dis.discountName, discounts.value.map((d) => d.discount_id), () => api('/discounts', { method: 'POST', body: dis }))
     toast(disEditing.value ? '优惠已保存，缓存已刷新' : '优惠已创建')
     disOpen.value = false
     await load()
   } catch (e) {
     keepDraft('discount', e, disEditing.value, dis)
-    disError.value = e instanceof Error ? e.message : '保存失败'
+    disError.value = disEditing.value ? editError(e) : (e as Error).message
   } finally {
     busy.value = false
   }

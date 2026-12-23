@@ -27,6 +27,11 @@ export function isApiError(e: unknown): e is ApiError {
   return e instanceof ApiError
 }
 
+/** 请求可能已经到了服务器，只是没等到回信：超时、断在半路。点之前就没网的不算 */
+export function isUnsure(e: unknown): boolean {
+  return isApiError(e) && (e.kind === 'timeout' || (e.kind === 'network' && e.code !== 'offline'))
+}
+
 /** 面向用户的错误文案：说明发生了什么、下一步怎么做 */
 export function errorMessage(e: unknown): string {
   if (!isApiError(e)) return '操作没有完成，请稍后重试。'
@@ -119,7 +124,9 @@ async function send<T>(url: string, options: RequestOptions): Promise<T> {
 
   const fullUrl = options.query ? `${url}?${new URLSearchParams(options.query).toString()}` : url
 
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
   let response: Response
+  let text = ''
   try {
     response = await fetch(fullUrl, {
       method: options.method ?? 'POST',
@@ -127,10 +134,12 @@ async function send<T>(url: string, options: RequestOptions): Promise<T> {
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
     })
+    // 内容也要在时限内收完：断在半路时不会一直转圈
+    if (response.ok) text = await response.text()
   } catch (e) {
     if (timedOut) throw new ApiError('timeout', '请求超时')
     if (options.signal?.aborted) throw e
-    throw new ApiError('network', '网络连接失败')
+    throw new ApiError('network', '网络连接失败', offline ? 'offline' : undefined)
   } finally {
     clearTimeout(timer)
     options.signal?.removeEventListener('abort', onAbort)
@@ -144,7 +153,7 @@ async function send<T>(url: string, options: RequestOptions): Promise<T> {
 
   let payload: ApiResponse<T>
   try {
-    payload = (await response.json()) as ApiResponse<T>
+    payload = JSON.parse(text) as ApiResponse<T>
   } catch {
     throw new ApiError('http', '响应格式错误', 'invalid-json')
   }

@@ -16,6 +16,7 @@ import { usePolling } from '@/composables/usePolling'
 import { appConfig } from '@/config/env'
 import { findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
+import { isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import { maskUserId } from '@/services/demo/demoApi'
@@ -287,6 +288,14 @@ onBeforeUnmount(() => {
 useBackOnline(() => {
   if (state.value === 'error') loadFirst()
   else if (outdated.value) refreshSeen()
+  else if (refundUnsure) {
+    refreshLoaded()
+      .then(() => {
+        refundUnsure = false
+        if (refundTarget.value) refundError.value = '网络恢复了，订单还没变。可以再点一次。'
+      })
+      .catch(() => undefined)
+  }
 })
 
 useFreshOnReturn(() => {
@@ -374,6 +383,7 @@ watch(
 onBeforeUnmount(() => clearTimeout(deadline))
 
 function askRefund(order: Order) {
+  refundUnsure = false
   refundError.value = ''
   refundTarget.value = order
 }
@@ -397,6 +407,8 @@ function toastRefund(before: Order, status: Order['status']) {
   toast.show(canceling(before) ? '这笔订单刚刚付过款，已转为退款' : `已提交退单，¥${formatPrice(before.payAmount)} 正在原路退回`, 'success')
 }
 
+/** 退单没等到结果，当时也查不了：网络恢复后自动核对，已经受理的会关掉确认框 */
+let refundUnsure = false
 async function doRefund() {
   const target = refundTarget.value
   if (!target || !session.user || refunding.value) return
@@ -418,17 +430,21 @@ async function doRefund() {
       refundTarget.value = null
       return onUnauthorized()
     }
-    if (isApiError(e) && e.kind === 'timeout') {
+    const unsure = isUnsure(e)
+    if (unsure || (isApiError(e) && e.kind === 'http')) {
       // 没等到结果不等于没受理：看一眼订单现在的状态
-      await refreshLoaded().catch(() => undefined)
+      const checked = await refreshLoaded().then(() => true, () => false)
       const now = orders.value.find((o) => o.orderId === target.orderId)
       if (now && now.status !== target.status) {
         toastRefund(target, now.status)
         refundTarget.value = null
         return
       }
-      refundError.value = '没有等到结果。网络好了再点一次就行，不会重复处理。'
-      return
+      refundUnsure = !checked
+      if (unsure) {
+        refundError.value = checked ? '没有等到结果，订单还没变。再点一次就行，不会重复处理。' : '没有等到结果。网络恢复后会自动核对，也可以再点一次，不会重复处理。'
+        return
+      }
     }
     refundError.value = errorMessage(e)
   } finally {

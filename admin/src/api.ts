@@ -68,6 +68,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   const unsureText = '没有等到服务器的结果，可能已经生效。请刷新页面核对，再决定要不要重试。'
   // 有改动，记着的页面数据都不算数了；改动前后发出的查询也不记
   if (writes) forgetAll()
+  // 点之前就没网：肯定没发出去
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false
   let res: Response
   try {
     res = await fetch(`/api/admin${path}`, {
@@ -81,7 +83,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     })
   } catch (e) {
     const timeout = e instanceof DOMException && e.name === 'TimeoutError'
-    if (timeout && writes) throw new AdminError(unsureText, 0, true)
+    // 连接断在半路和超时一样，服务器可能已经收到了
+    if (writes && !offline) throw new AdminError(unsureText, 0, true)
     throw new AdminError(timeout ? '请求超时，请重试。' : '无法连接服务，请检查网络。', 0)
   } finally {
     if (writes) forgetAll()
@@ -89,8 +92,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   let payload: { code?: string; info?: string; data?: T } = {}
   try {
     payload = await res.json()
-  } catch {
-    /* 非 JSON 响应 */
+  } catch (e) {
+    // 回信传到一半断了
+    if (writes && !(e instanceof SyntaxError)) throw new AdminError(unsureText, 0, true)
   }
   if (res.status === 401 && path !== '/login') {
     clearToken()
@@ -98,7 +102,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     onUnauthorized()
     throw new AdminError('登录已失效，请重新登录。', 401)
   }
-  if (res.status === 504 && writes) throw new AdminError(unsureText, 504, true)
+  if ([502, 504].includes(res.status) && writes) throw new AdminError(unsureText, 504, true)
   if (!res.ok || payload.code !== '0000') throw new AdminError(payload.info || failText(res.status), res.status)
   return payload.data as T
 }

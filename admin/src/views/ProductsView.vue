@@ -13,6 +13,7 @@ import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityView, whyNoTeam } from '@/activityStatus'
 import { groupPrice } from '@/price'
+import { editError, safeCreate } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -86,6 +87,7 @@ const { loading, error, load } = useLoader(
 )
 
 function create() {
+  newSku.reset()
   editing.value = null
   Object.assign(form, { goodsId: '', goodsName: '', originalPrice: '', activityId: '' })
   formError.value = ''
@@ -99,6 +101,7 @@ function edit(s: Sku) {
   open.value = true
 }
 
+const newSku = safeCreate(async () => (await api<Sku[]>('/skus')).map((s) => ({ id: s.goods_id, name: s.goods_name })))
 async function save(ev: Event) {
   if (busy.value) return
   if (!pass(ev.target as Element)) return
@@ -107,13 +110,13 @@ async function save(ev: Event) {
   try {
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
     if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
-    else await api('/skus', { method: 'POST', body })
+    else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
     toast(editing.value ? '商品已保存' : '商品已创建')
     open.value = false
     await load()
   } catch (e) {
     keepDraft('sku', e, editing.value, form)
-    formError.value = e instanceof Error ? e.message : '保存失败'
+    formError.value = editing.value ? editError(e) : (e as Error).message
   } finally {
     busy.value = false
   }
