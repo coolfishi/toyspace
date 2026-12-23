@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
+import { useSlow } from '@/composables/useSlow'
 import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -67,6 +68,12 @@ const moreError = ref('')
 
 const refundTarget = ref<Order | null>(null)
 const refunding = ref(false)
+const refundSlowly = useSlow(refunding)
+/** 退单没等到结果，正在看订单变了没有 */
+const rechecking = ref(false)
+// 弹窗矮的时候（手机横屏）提示可能在按钮后面，滚出来给人看见
+const refundLine = ref<HTMLElement | null>(null)
+watch(refundLine, (el) => el?.scrollIntoView?.({ block: 'nearest' }))
 const refundError = ref('')
 
 const pendingPay = ref(readPendingPayment())
@@ -217,6 +224,11 @@ async function payOrder(o: Order) {
   } catch (e) {
     payWindow?.close()
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
+    // 没连上：马上说，不等刷新列表。支付页没打开，钱没有动过
+    if (isApiError(e) && (e.kind === 'network' || e.kind === 'timeout')) {
+      toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error')
+      return
+    }
     await onPayRefused(o, e)
   } finally {
     paying.value = null
@@ -476,6 +488,7 @@ async function doRefund() {
     const unsure = isUnsure(e)
     if (unsure || (isApiError(e) && e.kind === 'http')) {
       // 没等到结果不等于没受理：看一眼订单现在的状态
+      rechecking.value = true
       const checked = await refreshLoaded().then(() => true, () => false)
       const now = orders.value.find((o) => o.orderId === target.orderId)
       if (now && now.status !== target.status) {
@@ -492,6 +505,7 @@ async function doRefund() {
     refundError.value = errorMessage(e)
   } finally {
     refunding.value = false
+    rechecking.value = false
   }
 }
 
@@ -736,14 +750,15 @@ onMounted(async () => {
           <br v-if="refundTeamNote" />{{ refundTeamNote }}
         </p>
       </template>
-      <p v-if="refundError" class="refund-error" role="alert">{{ refundError }}</p>
+      <p v-if="rechecking || refundSlowly" ref="refundLine" class="refund-wait" role="status">{{ rechecking ? '没有等到结果，正在核对这笔订单处理了没有。' : '网络有点慢，还在等结果，请不要关闭页面。' }}</p>
+      <p v-if="refundError" ref="refundLine" class="refund-error" role="alert">{{ refundError }}</p>
       <template #actions>
         <button type="button" class="btn btn-secondary" :disabled="refunding" data-autofocus @click="refundTarget = null">
           保留订单
         </button>
         <button type="button" class="btn btn-primary" :disabled="refunding" :aria-busy="refunding" @click="doRefund">
           <span v-if="refunding" class="spinner" aria-hidden="true" />
-          {{ refunding ? '正在提交' : refundIsCancel ? '取消订单' : '确认退单' }}
+          {{ rechecking ? '正在核对' : refunding ? '正在提交' : refundIsCancel ? '取消订单' : '确认退单' }}
         </button>
       </template>
     </BaseModal>
@@ -1052,6 +1067,20 @@ h1 {
 .more-error,
 .dialog-note {
   margin-top: 16px;
+}
+
+.refund-wait,
+.refund-error {
+  scroll-margin-bottom: 96px;
+}
+
+.refund-wait {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--violet-mist);
+  color: var(--violet);
+  font-size: var(--t-sm);
 }
 
 .refund-error {

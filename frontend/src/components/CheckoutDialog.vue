@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
+import { useSlow } from '@/composables/useSlow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
@@ -363,14 +364,7 @@ const CONFETTI = [
 ]
 
 /** 提交了几秒还没回音：说一声还在等，别让人以为卡住了 */
-const slow = ref(false)
-let slowTimer: ReturnType<typeof setTimeout> | undefined
-watch(busy, (b) => {
-  clearTimeout(slowTimer)
-  slow.value = false
-  if (b) slowTimer = setTimeout(() => (slow.value = true), 4000)
-})
-onBeforeUnmount(() => clearTimeout(slowTimer))
+const slow = useSlow(busy)
 
 const locked = computed(() => busy.value || phase.value === 'cashier')
 </script>
