@@ -208,9 +208,13 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
           </div>
-          <p v-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
-          <p v-else-if="qrState === 'ready' && secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
-          <div v-if="qrState === 'ready'" class="qr-tip" aria-live="polite">
+          <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
+          <p v-if="qrState === 'loading'" class="qr-state calm">正在取二维码</p>
+          <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
+          <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
+          <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
+          <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
+          <div class="qr-tip">
             <p v-if="inWechat">长按二维码，选“识别图中二维码”并关注公众号，再回到这个页面，登录会自动完成。</p>
             <!-- 手机上没法扫自己的屏幕 -->
             <template v-else-if="touch">
@@ -345,6 +349,11 @@ h1 {
   font-size: var(--t-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.qr-state.calm {
+  color: var(--graphite);
+  font-weight: 400;
 }
 
 .swap {
@@ -567,6 +576,12 @@ h1 {
   }
   .panel.with-qr .method {
     display: block;
+  }
+  .panel.with-qr .qr-state {
+    margin-bottom: 4px;
+  }
+  .panel.with-qr .other {
+    margin-top: 4px;
   }
   .panel .qr {
     position: absolute;
