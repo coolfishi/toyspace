@@ -30,6 +30,7 @@ import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
 import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
+import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
 import { nextPins, pinnedFirst } from '@/utils/orderPin'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
@@ -159,6 +160,26 @@ watch(orders, (list) => {
   saveAwaited(awaited)
   refundSeen.value = nextRefundSeen(refundSeen.value, list)
   saveRefundSeen(refundSeen.value)
+})
+
+// 朋友付款加入、还没凑齐：说一声，并在队伍里标出是谁；离开期间加入的回来也标
+let joined = readJoined()
+const fresh = ref(new Map<string, string[]>())
+watch(orders, (list) => {
+  const news = joinedSince(joined, list)
+  joined = nextJoined(joined, list)
+  saveJoined(joined)
+  if (!news.length) return
+  const next = new Map(fresh.value)
+  for (const n of news) next.set(n.order.orderId, [...(next.get(n.order.orderId) ?? []), ...n.labels])
+  fresh.value = next
+  // 刚付完款的那笔，顶上的结果条自己会变
+  const told = news.filter((n) => n.order.orderId !== paidOrder.value?.orderId)
+  if (told.length > 1) toast.show(`${told.length} 个拼团有朋友加入了`, 'success')
+  else if (told.length) {
+    const { order, labels } = told[0]
+    toast.show(`“${titleOf(order).name}”又有 ${labels.length} 人付款加入，还差 ${order.team!.targetCount - order.team!.completeCount} 人`, 'success')
+  }
 })
 
 /** 商城说已经付不了的订单（过了时限、拼团结束了）：列表里还没关，但不能再让人去付 */
@@ -590,7 +611,7 @@ onMounted(async () => {
           v-if="paid.waiting && paid.order.team && paid.order.productId"
           type="button"
           class="btn btn-primary btn-small"
-          @click="invite(paid.order.productId, paid.order.team.teamId)"
+          @click="invite(paid.order.productId, paid.order.team.teamId, paid.order.team)"
         >
           邀请朋友
         </button>
@@ -701,6 +722,7 @@ onMounted(async () => {
             class="team"
             :team="o.team"
             :product-id="o.productId"
+            :fresh="fresh.get(o.orderId)"
           />
         </li>
       </ul>

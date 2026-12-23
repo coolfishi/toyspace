@@ -5,6 +5,21 @@ export function inviteUrl(productId: string, teamId: string, base = import.meta.
   return url.href
 }
 
+export interface InviteTeam {
+  targetCount: number
+  lockCount: number
+  validEndTime: number
+}
+
+/** 跟着链接一起发的话：朋友不用点开就知道是几人团、还差几个、几点截止 */
+export function inviteText(name: string, team?: InviteTeam | null): string {
+  const left = team ? team.targetCount - team.lockCount : 0
+  if (!team || left <= 0) return `一起拼「${name}」，人齐就成团。`
+  const d = new Date(team.validEndTime)
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `一起拼「${name}」，${team.targetCount} 人成团，还差 ${left} 人，${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())} 截止。`
+}
+
 /** 地址栏里的队伍号；格式不对就当没有 */
 export function invitedTeamId(raw: unknown): string | null {
   return typeof raw === 'string' && /^[\w-]{1,32}$/.test(raw) ? raw : null

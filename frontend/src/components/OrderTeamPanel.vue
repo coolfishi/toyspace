@@ -6,7 +6,13 @@ import type { OrderTeam } from '@/types'
 import { formatCountdown } from '@/utils/format'
 import XrayNote from '@/xray/XrayNote.vue'
 
-const props = defineProps<{ team: OrderTeam; productId?: string }>()
+const props = defineProps<{
+  team: OrderTeam
+  productId?: string
+  /** 上次看过以后才付款加入的朋友 */
+  fresh?: string[]
+}>()
+const isNew = (m: OrderTeam['members'][number]) => !m.isMe && m.paid && !!props.fresh?.includes(m.label)
 
 const invite = useInvite()
 const now = useNow()
@@ -72,11 +78,11 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         v-for="(m, i) in shown"
         :key="i"
         class="member"
-        :class="{ me: m.isMe, unpaid: !m.paid }"
+        :class="{ me: m.isMe, unpaid: !m.paid, fresh: isNew(m) }"
       >
         <span class="dot" aria-hidden="true">{{ m.isMe ? '我' : initial(m.label) }}</span>
         <span class="who">{{ m.isMe ? '我' : m.label }}</span>
-        <span class="paid" :class="{ yes: m.paid }"><span class="word">{{ m.paid ? '已付款' : '待付款' }}</span> <em v-if="m.isLeader" class="tag">团长</em></span>
+        <span class="paid" :class="{ yes: m.paid }"><span class="word">{{ m.paid ? '已付款' : '待付款' }}</span> <em v-if="isNew(m)" class="tag new">新<span class="long">加入</span></em><em v-else-if="m.isLeader" class="tag">团长</em></span>
       </li>
       <li v-if="more" class="member more" :class="{ unpaid: moreUnpaid }">
         <span class="dot num" aria-hidden="true">+{{ more }}</span>
@@ -85,7 +91,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </li>
       <li v-for="i in state === 'open' ? (crowd ? Math.min(empty, 1) : empty) : 0" :key="`e${i}`" class="seat">
         <!-- 空位就是邀请入口 -->
-        <button v-if="productId" type="button" class="member vacant" title="邀请朋友" @click="invite(productId, team.teamId)">
+        <button v-if="productId" type="button" class="member vacant" title="邀请朋友" @click="invite(productId, team.teamId, team)">
           <span class="dot" aria-hidden="true">+</span>
           <span class="who">空位</span>
           <span class="paid yes"><span class="word">等人加入</span></span>
@@ -99,7 +105,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </li>
     </ul>
     <!-- 还差人时最该做的就是喊人，单独给一个按钮 -->
-    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId)">
+    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId, team)">
       邀请朋友
     </button>
 
@@ -282,7 +288,7 @@ button.vacant .who {
 .tag {
   /* 贴在座位右上角，不和付款状态挤一行 */
   position: absolute;
-  top: -10px;
+  top: -12px;
   right: 8px;
   white-space: nowrap;
   padding: 0 6px;
@@ -291,6 +297,27 @@ button.vacant .who {
   color: #fff;
   font-style: normal;
   font-size: 11px;
+}
+
+.tag.new {
+  background: var(--sticker);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.fresh .dot {
+  animation: arrive 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+}
+@keyframes arrive {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh .dot {
+    animation: none;
+  }
 }
 
 .paid {
@@ -413,6 +440,7 @@ button.vacant .who {
   }
   /* 圆点里已经有“我”或编号；付没付款看实心空心，只有没付的才写字 */
   .who,
+  .tag .long,
   .yes .word {
     position: absolute;
     width: 1px;

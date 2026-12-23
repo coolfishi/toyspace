@@ -641,7 +641,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :busy="checkoutOpen"
                 :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
-                @invite="invite(product.id, $event.teamId)"
+                @invite="invite(product.id, $event.teamId, $event)"
               />
             </ul>
             <p v-else class="empty-teams">还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。</p>
