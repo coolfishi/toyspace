@@ -16,7 +16,8 @@ import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { pickKeyword } from '@/trace/advice'
-import { orderStatuses, orderView } from '@/orderStatus'
+import { longestWaitFirst, orderStatuses, orderView } from '@/orderStatus'
+import { MAX_PAGE } from '@/teamStatus'
 import { useTodoCounts } from '@/todoCounts'
 import { needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
@@ -45,6 +46,10 @@ const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Order> | null>(null)
+/** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
+const shownStatus = ref('')
+/** 还没退出去的钱一共多少 */
+const owed = computed(() => (data.value?.list ?? []).reduce((sum, o) => sum + Number(o.pay_amount), 0))
 const phone = usePhone()
 const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (o) => o.order_time))
@@ -64,10 +69,11 @@ const options = computed(() => [
 const { loading, error, load: fetchList } = useLoader(
   () => {
     countTodo()
-    return api<Page<Order>>(`/orders?${new URLSearchParams({ page: String(page.value), pageSize: '20', status: status.value, keyword: keyword.value.trim() })}`)
+    return api<Page<Order>>(`/orders?${new URLSearchParams({ page: String(page.value), pageSize: String(status.value === 'WAIT_REFUND' ? MAX_PAGE : 20), status: status.value, keyword: keyword.value.trim() })}`)
   },
   (d) => {
-    data.value = d
+    shownStatus.value = status.value
+    data.value = status.value === 'WAIT_REFUND' ? { ...d, list: longestWaitFirst(d.list) } : d
     loadTeams(d.list)
   },
   { cacheKey: () => JSON.stringify(['orders', ...[page.value, status.value, keyword.value.trim()]]) },
@@ -163,6 +169,9 @@ useQueryChange(() => {
     <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
+    <p v-if="shownStatus === 'WAIT_REFUND'" class="order-note">
+      {{ data.total > data.list.length ? `这一页 ${data.list.length} 笔` : `${data.list.length} 笔` }}还没退出去，共 <b class="num">{{ fmtMoney(owed) }}</b><template v-if="data.list.length > 1">，付款早的排前面</template>
+    </p>
     <!-- 手机：一单一行，整行点进链路 -->
     <div v-if="phone" class="feed" :aria-busy="loading">
       <section v-for="g in days" :key="g.day" :aria-label="g.day">
@@ -278,6 +287,14 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
+.order-note {
+  margin: 0 0 10px;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+.order-note b {
+  color: var(--danger);
+}
 /* 关闭原因可能是一整句话：折行，不把别的列挤出去 */
 .note {
   max-width: 13em;

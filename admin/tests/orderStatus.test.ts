@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { orderView } from '@/orderStatus'
+import { longestWaitFirst, orderView } from '@/orderStatus'
 
 const T = '2026-12-22T10:20:00+08:00'
 
@@ -12,6 +12,18 @@ describe('订单状态的说法', () => {
 
   it('还在退的不写“已自动退款”', () => {
     expect(orderView({ status: 'WAIT_REFUND', close_reason: '拼团到期未成团，已自动退款' })).toMatchObject({ label: '退款处理中', note: '拼团到期未成团' })
+  })
+
+  it('退款中写明为什么退；不知道结算情况的不猜', () => {
+    expect(orderView({ status: 'WAIT_REFUND', settle_status: 2 }).note).toBe('付款时拼团已结束')
+    expect(orderView({ status: 'WAIT_REFUND', settle_status: 1 }).note).toBe('买家申请退单')
+    expect(orderView({ status: 'WAIT_REFUND' }).note).toBe('')
+  })
+
+  it('还在退款的，付款早的排前面', () => {
+    const o = (order_time: string, pay_time: string | null) => ({ order_time, pay_time })
+    const list = [o('2026-12-23T10:00:00Z', '2026-12-23T10:05:00Z'), o('2026-12-23T09:00:00Z', '2026-12-23T10:20:00Z'), o('2026-12-22T09:00:00Z', null)]
+    expect(longestWaitFirst(list)).toEqual([list[2], list[0], list[1]])
   })
 
   it('正常结算的不多说，没结算上的才提醒', () => {

@@ -24,12 +24,24 @@ export function refundReason(reason?: string | null): string {
   return (reason ?? '').replace(/，?已(自动)?退款$/, '')
 }
 
+/** 商城只给到期自动退的写原因。其余两种：付款晚了、结算被拒自动退的，和买家自己申请的 */
+function refundCause(o: OrderLike): string {
+  if (o.settle_status === undefined) return ''
+  return Number(o.settle_status) === 2 ? '付款时拼团已结束' : '买家申请退单'
+}
+
+/** 还在退款的：付款早的等得最久，排前面（接口只会按最新的排） */
+export function longestWaitFirst<T extends { pay_time?: string | null; order_time: string }>(orders: T[]): T[] {
+  const at = (o: T) => new Date(o.pay_time ?? o.order_time).getTime()
+  return [...orders].sort((a, b) => at(a) - at(b))
+}
+
 /** 列表里怎么写这笔订单：和买家在“我的订单”里看到的说法一致，客服对得上 */
 export function orderView(o: OrderLike): { label: string; tone: Tone; note: string } {
   const base = orderStatuses[o.status] ?? { label: o.status, tone: 'muted' as Tone }
   // 查出来的数字可能是字符串
   const group = Number(o.market_type) === 1
-  if (o.status === 'WAIT_REFUND') return { ...base, note: refundReason(o.close_reason) }
+  if (o.status === 'WAIT_REFUND') return { ...base, note: refundReason(o.close_reason) || refundCause(o) }
   if (o.status === 'CLOSE') {
     if (o.refund_time || o.close_reason?.includes('退款')) return { ...base, label: '已退款', note: refundReason(o.close_reason) }
     return { ...base, note: o.close_reason ?? '' }
