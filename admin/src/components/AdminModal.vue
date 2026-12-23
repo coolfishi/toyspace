@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onUpdated, ref, useId, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 
 const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -8,6 +8,35 @@ const panel = ref<HTMLElement | null>(null)
 let restore: HTMLElement | null = null
 
 const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+
+/** 手机键盘弹出时，弹窗只占键盘上方看得见的那一块，保存按钮和正在填的一格都露着 */
+const visible = ref<{ top: string; height: string } | null>(null)
+let shownHeight = 0
+let settle: ReturnType<typeof setTimeout> | undefined
+function fitKeyboard() {
+  const v = window.visualViewport
+  const field = document.activeElement
+  if (!v || !(field instanceof HTMLElement) || !panel.value?.contains(field) || !field.matches('input, textarea') || v.scale > 1.05) {
+    visible.value = null
+    shownHeight = 0
+    return
+  }
+  // 键盘只盖住画面、页面没跟着变矮的浏览器才需要改高度
+  visible.value = window.innerHeight - v.height > 80 ? { top: `${v.offsetTop}px`, height: `${v.height}px` } : null
+  if (Math.abs(v.height - shownHeight) < 1) return
+  shownHeight = v.height
+  // 等弹窗按新高度排好再滚，否则按旧高度算会以为已经看得见（开了“减少动态效果”时样式还会晚一帧）
+  clearTimeout(settle)
+  settle = setTimeout(() => field.scrollIntoView?.({ block: 'nearest' }), 60)
+}
+function unfit() {
+  visible.value = null
+  shownHeight = 0
+  clearTimeout(settle)
+  window.visualViewport?.removeEventListener('resize', fitKeyboard)
+  window.visualViewport?.removeEventListener('scroll', fitKeyboard)
+}
+onBeforeUnmount(unfit)
 
 function close() {
   if (!props.busy) emit('close')
@@ -35,9 +64,16 @@ watch(
     if (open) {
       restore = document.activeElement as HTMLElement | null
       await nextTick()
-      panel.value?.querySelector<HTMLElement>('input, select, textarea, button.btn-primary')?.focus()
-    } else if (restore && document.contains(restore)) {
-      restore.focus()
+      window.visualViewport?.addEventListener('resize', fitKeyboard)
+      window.visualViewport?.addEventListener('scroll', fitKeyboard)
+      // 触屏上不替人点进第一格：键盘一弹就挡住半张表，还没看清要填什么
+      const touch = window.matchMedia('(pointer: coarse)').matches
+      const first = panel.value?.querySelector<HTMLElement>('input, select, textarea, button.btn-primary')
+      if (touch && first?.matches('input, select, textarea')) panel.value?.focus()
+      else first?.focus()
+    } else {
+      unfit()
+      if (restore && document.contains(restore)) restore.focus()
     }
   },
 )
@@ -62,7 +98,7 @@ onUpdated(() => {
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="overlay" @mousedown.self="close">
+    <div v-if="open" class="overlay" :class="{ typing: visible }" :style="visible ? { top: visible.top, height: visible.height, bottom: 'auto', '--seen': visible.height } : undefined" @mousedown.self="close">
       <div ref="panel" class="panel" :class="{ wide, form }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
         <div class="head">
           <h2 :id="titleId">{{ title }}</h2>
@@ -96,6 +132,8 @@ onUpdated(() => {
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
+  /* 跳到某一格时，上面留出它的标题，下面让开吸住的按钮 */
+  scroll-padding: 44px 0 96px;
   padding: 22px 22px 0;
   border-radius: 18px;
   background: var(--panel);
@@ -175,9 +213,12 @@ onUpdated(() => {
     flex: 1;
   }
 }
-/* 滚到出错原因时，让开底部吸住的按钮 */
-.body :deep(.error-line) {
-  scroll-margin-bottom: 100px;
+/* 键盘弹出后按看得见的高度收 */
+.overlay.typing .panel {
+  max-height: calc(var(--seen) - 12px);
+}
+.overlay.typing .foot {
+  padding-block: 8px 10px;
 }
 /* 手机横屏填表：标题、按钮收成顶上一条，剩下的高度都给输入框，只滚动表单 */
 @media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
@@ -194,6 +235,7 @@ onUpdated(() => {
     max-height: calc(100dvh - 16px);
     padding: 0;
     overflow: hidden;
+    scroll-padding: 0;
   }
   .form .head {
     display: contents;
@@ -219,6 +261,7 @@ onUpdated(() => {
     align-self: stretch;
     padding: 12px 18px 14px;
     overflow: auto;
+    scroll-padding: 32px 0 12px;
     border-top: 1px solid var(--line);
   }
 }

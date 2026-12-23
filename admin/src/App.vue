@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { clearToken, session } from './api'
 import { clearDrafts } from './formDraft'
@@ -12,6 +12,25 @@ const route = useRoute()
 const router = useRouter()
 const navOpen = ref(false)
 const reload = () => window.location.reload()
+
+// 打字时收起底部标签栏：有的浏览器会把它顶到键盘上面，占掉看结果的地方。收键盘时晚一点再出来，免得抢走正要点的那一下
+const typing = ref(false)
+let back: ReturnType<typeof setTimeout> | undefined
+function onFocus(e: FocusEvent) {
+  clearTimeout(back)
+  const isField = e.target instanceof HTMLElement && e.target.matches('input:not([type=checkbox], [type=radio], [type=range]), textarea')
+  if (e.type === 'focusin' && isField) typing.value = window.matchMedia('(pointer: coarse)').matches
+  else back = setTimeout(() => (typing.value = false), 250)
+}
+onMounted(() => {
+  document.addEventListener('focusin', onFocus)
+  document.addEventListener('focusout', onFocus)
+})
+onBeforeUnmount(() => {
+  clearTimeout(back)
+  document.removeEventListener('focusin', onFocus)
+  document.removeEventListener('focusout', onFocus)
+})
 const inShell = computed(() => route.name !== 'login' && !!session.token)
 
 /** 顶栏写清数据是几点的；没更新成功也要说，免得把旧数据当新的 */
@@ -139,7 +158,7 @@ function logout() {
         <RouterView />
       </main>
     </div>
-    <nav class="tabbar" :class="{ 'more-open': navOpen }" aria-label="常用页面">
+    <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
       <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" exact-active-class="on">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg></span>
         {{ shortName[t.to] ?? t.name }}
@@ -553,6 +572,9 @@ nav {
     padding: 0 var(--edge) env(safe-area-inset-bottom);
     background: var(--panel);
     box-shadow: 0 -1px 0 var(--line), 0 -10px 24px -16px rgba(22, 26, 58, 0.45);
+  }
+  .tabbar.typing {
+    visibility: hidden;
   }
   .tab {
     display: grid;
