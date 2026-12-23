@@ -151,10 +151,15 @@ const wantedTeam = computed(() => {
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
 const inviteState = computed(() => {
   if (!wantedId.value || wantedTeam.value?.isMine || joinedId.value === wantedId.value) return null
-  if (state.value !== 'ready' && !(state.value === 'login' && publicTeams.value)) return null
+  if (state.value !== 'ready' && state.value !== 'login') return null
   const t = wantedTeam.value
+  // 没登录时只有公开列表可查：没给全就不能说团没了
+  if (!t && state.value === 'login' && publicLoad.value !== 'complete') return publicLoad.value === 'partial' && invitedId.value ? 'unknown' : null
   return t && t.validEndTime > now.value && t.lockCount < t.targetCount ? (invitedId.value ? 'open' : null) : 'gone'
 })
+
+/** 朋友的团能加入时，它就是这一页的主按钮；自己开团和单买退到次要位置 */
+const inviteTeam = computed(() => (inviteState.value === 'open' ? wantedTeam.value : undefined))
 
 /** 想看的团排最前面 */
 function invitedFirst<T extends Team>(teams: T[]): T[] {
@@ -181,6 +186,8 @@ async function withTeams(info: MarketInfo, ids: (string | null | undefined)[]): 
 /** 未登录也能看到正在进行的团：和首页用同一个公开接口，挑出这件商品的；null 表示不确定，只显示登录提示 */
 const PUBLIC_LIMIT = 20
 const publicTeams = ref<ActiveTeam[] | null>(null)
+/** complete 是公开列表已经给全了，partial 是没给全或没拿到 */
+const publicLoad = ref<'loading' | 'complete' | 'partial'>('loading')
 
 async function loadPublicTeams(quiet = false) {
   const id = props.goodsId
@@ -191,15 +198,19 @@ async function loadPublicTeams(quiet = false) {
   }
   if (!quiet) {
     publicTeams.value = null
+    publicLoad.value = 'loading'
     const seen = recall<ActiveTeam[]>('public-teams')
     if (seen && (!wantedId.value || seen.some((t) => t.teamId === wantedId.value))) show(seen)
   }
   try {
     const all = await api.listActiveTeams(PUBLIC_LIMIT)
-    if (id !== props.goodsId || !all) return
+    if (id !== props.goodsId) return
+    publicLoad.value = all && all.length < PUBLIC_LIMIT ? 'complete' : 'partial'
+    if (!all) return
     remember('public-teams', all)
     show(all)
   } catch {
+    if (id === props.goodsId && publicLoad.value === 'loading') publicLoad.value = 'partial'
     /* 拿不到就显示登录提示 */
   }
 }
@@ -379,6 +390,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <time class="num">{{ formatCountdown(wantedTeam.validEndTime - now) }}</time>
         </span>
       </p>
+      <p v-else-if="inviteState === 'unknown'">
+        <strong>朋友喊你来拼团</strong>
+        <span>登录后就能看到这个团还差几人。</span>
+      </p>
       <p v-else>
         <strong>没找到朋友的拼团</strong>
         <span>可能已经满员或结束了。可以加入别的团，也可以自己发起一个。</span>
@@ -423,7 +438,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <span class="price-hidden num" aria-hidden="true">¥<i /><i /><i /></span>
           </div>
           <p class="rule">登录后查看拼团价，还能发起或加入拼团。</p>
-          <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-block">
+          <button v-if="inviteTeam" type="button" class="btn btn-primary btn-block" @click="startPurchase('join', inviteTeam)">登录后加入朋友的团</button>
+          <RouterLink v-else :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-block">
             登录看价格
           </RouterLink>
         </div>
@@ -468,18 +484,21 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
-            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="1" />
+            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="inviteTeam ? inviteTeam.lockCount : 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
           <p class="stats">
             <template v-if="market.stats.teamCount">已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人</template>
             <template v-else>来当这件手办的第一个团长。</template>
             <span v-if="!isLive" class="demo-tag">演示数据</span>
           </p>
-          <div class="actions">
+          <div class="actions" :class="{ invited: inviteTeam }">
+            <button v-if="inviteTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
+              加入朋友的团 ¥{{ formatPrice(market.payPrice) }}
+            </button>
             <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
               单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
-            <button type="button" class="btn btn-primary" @click="startPurchase('open')">
+            <button type="button" class="btn" :class="inviteTeam ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
               发起拼团 ¥{{ formatPrice(market.payPrice) }}
             </button>
           </div>
@@ -580,7 +599,11 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ formatPrice(saving) }}</template></span>
         </p>
       </div>
-      <template v-if="state === 'ready' && market">
+      <button v-if="inviteTeam" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
+        <template v-if="state === 'ready' && market">加入朋友的团 ¥{{ formatPrice(market.payPrice) }}</template>
+        <template v-else>登录后加入朋友的团</template>
+      </button>
+      <template v-else-if="state === 'ready' && market">
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ formatPrice(market.originalPrice) }}
         </button>
@@ -677,7 +700,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   background: var(--card);
 }
 
-.invite.open {
+.invite.open,
+.invite.unknown {
   background: var(--sticker);
 }
 
@@ -995,6 +1019,11 @@ h1 {
   padding-inline: 10px;
 }
 
+/* 朋友的团独占一行，自己开团和单买排在下面 */
+.actions .join {
+  flex-basis: 100%;
+}
+
 /* 不能拼团时的两条路，排一行 */
 .ways {
   display: flex;
@@ -1270,7 +1299,9 @@ h1 {
 
 @media (max-width: 720px) {
   /* 底部购买栏已经有同一个按钮 */
-  .buy .actions,
+  .buy .actions:not(.invited),
+  .actions .join,
+  .invite .btn,
   .ways .in-bar,
   .locked .btn-block {
     display: none;
