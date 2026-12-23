@@ -46,6 +46,11 @@ export function teamEnded(order: Order, now = Date.now()): boolean {
   return !!team && (team.state === 'failed' || (team.state === 'open' && team.validEndTime <= now))
 }
 
+/** 付过款、退完了才关闭的订单 */
+export function isRefunded(order: Order): boolean {
+  return order.status === 'CLOSE' && !!order.closeReason?.includes('退款')
+}
+
 export function orderStatusView(order: Order, now = Date.now()): StatusView {
   switch (order.status) {
     case 'CREATE':
@@ -71,8 +76,17 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
         note: order.purchaseType === 'single' ? undefined : '已成团，等待发货',
       }
     case 'WAIT_REFUND':
-      return { label: '退款处理中', tone: 'refund', note: '退款将原路退回，到账后状态自动更新' }
+      return {
+        label: '退款处理中',
+        tone: 'refund',
+        note: order.closeReason?.includes('到期') ? '拼团到期没凑齐，正在原路退款' : '退款将原路退回，到账后状态自动更新',
+      }
     case 'CLOSE':
+      if (isRefunded(order)) {
+        // 标签已经写了“已退款”，说明里只留原因
+        const why = order.closeReason?.replace(/，?已(自动)?退款$/, '')
+        return { label: '已退款', tone: 'closed', note: why ? `${why}，已原路退回` : '付的钱已原路退回' }
+      }
       return { label: '已关闭', tone: 'closed', note: order.closeReason }
   }
 }

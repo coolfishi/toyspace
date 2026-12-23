@@ -36,4 +36,12 @@ describe('订单状态说明', () => {
     expect(orderStatusView(make('PAY_WAIT', 'failed', -1), NOW).note).toContain('拼团已结束')
     expect(orderStatusView(make('PAY_WAIT', 'open', 1000), NOW).note).toContain('继续付款')
   })
+
+  it('退完款写“已退款”和原因，没付款的仍是“已关闭”', () => {
+    const closed = (closeReason: string) => orderStatusView({ status: 'CLOSE', closeReason } as Order)
+    expect(closed('拼团到期未成团，已自动退款')).toMatchObject({ label: '已退款', note: '拼团到期未成团，已原路退回' })
+    expect(closed('已退款')).toMatchObject({ label: '已退款', note: '付的钱已原路退回' })
+    expect(closed('拼团已结束，未扣款').label).toBe('已关闭')
+    expect(closed('超时未支付')).toMatchObject({ label: '已关闭', note: '超时未支付' })
+  })
 })

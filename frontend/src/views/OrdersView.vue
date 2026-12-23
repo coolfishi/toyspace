@@ -23,7 +23,7 @@ import { useToastStore } from '@/stores/toast'
 import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
-import { canRefund, characterName, formatDateTime, formatPrice, orderStatusView, teamEnded } from '@/utils/format'
+import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
 import { payOutcome } from '@/utils/payOutcome'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
@@ -154,11 +154,15 @@ async function settleCashier(action: 'confirm' | 'cancel') {
 
 // 拼团进度面板：拼团中的订单默认展开，其余按需点开
 const toggled = ref(seen?.toggled ?? new Set<string>())
+/** 退款或关闭的订单已经不在队伍里：不再显示队伍，更不能喊朋友来 */
+function inTeam(o: Order) {
+  return !!o.team && o.status !== 'CLOSE' && o.status !== 'WAIT_REFUND'
+}
 function teamOpenByDefault(o: Order) {
-  return o.team?.state === 'open' && o.status !== 'CLOSE'
+  return inTeam(o) && o.team?.state === 'open'
 }
 function isTeamShown(o: Order) {
-  return teamOpenByDefault(o) !== toggled.value.has(o.orderId)
+  return inTeam(o) && teamOpenByDefault(o) !== toggled.value.has(o.orderId)
 }
 function toggleTeam(o: Order) {
   const next = new Set(toggled.value)
@@ -256,7 +260,11 @@ async function refreshLoaded(): Promise<boolean> {
   if (!session.user) return true
   const size = Math.max(PAGE_SIZE, orders.value.length)
   const page = await api.listOrders(session.user, null, size)
+  const waiting = new Set(orders.value.filter((o) => o.status === 'WAIT_REFUND').map((o) => o.orderId))
   orders.value = page.orders
+  const back = page.orders.filter((o) => waiting.has(o.orderId) && isRefunded(o))
+  if (back.length) toast.show(`¥${formatPrice(back.reduce((sum, o) => sum + o.payAmount, 0))} 已原路退回`, 'success')
+  followRefundTarget()
   lastId.value = page.lastId
   hasMore.value = page.hasMore
   settlePending()
@@ -297,6 +305,25 @@ function askRefund(order: Order) {
   refundTarget.value = order
 }
 
+/** 确认框开着的时候订单可能变了：说明跟着变；已经不用退了就关掉 */
+function followRefundTarget() {
+  const target = refundTarget.value
+  if (!target || refunding.value) return
+  const latest = orders.value.find((o) => o.orderId === target.orderId)
+  if (!latest) return
+  if (canRefund(latest)) {
+    refundTarget.value = latest
+    return
+  }
+  refundTarget.value = null
+  toast.show(latest.status === 'WAIT_REFUND' ? '这笔订单已经在退款了' : '这笔订单已经关闭', 'info')
+}
+
+function toastRefund(before: Order, status: Order['status']) {
+  if (status === 'CLOSE') return toast.show(canceling(before) ? '订单已取消，没有扣款' : `¥${formatPrice(before.payAmount)} 已原路退回`, 'success')
+  toast.show(canceling(before) ? '这笔订单刚刚付过款，已转为退款' : `已提交退单，¥${formatPrice(before.payAmount)} 正在原路退回`, 'success')
+}
+
 async function doRefund() {
   const target = refundTarget.value
   if (!target || !session.user || refunding.value) return
@@ -309,8 +336,10 @@ async function doRefund() {
         ? { ...o, status, closeReason: status === 'CLOSE' ? '已取消订单' : o.closeReason }
         : o,
     )
-    toast.show(status === 'CLOSE' ? '订单已取消' : '已提交退单，退款处理中', 'success')
+    toastRefund(target, status)
     refundTarget.value = null
+    // 退款常常几秒内就到账，早点看一眼最终状态
+    setTimeout(() => refreshLoaded().catch(() => undefined), 1500)
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') {
       refundTarget.value = null
@@ -321,7 +350,7 @@ async function doRefund() {
       await refreshLoaded().catch(() => undefined)
       const now = orders.value.find((o) => o.orderId === target.orderId)
       if (now && now.status !== target.status) {
-        toast.show(now.status === 'CLOSE' ? '订单已取消' : '已提交退单，退款处理中', 'success')
+        toastRefund(target, now.status)
         refundTarget.value = null
         return
       }
@@ -334,7 +363,16 @@ async function doRefund() {
   }
 }
 
-const refundIsCancel = computed(() => refundTarget.value?.status === 'PAY_WAIT' || refundTarget.value?.status === 'CREATE')
+const canceling = (o: Order | null) => o?.status === 'PAY_WAIT' || o?.status === 'CREATE'
+const refundIsCancel = computed(() => canceling(refundTarget.value))
+/** 退单对拼团的影响，按队伍现在的状态说 */
+const refundTeamNote = computed(() => {
+  const o = refundTarget.value
+  if (!o?.team) return ''
+  if (o.status === 'DEAL_DONE' || o.team.state === 'done') return '已经成团，你退单不影响其他人。'
+  if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : '拼团到期没凑齐，不申请也会自动退款。'
+  return '你的拼团名额会让出来，要再参加得重新下单。'
+})
 
 function thumbOf(order: Order) {
   return order.productId ? findProduct(order.productId)?.images[0] : undefined
@@ -452,7 +490,7 @@ onMounted(async () => {
               <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o, clock).label }}</span>
               <span v-if="orderStatusView(o, clock).note && !isConfirming(o)" class="note" :class="{ spare: (isUnpaid(o) && !teamEnded(o, clock)) || (o.team?.state === 'open' && isTeamShown(o)) }">{{ orderStatusView(o, clock).note }}</span>
               <button
-                v-if="o.team"
+                v-if="inTeam(o)"
                 type="button"
                 class="team-toggle"
                 :aria-expanded="isTeamShown(o)"
@@ -536,10 +574,9 @@ onMounted(async () => {
       <template v-if="refundTarget">
         <GoodsStrip :image="thumbOf(refundTarget)" v-bind="titleOf(refundTarget)" :price="refundTarget.payAmount" />
         <p class="dialog-note">
-          <template v-if="refundIsCancel">订单还没付款，取消后直接关闭。</template>
-          <template v-else>
-            款项原路退回，处理期间订单显示为“退款处理中”。<template v-if="refundTarget.team">退单后你的拼团名额会释放。</template>
-          </template>
+          <template v-if="refundIsCancel">订单还没付款，取消后直接关闭，不会扣款。</template>
+          <template v-else><strong>¥{{ formatPrice(refundTarget.payAmount) }}</strong> 会原路退回付款账户，到账后这里自动更新。</template>
+          <br v-if="refundTeamNote" />{{ refundTeamNote }}
         </p>
       </template>
       <p v-if="refundError" class="refund-error" role="alert">{{ refundError }}</p>

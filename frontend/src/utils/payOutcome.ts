@@ -1,5 +1,5 @@
 import type { Order } from '@/types'
-import { teamEnded } from './format'
+import { isRefunded, teamEnded } from './format'
 
 export type PayOutcome = {
   tone: 'success' | 'closed'
@@ -19,7 +19,7 @@ export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOu
   }
   if (o.status === 'CLOSE') {
     // 付过款的订单关闭，是退款到账了
-    if (o.closeReason?.includes('退款')) return { tone: 'closed', title: '已退款', detail: `${o.closeReason}。` }
+    if (isRefunded(o)) return { tone: 'closed', title: '已退款', detail: `${o.closeReason}。` }
     return {
       tone: 'closed',
       title: '订单已结束',
