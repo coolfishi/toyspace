@@ -10,6 +10,7 @@ import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice, teamEnded } from '@/utils/format'
+import { nextAwaited, readAwaited, saveAwaited } from '@/utils/orderNews'
 import { payOutcome } from '@/utils/payOutcome'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import { isWechat } from '@/utils/wechat'
@@ -263,6 +264,11 @@ async function checkPayment(): Promise<boolean> {
     checking.value = false
   }
 }
+
+// 付完款关掉弹窗去逛别的：记下这笔在等成团，有结果了导航上会标
+watch(paidOrder, (o) => {
+  if (o && props.open) saveAwaited(nextAwaited(readAwaited(), [o]))
+})
 
 const poller = usePolling(checkPayment, 5000, 15 * 60_000)
 

@@ -38,7 +38,7 @@ describe('等到结果的订单', () => {
   it('存的内容坏了当没有', () => {
     saveAwaited({ '1': 'PAY_SUCCESS' })
     expect(readAwaited()).toEqual({ '1': 'PAY_SUCCESS' })
-    window.localStorage.setItem('toyspace.orderAwaited', '坏的')
+    window.localStorage.setItem(window.localStorage.key(0)!, '坏的')
     expect(readAwaited()).toEqual({})
   })
 })

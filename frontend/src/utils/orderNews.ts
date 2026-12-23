@@ -1,10 +1,12 @@
+import { appConfig } from '@/config/env'
 import type { Order, OrderStatus } from '@/types'
 import { isRefunded } from './format'
 
 /** 上次看到时还没出结果的订单：在等成团，或者在等退款 */
 export type Awaited = Record<string, OrderStatus>
 
-const KEY = 'toyspace.orderAwaited'
+// 演示和真实分开存，同一个域名下不会混
+const KEY = `toyspace.${appConfig.mode}.orderAwaited`
 const KEEP = 50
 
 export function readAwaited(): Awaited {
