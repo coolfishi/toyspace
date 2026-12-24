@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { existsSync } from 'node:fs'
 import { XMLParser } from 'fast-xml-parser'
 import { describe, expect, it } from 'vitest'
 import type { AdminService } from '../src/admin/adminService.js'
@@ -116,10 +115,10 @@ describe('商城接口', () => {
 })
 
 describe('扫码后公众号的回复', () => {
-  async function scan(event: string, bound: boolean) {
+  async function scan(event: string, bound: boolean, uploaded = true) {
     const { app } = build(
       { wechat: { appId: 'a', appSecret: 'b', token: 'tk' } },
-      { createTicket: async () => 't', bindScene: async () => bound, checkScene: async () => null },
+      { createTicket: async () => 't', bindScene: async () => bound, checkScene: async () => null, loginImage: (n) => (uploaded ? `media-${n}` : null) },
     )
     const signature = createHash('sha1').update(['tk', '1', '2'].sort().join('')).digest('hex')
     const key = event === 'subscribe' ? 'qrscene_ABC' : 'ABC'
@@ -133,17 +132,16 @@ describe('扫码后公众号的回复', () => {
   }
 
   it.each([
-    ['subscribe', '欢迎来到玩集', 'welcome'],
-    ['SCAN', '欢迎回来', 'login'],
-  ])('%s 登录成功回图文卡片', async (event, title, cover) => {
-    const xml = await scan(event, true)
-    expect(xml).toMatchObject({ ToUserName: 'oUser', FromUserName: 'gh_1', MsgType: 'news', ArticleCount: 1 })
-    expect(xml.Articles.item).toMatchObject({ PicUrl: `https://shop.example.com/wechat/${cover}.jpg`, Url: 'https://shop.example.com/' })
-    expect(xml.Articles.item.Title).toContain(title)
-    expect(existsSync(new URL(`../../frontend/public/wechat/${cover}.jpg`, import.meta.url))).toBe(true)
+    ['subscribe', 'welcome', '欢迎来到玩集'],
+    ['SCAN', 'back', '欢迎回来'],
+  ])('%s 登录成功回图片，图片没传好时回文字', async (event, name, words) => {
+    expect(await scan(event, true)).toMatchObject({ ToUserName: 'oUser', FromUserName: 'gh_1', MsgType: 'image', Image: { MediaId: `media-${name}` } })
+    const text = await scan(event, true, false)
+    expect(text.MsgType).toBe('text')
+    expect(text.Content).toContain(words)
   })
 
-  it('二维码失效回文字，不发成功卡片', async () => {
+  it('二维码失效回文字，不发成功图片', async () => {
     const xml = await scan('SCAN', false)
     expect(xml.MsgType).toBe('text')
     expect(xml.Content).toContain('已失效')

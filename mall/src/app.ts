@@ -6,12 +6,13 @@ import { alipayConfigured, wechatConfigured, type MallConfig } from './config.js
 import { MallError, type OrderService } from './orders.js'
 import type { PayProvider } from './pay/types.js'
 import { bearer, safeEqual, signToken, verifyToken } from './tokens.js'
-import { checkSignature, loginCard, newsReply, parseMessage, SCENE_INVALID_TEXT, textReply } from './wechat.js'
+import { checkSignature, imageReply, LOGIN_TEXT, parseMessage, SCENE_INVALID_TEXT, textReply, type LoginImage } from './wechat.js'
 
 export interface WechatLike {
   createTicket(sceneStr: string): Promise<string>
   bindScene(sceneStr: string, openid: string): Promise<boolean>
   checkScene(sceneStr: string): Promise<string | null>
+  loginImage(name: LoginImage): string | null
 }
 
 export interface AppDeps {
@@ -107,9 +108,10 @@ export function buildApp(deps: AppDeps) {
     if (!msg || !deps.wechat) return reply.type('text/plain').send('success')
     if (msg.sceneStr && (msg.event === 'subscribe' || msg.event === 'scan')) {
       const bound = await deps.wechat.bindScene(msg.sceneStr, msg.openid)
-      const xml = bound
-        ? newsReply(msg.openid, msg.officialId, loginCard(config.publicBaseUrl, msg.event === 'subscribe'))
-        : textReply(msg.openid, msg.officialId, SCENE_INVALID_TEXT)
+      const text = (content: string) => textReply(msg.openid, msg.officialId, content)
+      const kind = msg.event === 'subscribe' ? 'welcome' : 'back'
+      const mediaId = bound ? deps.wechat.loginImage(kind) : null
+      const xml = !bound ? text(SCENE_INVALID_TEXT) : mediaId ? imageReply(msg.openid, msg.officialId, mediaId) : text(LOGIN_TEXT[kind])
       return reply.type('application/xml').send(xml)
     }
     return reply.type('text/plain').send('success')
