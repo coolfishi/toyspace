@@ -10,6 +10,9 @@ export const session = reactive({
   expired: false,
 })
 
+/** 令牌存进去了没有：没存进去的只在这一页有效 */
+let stored = true
+
 function read(): string {
   try {
     return localStorage.getItem(TOKEN_KEY) ?? ''
@@ -22,10 +25,11 @@ export function setToken(token: string, username: string) {
   session.token = token
   session.username = username
   session.expired = false
+  stored = true
   try {
     localStorage.setItem(TOKEN_KEY, token)
   } catch {
-    /* 仅内存保存 */
+    stored = false
   }
 }
 
@@ -37,6 +41,26 @@ export function clearToken() {
   } catch {
     /* ignore */
   }
+}
+
+/**
+ * 别的标签页登录或退出了，这一页跟着变。存不进去的（隐私模式）没有通知，不受影响。
+ * 睡着的、后退缓存里的页面收不到通知，醒来时补一次。
+ */
+export function followOtherTabs(changed: (signedIn: boolean) => void) {
+  function sync() {
+    const next = read()
+    if (next === session.token || (!next && !stored)) return
+    const flipped = !next !== !session.token
+    session.token = next
+    if (!flipped) return
+    forgetAll()
+    session.expired = false
+    changed(!!next)
+  }
+  window.addEventListener('storage', (e) => (e.key === null || e.key === TOKEN_KEY) && sync())
+  window.addEventListener('pageshow', sync)
+  document.addEventListener('visibilitychange', () => document.hidden || sync())
 }
 
 export class AdminError extends Error {

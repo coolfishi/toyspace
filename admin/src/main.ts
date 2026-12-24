@@ -3,7 +3,7 @@ import './assets/fonts/title-subset.css'
 import '@fontsource-variable/bricolage-grotesque/wght.css'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
-import { handleUnauthorized, session } from './api'
+import { followOtherTabs, handleUnauthorized, session } from './api'
 import App from './App.vue'
 import { vCards, vFit } from './cards'
 import { setupBackClose } from './router/backClose'
@@ -53,6 +53,16 @@ router.afterEach((to, _from, failure) => {
 handleUnauthorized(() => {
   const current = router.currentRoute.value
   if (current.name !== 'login') router.push({ name: 'login', query: { redirect: current.fullPath } })
+})
+
+followOtherTabs((signedIn) => {
+  const { name, fullPath, query, meta } = router.currentRoute.value
+  if (!signedIn && !meta.public) router.replace({ name: 'login', query: { redirect: fullPath } })
+  // 几个页面一起失效时，登录一个就够了
+  if (signedIn && name === 'login') {
+    const to = query.redirect
+    router.replace(typeof to === 'string' && to.startsWith('/') && !to.startsWith('//') ? to : '/')
+  }
 })
 
 setupLoadFailure(router, (text) => toast(text, 'error'))
