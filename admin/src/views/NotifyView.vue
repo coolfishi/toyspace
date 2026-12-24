@@ -346,7 +346,7 @@ useQueryChange(() => {
   justify-content: space-between;
   gap: 4px 12px;
   margin-bottom: 14px;
-  padding: 8px 8px 8px 16px;
+  padding: 10px 14px 10px 16px;
   border-radius: 12px;
   background: var(--panel);
   box-shadow: var(--shadow-panel);
@@ -357,7 +357,7 @@ useQueryChange(() => {
 }
 .batch .digest {
   flex: 1 0 100%;
-  padding: 0 8px 4px 0;
+  padding: 0 0 2px;
   color: var(--graphite);
   font-size: 0.8125rem;
   line-height: 1.6;

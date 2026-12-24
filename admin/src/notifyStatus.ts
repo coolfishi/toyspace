@@ -56,10 +56,11 @@ export function undelivered(list: (NotifyLike & { create_time: string })[]): { w
   const from = fmtShortTime(new Date(Math.min(...times)))
   const to = fmtShortTime(new Date(Math.max(...times)))
   const [fromDay] = from.split(' ')
+  // 跨了几天时只写日期，短一些；同一天才写到几点
   const [toDay, toTime = ''] = to.split(' ')
   return {
     where: !mq ? '都是发给商城的' : !http ? '都是发给消息队列的' : `${http} 条发给商城，${mq} 条发给消息队列`,
-    when: !times.length ? '' : from === to ? `${from} 产生` : `${from} 到 ${fromDay === toDay ? toTime : to} 之间产生`,
+    when: !times.length ? '' : from === to ? `${from} 产生` : fromDay === toDay ? `${from} 到 ${toTime} 产生` : `${fromDay} 到 ${toDay} 产生`,
     /** 因此还停在“支付完成”的订单一共几笔 */
     stuck: new Set(settle.flatMap((t) => notifyOrders(t.parameter_json))).size,
     check: `先确认${!mq ? '商城服务' : !http ? '消息队列' : '商城服务和消息队列'}正常，再重发`,
