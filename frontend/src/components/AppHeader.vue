@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfflineNote from '@/components/OfflineNote.vue'
 import { useRouter } from 'vue-router'
 import { appConfig, liveConfigIssues } from '@/config/env'
 import { resetDemoData } from '@/services'
@@ -69,6 +70,7 @@ function resetDemo() {
         <RouterLink v-else to="/login" class="nav-link login" active-class="current">登录</RouterLink>
       </nav>
     </div>
+    <OfflineNote v-if="!isDemo" />
   </header>
 </template>
 

@@ -407,7 +407,7 @@ useDrafts(load, () => {
         <span class="spacer" />
         <button type="button" class="btn btn-secondary" disabled>新增优惠</button>
       </div>
-      <Loading :rows="2" />
+      <Loading quiet :rows="2" />
     </section>
   </div>
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">

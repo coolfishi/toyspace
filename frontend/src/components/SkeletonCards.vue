@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import SlowNote from './SlowNote.vue'
+
 /** 列表加载占位：形状与拼团票、订单卡片、商品页的拼团一致，加载完页面不跳动 */
 defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>()
 </script>
@@ -11,11 +13,14 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
       <span class="lines"><i /><i /><i /></span>
       <span v-if="kind === 'order'" class="side"><i /><i /></span>
     </div>
+    <!-- 商品页的价格占位已经说过了，拼团不再说一遍 -->
+    <SlowNote v-if="kind !== 'team'" />
   </div>
 </template>
 
 <style scoped>
 .skeletons {
+  position: relative;
   display: grid;
   gap: 16px;
 }

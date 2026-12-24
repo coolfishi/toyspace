@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+
 /** 首次加载占位，行高和真实内容一样，数据到了不跳：列表、概览、运行开关 */
 withDefaults(
   defineProps<{
@@ -8,16 +10,25 @@ withDefaults(
     pic?: boolean
     /** 手机上列表按天分组，上面有一行日期 */
     day?: boolean
+    /** 同一页里第二块占位：不重复说“网络有点慢” */
+    quiet?: boolean
     /** 上面是标题、每行两行字的小列表 */
     bare?: boolean
   }>(),
   { kind: 'list', rows: 6 },
 )
+
+// 几秒还没加载完就说一声还在等，不让人对着灰块猜
+const slow = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+onMounted(() => (timer = setTimeout(() => (slow.value = true), 4000)))
+onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
   <div class="loading" :class="[kind, { pic, day, bare }]" role="status">
     <span class="visually-hidden">正在加载…</span>
+    <p v-if="slow && !quiet" class="slow">网络有点慢，还在加载</p>
     <template v-if="kind === 'overview'">
       <div class="figures" aria-hidden="true">
         <div v-for="i in 3" :key="i" class="panel figure"><i /><i class="big" /><i /></div>
@@ -39,6 +50,22 @@ withDefaults(
 <style scoped>
 .loading {
   position: relative;
+}
+/* 浮在占位上面，出现时页面不跳 */
+.slow {
+  position: absolute;
+  z-index: 1;
+  top: 56px;
+  left: 50%;
+  margin: 0;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--sticker);
+  color: var(--ink);
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  transform: translateX(-50%);
 }
 .list,
 .settings .sheet,

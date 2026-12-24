@@ -13,6 +13,7 @@ import StateBlock from '@/components/StateBlock.vue'
 import NotFoundView from './NotFoundView.vue'
 import SizeCompare from '@/components/SizeCompare.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
+import SlowNote from '@/components/SlowNote.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
@@ -560,6 +561,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <!-- 占位和加载后的内容一样高，数据到了下面不会被往下推 -->
         <div v-else-if="state === 'loading' || state === 'idle'" class="ghost" role="status">
           <span class="visually-hidden">正在加载价格</span>
+          <SlowNote />
           <div class="price-box" aria-hidden="true"><i class="g-price" /><i class="g-sub" /><i class="g-rule" /></div>
           <p class="stats" aria-hidden="true"><i class="g-stats" /></p>
           <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
@@ -1115,6 +1117,10 @@ h1 {
 
 .price-box > p:first-child:not(.price-sub) {
   margin-bottom: 12px;
+}
+
+.ghost {
+  position: relative;
 }
 
 .ghost i {
