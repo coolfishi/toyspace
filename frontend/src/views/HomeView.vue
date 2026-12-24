@@ -658,6 +658,10 @@ h2 {
   }
 }
 
+.search input:placeholder-shown {
+  text-overflow: ellipsis;
+}
+
 .search input:focus {
   border-color: var(--ink);
   outline: none;
@@ -1439,6 +1443,30 @@ h2 {
 /* 按下的反馈：全局去掉了系统点击高亮，这里自己给 */
 .team-card:active {
   transform: scale(0.98);
+}
+
+/* 字号调得很大时一排放不下三个作品名：按字数排，排不下就换行 */
+@media (max-width: 17.4em) {
+  .chips {
+    display: flex;
+  }
+  .chip {
+    flex: 1 0 auto;
+    padding: 0 10px;
+  }
+  /* 拼团票：图片收窄，角色名折行写全，“我的团”贴在图片上 */
+  .team-card {
+    grid-template-columns: 56px minmax(0, 1fr) var(--stub);
+  }
+  .team-name {
+    white-space: normal;
+  }
+  .own {
+    position: absolute;
+    left: 5px;
+    bottom: 6px;
+    margin: 0;
+  }
 }
 
 .chip {

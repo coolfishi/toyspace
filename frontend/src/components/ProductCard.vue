@@ -384,4 +384,16 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
     bottom: 26px;
   }
 }
+
+/* 字号调大后名字会折行、占满整行：贴纸挪到照片下沿，不挡名字（贴纸按照片那一格定位） */
+@container (max-width: 6.2em) {
+  .nameplate {
+    padding-right: 6px;
+  }
+  .sticker {
+    grid-row: 2 / 3;
+    grid-column: 1 / -1;
+    bottom: -6px;
+  }
+}
 </style>
