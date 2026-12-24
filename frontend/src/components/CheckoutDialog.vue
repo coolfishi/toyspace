@@ -163,10 +163,18 @@ const result = computed(() => {
   return payOutcome(paidOrder.value, expired.value ? Infinity : 0, cancelled.value)
 })
 
+/** 刚去付款时说要做什么；查过没查到，先说结果 */
+const waitingLine = computed(() => {
+  if (checking.value && asking.value) return '正在查询订单…'
+  if (cannotCheck.value) return '暂时查不到付款结果'
+  if (notYet.value) return '还没收到付款结果'
+  return '请在新打开的页面付款'
+})
+
 const title = computed(() => {
   if (phase.value === 'cashier') return '模拟收银台'
-  if (phase.value === 'waiting') return '等待支付结果'
-  if (phase.value === 'result') return result.value?.title ?? '支付结果'
+  if (phase.value === 'waiting') return '等待付款'
+  if (phase.value === 'result') return result.value?.title ?? '付款结果'
   return copy.value.title
 })
 
@@ -467,13 +475,13 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       <p class="checking" aria-live="polite">
         <span class="spinner" aria-hidden="true" />
         <span>
-          {{ checking && asking ? '正在查询订单…' : '等待付款中' }}
+          {{ waitingLine }}
+          <small v-if="cannotCheck">没连上服务器，网络恢复后会自动再查，不用重复付款。</small>
+          <small v-else-if="notYet">付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
+          <small v-else>付好后这里会自动更新。</small>
           <small v-if="payLeft" class="deadline" :class="{ soon: payLeft.soon }">{{ payLeft.text }}</small>
-          <small v-if="cannotCheck">没连上服务器，暂时查不到付款结果。网络恢复后会自动再查，不用重复付款。</small>
-          <small v-else-if="notYet">还没收到付款结果。付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
         </span>
       </p>
-      <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
       <details class="help" @toggle="revealInDialog($event.target as HTMLElement)">
         <summary>不想现在付，或支付页打不开？</summary>
         <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；{{ appConfig.payTimeoutMinutes }} 分钟内没付，订单会自动关闭。</p>
@@ -880,16 +888,6 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   font-size: var(--t-sm);
 }
 
-/* 小屏手机等付款时有三个按钮，字号调得很大时按钮更高：商品条让位，先看清状态 */
-@media (max-width: 371px) and (max-height: 700px) {
-  .goods.waits {
-    display: none;
-  }
-  .goods.waits + .checking {
-    margin-top: 0;
-  }
-}
-
 @media (max-width: 17.4em) {
   .goods.yields {
     display: none;
@@ -913,6 +911,9 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 @media (max-width: 371px) and (max-height: 620px) {
   .goods.yields {
     display: none;
+  }
+  .goods.waits + .checking {
+    margin-top: 0;
   }
 }
 
