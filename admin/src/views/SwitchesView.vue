@@ -423,10 +423,10 @@ code {
   outline: none;
 }
 .slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px var(--sticker);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--violet);
 }
 .slider:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px var(--sticker);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--violet);
 }
 .percent {
   min-width: 3.2em;

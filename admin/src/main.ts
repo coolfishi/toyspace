@@ -7,6 +7,7 @@ import { handleUnauthorized, session } from './api'
 import App from './App.vue'
 import { vCards, vFit } from './cards'
 import { setupBackClose } from './router/backClose'
+import { setupFocusReturn } from './router/focusReturn'
 import { setupLoadFailure } from './router/loadFailure'
 import { preloadPages, setupRouteProgress } from './router/routeProgress'
 import { toast } from './toast'
@@ -33,6 +34,7 @@ const router = createRouter({
 })
 
 setupBackClose(router, history)
+setupFocusReturn(router)
 router.beforeEach((to) => {
   if (!to.meta.public && !session.token) return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   if (to.name === 'login' && session.token) return '/'
