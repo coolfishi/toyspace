@@ -21,6 +21,12 @@ const types: Record<string, string> = {
 }
 const mask = (id: string) => (id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`)
 
+/** 这条通知说的是哪几笔商城订单 */
+export function notifyOrders(json: string | null | undefined): string[] {
+  const values = paramRows(json ?? null)?.filter((r) => r.order).flatMap((r) => r.values.flatMap((v) => v.split(','))) ?? []
+  return [...new Set(values.map((v) => v.trim()).filter((v) => /^\d{12}$/.test(v)))]
+}
+
 /** 把通知参数翻成能看懂的列表；不是普通 JSON 对象时返回 null，由页面原样显示 */
 export function paramRows(json: string | null): ParamRow[] | null {
   let data: unknown

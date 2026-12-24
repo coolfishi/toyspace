@@ -8,6 +8,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import NotifyOrders from '@/components/NotifyOrders.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
@@ -169,7 +170,7 @@ useQueryChange(() => {
     </p>
     <button v-if="batch" type="button" class="btn btn-secondary" :disabled="batch.stopping" @click="batch.stopping = true">停下</button>
     <button v-else type="button" class="btn btn-secondary" @click="retryAll">全部重发</button>
-    <p v-if="digest" class="digest"><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
+    <p v-if="digest" class="digest"><b v-if="digest.stuck">有 {{ digest.stuck }} 笔订单因此还停在“支付完成”。</b><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
     <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
   </div>
 
@@ -194,7 +195,7 @@ useQueryChange(() => {
               <span class="feed-meta num"><time>{{ time }}</time>队伍 {{ t.team_id }}</span>
             </button>
             <div v-if="shown === t.id || t.notify_status > 1" class="feed-detail" :class="{ slim: shown !== t.id }">
-              <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}</p>
+              <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders v-if="shown !== t.id" :task="t" /></p>
               <template v-if="shown === t.id">
                 <NotifyParams :json="t.parameter_json" />
                 <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}</p>
@@ -234,7 +235,7 @@ useQueryChange(() => {
                 <small>{{ t.notify_type }}，发送 {{ t.notify_count }} 次</small>
               </td>
               <td class="note">
-                <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}</template>
+                <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders :task="t" :max="1" /></template>
               </td>
               <td>
                 {{ fmtShortTime(t.create_time) }}
@@ -284,7 +285,7 @@ useQueryChange(() => {
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
               <td><Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" /><span class="sub muted">发送 {{ t.notify_count }} 次</span></td>
               <td class="note">
-                <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}</template>
+                <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders :task="t" /></template>
               </td>
               <td class="muted">
                 {{ fmtShortTime(t.create_time) }}
