@@ -6,7 +6,7 @@ import { fmtCount } from '@/api'
 export interface Todo {
   key: string
   label: string
-  /** 补一句情况，放不下时整句换行 */
+  /** 补一句情况，写在下面一行 */
   note?: string
   count: number
   /** 提个醒，不算急事 */
@@ -28,7 +28,7 @@ const shown = computed(() => (props.brief ? props.items.filter((x) => x.count) :
     <ul>
       <li v-for="x in shown" :key="x.key">
         <RouterLink :to="x.to" class="row">
-          <span>{{ x.label }}<template v-if="x.note">，<span class="keep">{{ x.note }}</span></template></span>
+          <span>{{ x.label }}<span v-if="x.note" class="visually-hidden">，</span><small v-if="x.note">{{ x.note }}</small></span>
           <span class="num count" :class="{ zero: !x.count, soon: x.soon }">{{ fmtCount(x.count) }}</span>
         </RouterLink>
       </li>
@@ -116,8 +116,11 @@ li + li {
     background: var(--row-hover);
   }
 }
-.keep {
-  white-space: nowrap;
+.row small {
+  display: block;
+  margin-top: 1px;
+  color: var(--graphite);
+  font-size: 13px;
 }
 .count {
   min-width: 36px;
