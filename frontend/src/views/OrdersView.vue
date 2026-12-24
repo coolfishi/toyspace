@@ -607,13 +607,14 @@ onMounted(async () => {
       <button type="button" class="btn btn-quiet" @click="stopWaiting">不再等待</button>
     </div>
 
-    <div v-if="paid" class="pending paid" :class="paid.tone" role="status">
+    <div v-if="paid" class="pending paid" :class="[paid.tone, paid.waiting ? 'asking' : 'solo']" role="status">
       <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">
         <circle cx="24" cy="24" r="22" fill="currentColor" />
         <path :d="paid.tone === 'success' ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
       <p>
-        <strong>{{ paid.title }}</strong><br />
+        <!-- 还差几人最要紧，和付款成功写在同一句里 -->
+        <strong>{{ paid.title }}{{ paid.lead ? `，${paid.lead}` : '' }}</strong><br />
         {{ paid.detail }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
       </p>
       <div class="paid-acts">
@@ -861,6 +862,11 @@ h1 {
   color: var(--graphite);
 }
 
+.pending.paid strong {
+  font-size: 1.125rem;
+  font-weight: 900;
+}
+
 .pending > .btn,
 .paid-acts {
   margin-left: auto;
@@ -870,6 +876,33 @@ h1 {
   display: flex;
   align-items: center;
   gap: 4px;
+}
+
+@media (min-width: 360px) and (max-width: 480px) {
+  /* 只有“知道了”时放在同一行，不单占一行 */
+  .paid.solo {
+    flex-wrap: nowrap;
+  }
+  .paid.solo p {
+    flex-basis: 0;
+    min-width: 0;
+  }
+  .paid.solo svg,
+  .paid.solo .paid-acts {
+    flex: none;
+  }
+  .paid.solo .btn-quiet {
+    padding-inline: 4px;
+  }
+}
+@media (max-width: 480px) {
+  /* 邀请朋友是付完款最该做的事，占满一行好点 */
+  .paid.asking .paid-acts {
+    flex: 1 1 100%;
+  }
+  .paid-acts .btn-primary {
+    flex: 1;
+  }
 }
 
 .list {

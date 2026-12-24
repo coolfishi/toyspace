@@ -30,6 +30,7 @@ describe('付款后的结果', () => {
   it('到期没凑齐、退款中、已退款：不说名额已锁定', () => {
     expect(payOutcome(make('PAY_SUCCESS', 1, 'open', 0), NOW).title).toBe('拼团已结束')
     expect(payOutcome(make('WAIT_REFUND', 1), NOW)).toMatchObject({ tone: 'closed', title: '正在退款' })
+    expect(payOutcome(make('WAIT_REFUND', 1, 'failed', -1, { closeReason: '拼团到期未成团', payAmount: 169 }), NOW)).toMatchObject({ title: '没凑齐，正在退款', detail: '¥169 会原路退回，到账后订单状态会更新。' })
     expect(payOutcome(make('CLOSE', 1, 'failed', -1, { closeReason: '拼团到期未成团，已退款' }), NOW).title).toBe('已退款')
     expect(payOutcome(make('CLOSE', 0, 'failed', -1, { closeReason: '超时未支付' }), NOW)).toMatchObject({ detail: '超时未支付。想要的话可以重新下单。', retry: true })
   })

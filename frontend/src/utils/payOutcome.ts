@@ -1,5 +1,5 @@
 import type { Order } from '@/types'
-import { isRefunded, teamEnded } from './format'
+import { formatPrice, isRefunded, teamEnded } from './format'
 
 export type PayOutcome = {
   tone: 'success' | 'closed'
@@ -31,8 +31,10 @@ export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOu
       retry: true,
     }
   }
+  const money = o.payAmount > 0 ? ` ¥${formatPrice(o.payAmount)} ` : '付的钱'
   if (o.status === 'WAIT_REFUND') {
-    return { tone: 'closed', title: '正在退款', detail: '付的钱会原路退回，到账后“我的订单”里的状态会更新。' }
+    const expired = !!o.closeReason?.includes('到期')
+    return { tone: 'closed', title: expired ? '没凑齐，正在退款' : '正在退款', detail: `${money}会原路退回，到账后订单状态会更新。`.trim() }
   }
   if (o.purchaseType === 'single') return { tone: 'success', title: '支付完成', detail: '订单已支付，等待发货。' }
 
@@ -42,7 +44,7 @@ export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOu
     return { tone: 'success', title: '拼团成功', detail: '人已凑齐，等待发货。', seats: total ? { total, filled: total } : undefined }
   }
   if (teamEnded(o, now)) {
-    return { tone: 'closed', title: '拼团已结束', detail: '到期没有凑齐，付的钱会自动原路退回。' }
+    return { tone: 'closed', title: '拼团已结束', detail: `到期没有凑齐，${money}会自动原路退回。` }
   }
   if (total) {
     const left = Math.max(0, total - paid)
