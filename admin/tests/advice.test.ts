@@ -40,7 +40,10 @@ describe('要不要处理、怎么回买家', () => {
   })
   it('到期没退款：刚到期先等，超过半小时要查', () => {
     expect(adviceFor(order(), team({ valid_end_time: t('11:55') }), [], NOW).todo).toBe(false)
-    expect(adviceFor(order(), team({ valid_end_time: t('11:20') }), [], NOW).todo).toBe(true)
+    const late = adviceFor(order(), team({ valid_end_time: t('11:20') }), [], NOW)
+    expect(late.todo).toBe(true)
+    expect(late.act).toContain('点“申请退单”')
+    expect(late.reply).toContain('点“申请退单”，¥169.00 会原路退回')
   })
   it('已退款：写明原因、时间和金额；名额没放出来另外提醒', () => {
     const o = order({ status: 'CLOSE', refund_time: t('11:00'), close_reason: '拼团到期未成团，已自动退款' })

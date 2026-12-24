@@ -113,9 +113,12 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
   if (over || team.status === 2) {
     const stuck = now.getTime() - end > STUCK_MS
     return {
-      act: stuck ? '到期超过 30 分钟还没退款，请检查商城后台服务是否正常。' : '先不用处理，系统会自动退款，一般几分钟内开始。',
+      // 买家自己申请走的是另一条路，不等定时任务
+      act: stuck ? `${team.complete_count > 1 ? `队里 ${team.complete_count} 人都还没退。` : ''}可以先让买家在“我的订单”里点“申请退单”，不用等自动退款；再让技术检查商城后台的定时任务。` : '先不用处理，系统会自动退款，一般几分钟内开始。',
       todo: stuck,
-      reply: `您好，这个拼团到期没有凑齐，${money} 会原路退回您的付款账户。`,
+      reply: stuck
+        ? `您好，这个拼团到期没有凑齐，自动退款比平时慢。您可以打开“我的订单”，在这笔订单上点“申请退单”，${money} 会原路退回您的付款账户。`
+        : `您好，这个拼团到期没有凑齐，${money} 会原路退回您的付款账户。`,
     }
   }
   return {

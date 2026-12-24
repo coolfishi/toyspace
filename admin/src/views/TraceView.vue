@@ -683,13 +683,13 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   .now {
     flex: 1 0 100%;
   }
-  .reply {
-    grid-template-columns: minmax(0, 1fr);
+  /* 窄栏里按钮和小标题同一行，话占满整行 */
+  .reply p {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .reply .btn {
-    grid-row: auto;
-    grid-column: 1;
-    margin-top: 8px;
+    grid-row: 1;
   }
   .timeline {
     margin-top: 0;
@@ -697,13 +697,13 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 @media (max-width: 600px) {
-  .reply {
-    grid-template-columns: minmax(0, 1fr);
+  /* 窄栏里按钮和小标题同一行，话占满整行 */
+  .reply p {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .reply .btn {
-    grid-row: auto;
-    grid-column: 1;
-    margin-top: 8px;
+    grid-row: 1;
   }
   .moves .btn:not(.see) {
     flex: 1;

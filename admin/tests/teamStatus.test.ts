@@ -53,6 +53,8 @@ it('回买家的话：还差几人、几点截止、钱怎么退，看这笔付�
   expect(teamReply(team(0, 4, 2, 90), NOW, 0)).toContain('已有 2 人付款，算上你还差 3 人（其中 1 人占了名额还没付款）')
   expect(teamReply(team(0, 2, 2, 90), NOW, 2)).toBe('这笔已经退单了，付过的钱会原路退回。')
   expect(teamReply(team(0, 2, 2, -5), NOW)).toContain('没有凑齐 5 人，系统会自动退款')
+  expect(teamReply(team(0, 2, 2, -31), NOW)).toContain('点“申请退单”')
+  expect(teamReply(team(0, 0, 0, -31), NOW)).toContain('已经原路退款')
   expect(teamReply(team(0, 0, 0, -5), NOW)).toContain('已经原路退款')
   expect(teamReply(team(0, 1, 0, -5), NOW, 0)).toContain('不会扣钱')
   expect(teamReply(team(1, 5, 5, -5), NOW, 1)).toBe('你的团已经凑齐 5 人，拼团成功，等待发货。')
