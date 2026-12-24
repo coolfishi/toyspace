@@ -768,7 +768,7 @@ useDrafts(load, () => {
       </label>
       <PriceImpact v-if="disRows.length" :rows="disRows" />
       <div v-else class="preview" aria-live="polite">
-        <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>
+        <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，<span class="whole">拼团价 <b>{{ fmtMoney(samplePrice) }}</b></span></p>
         <p v-else class="muted">填好后，这里会算出拼团价。</p>
       </div>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
@@ -792,6 +792,11 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
+/* 价格和它的名称不拆成两行 */
+.whole {
+  display: inline-block;
+}
+
 .field small.doubt {
   color: var(--warn);
   font-weight: 700;
