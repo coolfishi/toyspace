@@ -83,6 +83,14 @@ textarea {
   outline-offset: 2px;
   border-radius: 6px;
 }
+/* 表格行的框会被上下行和右边固定的一列盖住，由每一格自己画 */
+tr:focus-visible {
+  outline: 3px solid transparent;
+  outline-offset: -3px;
+}
+tr:focus-visible > td {
+  box-shadow: inset 0 3px var(--violet), inset 0 -3px var(--violet);
+}
 
 .num {
   font-family: var(--font-display);

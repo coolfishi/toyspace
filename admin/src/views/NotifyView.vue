@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
@@ -12,9 +12,11 @@ import NotifyOrders from '@/components/NotifyOrders.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
+import { rememberFocus } from '@/focusBack'
+import { shielded } from '@/router/doubleTap'
 import { notifyNote, notifyStatus, resendMode, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
-import { resendOne, sendNotify } from '@/resend'
+import { resendOne, sendNotify, settle } from '@/resend'
 import { resendAll, tallyText } from '@/resendAll'
 import { toast } from '@/toast'
 import { useTodoCounts } from '@/todoCounts'
@@ -94,11 +96,15 @@ const batch = ref<{ done: number; total: number; stopping: boolean } | null>(nul
 let left = false
 onBeforeUnmount(() => (left = true))
 
+const batchBox = ref<HTMLElement | null>(null)
 async function retryAll() {
   const tasks = resendable.value.filter((t) => !retrying.value.has(t.id))
   if (batch.value || !tasks.length) return
   held.value = undelivered(resendable.value)
   batch.value = { done: 0, total: tasks.length, stopping: false }
+  // “停下”换到了同一个位置：连点不会马上停掉，键盘焦点也跟过去
+  shielded()
+  void nextTick(() => document.activeElement === document.body && batchBox.value?.querySelector('button')?.focus({ preventScroll: true }))
   const tally = await resendAll(
     tasks,
     async (t) => {
@@ -106,7 +112,7 @@ async function retryAll() {
       try {
         const result = await sendNotify(t.id)
         // 发一条变一条，看得出发到哪了；全部发完再刷新列表
-        t.notify_status = result === 'success' ? 1 : 2
+        settle(t, result)
         return result
       } finally {
         retrying.value.delete(t.id)
@@ -114,22 +120,29 @@ async function retryAll() {
     },
     { cancelled: () => left || !!batch.value?.stopping, onProgress: (n) => batch.value && (batch.value.done = n.done) },
   )
+  const back = rememberFocus()
   batch.value = null
   if (left) return
   toast(tallyText(tally, tasks.length), tally.failed || tally.stopped === 'error' ? 'error' : undefined)
   await load()
+  if (document.activeElement === document.body) back.restore()
 }
 
 async function retry(t: Task) {
   if (retrying.value.has(t.id)) return
+  const back = rememberFocus()
   retrying.value.add(t.id)
   try {
-    await resendOne(t.id)
-    await load()
+    // 留在原处换成新状态：重新查的话这条会从“失败”里消失，下一条的按钮正好滑到手指底下
+    settle(t, await resendOne(t.id))
+    shielded()
+    void countTodo()
   } catch (e) {
     toast(e instanceof Error ? e.message : '重试失败', 'error')
   } finally {
     retrying.value.delete(t.id)
+    await nextTick()
+    if (document.activeElement === document.body) back.restore()
   }
 }
 
@@ -163,7 +176,7 @@ useQueryChange(() => {
   </div>
 
   <!-- 攒了一串没送达的：一次发完，不用一条条点 -->
-  <div v-if="batch || (!error && resendable.length > 1)" class="batch">
+  <div v-if="batch || (!error && resendable.length > 1)" ref="batchBox" class="batch">
     <p role="status">
       <template v-if="batch">{{ batch.stopping ? '发完手上这条就停' : '正在重发' }} <b class="num">{{ batch.done }}/{{ batch.total }}</b></template>
       <template v-else>{{ data && data.total > data.list.length ? '这一页' : '' }}有 <b class="num">{{ resendable.length }}</b> 条可以重发</template>

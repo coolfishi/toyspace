@@ -10,4 +10,12 @@ export async function resendOne(id: number) {
   if (result === 'success') toast('已重新发送，对方已确认收到')
   else if (result === 'queued') toast('已排队，0 点会重新发送')
   else toast('还是没有送达，0 点会自动再试', 'error')
+  return result
+}
+
+/** 发完把这条改成新的样子，和后台记的一致：真发了一次才加次数，没送达的回到待重试 */
+export function settle(t: { notify_status: number; notify_count: number; update_time?: string }, result: ResendResult) {
+  t.notify_status = result === 'success' ? 1 : 2
+  if (result !== 'queued') t.notify_count++
+  t.update_time = new Date().toISOString()
 }
