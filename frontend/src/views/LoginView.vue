@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isWechat } from '@/utils/wechat'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useNow } from '@/composables/useNow'
@@ -75,6 +75,18 @@ const steps = inWechat
     : ['打开手机微信“扫一扫”', '扫上面的二维码', '网页会自动登录']
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
+/** 几秒还没取到，和别的页面一样说一声 */
+const slow = ref(false)
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  qrState,
+  (s) => {
+    slow.value = false
+    clearTimeout(slowTimer)
+    if (s === 'loading' && !isDemo) slowTimer = setTimeout(() => (slow.value = true), 4000)
+  },
+  { immediate: true },
+)
 const scene = ref<LoginScene | null>(null)
 /** 连着两次没连上才说，偶尔一次不打扰 */
 const misses = ref(0)
@@ -182,6 +194,7 @@ onMounted(() => {
   } else loadQr()
 })
 onBeforeUnmount(() => {
+  clearTimeout(slowTimer)
   clearTimeout(expireTimer)
   document.removeEventListener('visibilitychange', onVisible)
 })
@@ -242,7 +255,7 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
-          <p v-if="qrState === 'loading'" class="qr-state calm">正在取二维码</p>
+          <p v-if="qrState === 'loading'" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}</p>
           <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
           <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
