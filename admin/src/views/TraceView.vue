@@ -765,9 +765,11 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
     width: auto;
     text-align: left;
   }
-  .gap {
-    display: inline;
-    margin-left: 8px;
+  /* 放不下时整段折到下一行，不把页面撑宽 */
+  .at {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 8px;
   }
 }
 
