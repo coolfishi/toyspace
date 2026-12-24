@@ -830,8 +830,8 @@ useDrafts(load, () => {
   padding: 0 2px;
   font-size: 0.8125rem;
 }
-/* 手机上快捷时长占满一行；“状态”用 dense 补回拼团时长的右边。横屏手机另有一套六列排法，不动 */
-@media (max-width: 539px), (max-width: 720px) and (min-height: 501px) {
+/* 手机上快捷时长占满一行；“状态”用 dense 补回拼团时长的右边 */
+@media (max-width: 720px), (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
   .pairs {
     grid-auto-flow: row dense;
   }
@@ -845,6 +845,15 @@ useDrafts(load, () => {
   }
   .spread .extend button {
     font-size: inherit;
+  }
+}
+/* 横屏手机上一行放四格：快捷时长独占一行、靠右半边，免得开始时间补到它左边 */
+@media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .spread .field {
+    grid-column: span 3;
+  }
+  .spread .extend {
+    padding-left: calc(50% + 6px);
   }
 }
 @media (pointer: coarse) {
