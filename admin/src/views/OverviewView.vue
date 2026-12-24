@@ -15,7 +15,7 @@ import { buyerImpact } from '@/switches'
 import { findStuck, type Stuck } from '@/stuckOrders'
 import { about } from '@/orderWait'
 import { usePhone } from '@/media'
-import { saveTodoSpace } from '@/todoSpace'
+import { restoreTodoSpace, saveTodoSpace } from '@/todoSpace'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
 interface Overview {
@@ -45,7 +45,7 @@ const fresh = computed(() => {
 
 /** 付了款却卡住的订单：另外查，不拖慢上面的数字；没查到就留着上次的 */
 const stuck = ref<Stuck | null>(null)
-/** 查完之前，手机上最前面那块先留着上次的高度，晚到的一行不会把数字往下推 */
+/** 查完之前，“需要处理”先留着上次的高度，晚到的一行不会把下面的往下推 */
 const checked = ref(false)
 const topTodo = ref<InstanceType<typeof OverviewTodo> | null>(null)
 const checkStuck = () =>
@@ -55,13 +55,20 @@ const checkStuck = () =>
     .then(() => (checked.value = true))
 // 查完以后才记；字体晚到、转屏会改变折行，跟着实际高度更新
 let sized: ResizeObserver | undefined
+/** 平板上会被旁边的卡片撑高，只记内容自己要的高度：各行一样高，按最高的一行算（OverviewTodo 的行距和留白） */
+function needs(el: HTMLElement) {
+  if (phone.value) return el.getBoundingClientRect().height
+  const rows = [...el.querySelectorAll('.row')].map((r) => Math.max(53, (r.firstElementChild?.getBoundingClientRect().height ?? 0) + 13))
+  return 62 + rows.length * Math.max(...rows, 0)
+}
+restoreTodoSpace()
 watch(
   [topTodo, checked],
   () => {
     sized?.disconnect()
     const el: unknown = topTodo.value?.$el
     if (!checked.value || !(el instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return
-    sized = new ResizeObserver(() => saveTodoSpace(el.getBoundingClientRect().height))
+    sized = new ResizeObserver(() => saveTodoSpace(needs(el), phone.value))
     sized.observe(el)
   },
   { flush: 'post' },
@@ -211,7 +218,7 @@ onMounted(load)
       <RouterLink :to="{ path: '/teams', query: { status: '0' } }" class="figure go">
         <p class="label">进行中的拼团</p>
         <p class="value num">{{ fmtCount(data.teams.ongoing) }}</p>
-        <p class="sub"><span class="keep">累计成团 <span class="num">{{ fmtCount(data.teams.complete) }}</span>，</span><span class="keep">失败或超时 <span class="num">{{ fmtCount(data.teams.failed) }}</span></span></p>
+        <p class="sub"><span class="keep">累计成团 <span class="num">{{ fmtCount(data.teams.complete) }}</span>，</span><span class="keep">没凑齐或全退单 <span class="num">{{ fmtCount(data.teams.failed) }}</span></span></p>
       </RouterLink>
       <RouterLink to="/activities" class="figure go">
         <p class="label">生效中的活动</p>
@@ -238,7 +245,7 @@ onMounted(load)
           <p v-else class="none">今天还没有订单。</p>
         </section>
 
-        <OverviewTodo v-if="!phone" class="todo" :items="todos" />
+        <OverviewTodo v-if="!phone" ref="topTodo" class="todo" :class="{ checking: !checked }" :items="todos" />
       </div>
 
       <section class="attention setup" aria-labelledby="int-title">
@@ -350,6 +357,7 @@ onMounted(load)
 @media (max-width: 50em) {
   .keep {
     display: block;
+    white-space: normal;
   }
 }
 .sub {
@@ -524,15 +532,21 @@ code {
   .todo {
     grid-area: todo;
   }
+  .todo.checking {
+    min-height: var(--todo-h-wide, 0);
+  }
   .setup {
     grid-area: setup;
   }
 }
 @media (min-width: 78.8125em) {
   .columns {
+    /* 左右各排各的：右边待办有几条都不会把左边撑出空白，高低差由中间那行吸收 */
     grid-template-areas:
-      'today todo teams'
-      'orders orders setup';
+      'orders orders todo'
+      'orders orders setup'
+      'today teams setup';
+    grid-template-rows: auto 1fr auto;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
 }
@@ -540,6 +554,7 @@ code {
 @media (min-width: 45.0625em) {
   .columns.fresh {
     grid-template-areas: none;
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
   .fresh .setup {

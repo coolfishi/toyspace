@@ -227,6 +227,7 @@ i {
 }
 .todo {
   grid-area: todo;
+  min-height: var(--todo-h-wide, 0);
 }
 .teams {
   grid-area: teams;
@@ -242,11 +243,13 @@ i {
 @media (min-width: 78.8125em) {
   .blocks {
     grid-template-areas:
-      'today todo teams'
-      'orders orders setup';
+      'orders orders todo'
+      'orders orders setup'
+      'today teams setup';
+    grid-template-rows: auto 1fr auto;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
-  .today {
+  .teams {
     min-height: 315px;
   }
 }
