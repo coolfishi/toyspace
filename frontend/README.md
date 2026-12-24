@@ -93,7 +93,7 @@ npm run build:live                     # 演示站用 npm run build
 
 - `try_files $uri $uri.html $uri/ /index.html`：SPA 路由回退，`/products/...`、`/orders` 刷新不会 404；`$uri.html` 让商品链接用上构建时生成的 `products/<编号>.html`，分享出去显示这件商品的卡片。
 - 商品名、图片或系列变了，重跑 `node scripts/build-share-cards.mjs` 更新 `public/share/` 里的卡片图。
-- 扫码登录后公众号回复的图文封面在 `public/wechat/`，改文案或图片后重跑 `node scripts/build-wechat-covers.mjs`。
+- 扫码登录后公众号回复的图片在 `../mall/assets/`，改文案、图片或增减商品后重跑 `node scripts/build-wechat-images.mjs`，再重新部署商城服务。
 - `/api/v1/gbm/` 代理到拼团服务，`/api/v1/alipay/`、`/api/v1/login/` 代理到支付商城。
 - `/assets/` 带哈希的产物长期缓存，`index.html` 不缓存。
 

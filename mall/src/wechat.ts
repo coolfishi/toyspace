@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { readdir, readFile } from 'node:fs/promises'
 import { XMLParser } from 'fast-xml-parser'
 import type { Pool } from 'mysql2/promise'
 import type { Row } from './db.js'
@@ -12,6 +13,11 @@ export interface WechatConfig {
 
 const API = 'https://api.weixin.qq.com'
 const SCENE_TTL_SECONDS = 300
+/** 微信的临时素材 3 天后失效：满 2 天就换新的，换不成时旧的最多用到差 1 小时满 3 天 */
+const MEDIA_REFRESH_MS = 48 * 3600_000
+const MEDIA_LIFE_MS = 71 * 3600_000
+/** 上传失败后隔一会儿再试，不占用每天的接口次数 */
+const MEDIA_RETRY_MS = 10 * 60_000
 
 export function checkSignature(token: string, q: { signature?: string; timestamp?: string; nonce?: string }): boolean {
   if (!q.signature || !q.timestamp || !q.nonce) return false
@@ -58,34 +64,36 @@ export function textReply(to: string, from: string, content: string, now = Date.
   return reply(to, from, 'text', `<Content>${cdata(content)}</Content>`, now)
 }
 
-export interface NewsCard {
-  title: string
-  description: string
-  picUrl: string
-  url: string
+/** 图片消息。图片要先传到微信换成 mediaId，见 createWechatService 的 refreshImages */
+export function imageReply(to: string, from: string, mediaId: string, now = Date.now()): string {
+  return reply(to, from, 'image', `<Image><MediaId>${cdata(mediaId)}</MediaId></Image>`, now)
 }
 
-/** 图文卡片。微信规定被动回复只能带一条 */
-export function newsReply(to: string, from: string, card: NewsCard, now = Date.now()): string {
-  const item = `<item><Title>${cdata(card.title)}</Title><Description>${cdata(card.description)}</Description><PicUrl>${cdata(card.picUrl)}</PicUrl><Url>${cdata(card.url)}</Url></item>`
-  return reply(to, from, 'news', `<ArticleCount>1</ArticleCount><Articles>${item}</Articles>`, now)
+export type LoginKind = 'welcome' | 'back'
+
+/**
+ * 依次想用的图片名，对应 assets/login-<图片名>.jpg。
+ * 从商品页来登录的，登录页会在场景值末尾带上 G（看商品）或 T（朋友邀请参团）和商品编号，见前端 utils/loginScene.ts
+ */
+export function loginImageNames(sceneStr: string, kind: LoginKind): string[] {
+  const m = /^[0-9A-F]{24}([GT])([A-Z0-9]{1,20})$/.exec(sceneStr)
+  if (!m) return [kind]
+  return m[1] === 'T' ? [`${m[2]}-join`, m[2], kind] : [m[2], kind]
 }
 
-/** 登录成功后公众号回的卡片；firstTime 是刚关注的人。封面由 frontend/scripts/build-wechat-covers.mjs 生成 */
-export function loginCard(baseUrl: string, firstTime: boolean): NewsCard {
-  return {
-    title: firstTime ? '欢迎来到玩集，你已登录成功' : '登录成功，欢迎回来',
-    description: '回到刚才的网页，就能接着开团、参团。',
-    picUrl: `${baseUrl}/wechat/${firstTime ? 'welcome' : 'login'}.jpg`,
-    url: `${baseUrl}/`,
-  }
+/** 图片还没传好时用文字代替 */
+export const LOGIN_TEXT: Record<LoginKind, string> = {
+  welcome: ['🎉 欢迎来到玩集 TOYSPACE', '', '你已登录成功。', '回到刚才的网页，就能接着开团、参团。'].join('\n'),
+  back: ['✅ 登录成功，欢迎回来', '', '回到刚才的网页，就能接着开团、参团。'].join('\n'),
 }
 
-/** 没登录成功用文字说清怎么办，不放卡片，免得看着像成功了 */
+/** 没登录成功用文字说清怎么办，不放图片，免得看着像成功了 */
 export const SCENE_INVALID_TEXT = ['⚠️ 这个二维码已失效', '', '每个二维码 5 分钟内有效，只能用一次。', '请回到网页刷新二维码，再扫一次。'].join('\n')
 
 export function createWechatService(config: WechatConfig, db: Pool) {
   let accessToken: { value: string; expiresAt: number } | null = null
+  const images = new Map<string, { mediaId: string; at: number }>()
+  let retryAt = 0
 
   async function getAccessToken(): Promise<string> {
     if (accessToken && accessToken.expiresAt > Date.now() + 60_000) return accessToken.value
@@ -101,7 +109,54 @@ export function createWechatService(config: WechatConfig, db: Pool) {
     return accessToken.value
   }
 
+  /** 通用的两张排最前：商品图没传完时先用它们 */
+  async function imageNames(): Promise<string[]> {
+    const files = await readdir(new URL('../assets/', import.meta.url))
+    const names = files.flatMap((f) => /^login-(.+)\.jpg$/.exec(f)?.[1] ?? [])
+    const first = ['welcome', 'back']
+    return [...first, ...names.filter((n) => !first.includes(n)).sort()]
+  }
+
+  async function uploadImage(name: string): Promise<string> {
+    const file = await readFile(new URL(`../assets/login-${name}.jpg`, import.meta.url))
+    const token = await getAccessToken()
+    const body = new FormData()
+    body.append('media', new Blob([new Uint8Array(file)], { type: 'image/jpeg' }), `login-${name}.jpg`)
+    const res = (await (
+      await fetch(`${API}/cgi-bin/media/upload?access_token=${token}&type=image`, { method: 'POST', body, signal: AbortSignal.timeout(15_000) })
+    ).json()) as { media_id?: string; errcode?: number; errmsg?: string }
+    if (!res.media_id) {
+      if (res.errcode === 40001 || res.errcode === 42001) accessToken = null
+      throw new Error(`上传登录图片失败：${res.errcode} ${res.errmsg}`)
+    }
+    return res.media_id
+  }
+
   return {
+    /** 提前把登录图片传到微信，由定时任务调用；扫码时微信只等 5 秒，不能现传 */
+    async refreshImages(): Promise<void> {
+      if (Date.now() < retryAt) return
+      try {
+        for (const name of await imageNames()) {
+          const cur = images.get(name)
+          if (cur && Date.now() - cur.at < MEDIA_REFRESH_MS) continue
+          images.set(name, { mediaId: await uploadImage(name), at: Date.now() })
+        }
+      } catch (e) {
+        retryAt = Date.now() + MEDIA_RETRY_MS
+        throw e
+      }
+    },
+
+    /** 按顺序找第一张能用的图片素材；都没有时返回 null，改发文字 */
+    loginImage(names: string[]): string | null {
+      for (const name of names) {
+        const cur = images.get(name)
+        if (cur && Date.now() - cur.at < MEDIA_LIFE_MS) return cur.mediaId
+      }
+      return null
+    },
+
     async createTicket(sceneStr: string): Promise<string> {
       const token = await getAccessToken()
       const res = (await (
