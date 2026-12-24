@@ -115,13 +115,13 @@ describe('商城接口', () => {
 })
 
 describe('扫码后公众号的回复', () => {
-  async function scan(event: string, bound: boolean, uploaded = true) {
+  async function scan(event: string, bound: boolean, uploaded = true, scene = 'ABC') {
     const { app } = build(
       { wechat: { appId: 'a', appSecret: 'b', token: 'tk' } },
-      { createTicket: async () => 't', bindScene: async () => bound, checkScene: async () => null, loginImage: (n) => (uploaded ? `media-${n}` : null) },
+      { createTicket: async () => 't', bindScene: async () => bound, checkScene: async () => null, loginImage: (names) => (uploaded ? `media-${names.join('>')}` : null) },
     )
     const signature = createHash('sha1').update(['tk', '1', '2'].sort().join('')).digest('hex')
-    const key = event === 'subscribe' ? 'qrscene_ABC' : 'ABC'
+    const key = event === 'subscribe' ? `qrscene_${scene}` : scene
     const res = await app.inject({
       method: 'POST',
       url: `/api/v1/weixin/portal/receive?signature=${signature}&timestamp=1&nonce=2`,
@@ -139,6 +139,13 @@ describe('扫码后公众号的回复', () => {
     const text = await scan(event, true, false)
     expect(text.MsgType).toBe('text')
     expect(text.Content).toContain(words)
+  })
+
+  it('从商品页来的先用这件商品的图，受邀参团的先用参团图', async () => {
+    const id = 'A1'.repeat(12)
+    expect((await scan('SCAN', true, true, `${id}GJJ01`)).Image.MediaId).toBe('media-JJ01>back')
+    expect((await scan('subscribe', true, true, `${id}TNR02`)).Image.MediaId).toBe('media-NR02-join>NR02>welcome')
+    expect((await scan('SCAN', true, true, id)).Image.MediaId).toBe('media-back')
   })
 
   it('二维码失效回文字，不发成功图片', async () => {

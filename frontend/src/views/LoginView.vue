@@ -16,7 +16,7 @@ import { characterName } from '@/utils/format'
 import { peekIntent, safeRedirect } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import { MIN_AWAY_MS, scanBack } from '@/utils/scanBack'
-import { clearLoginScene, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, type LoginScene } from '@/utils/loginScene'
+import { clearLoginScene, newSceneStr, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, sceneTag, type LoginScene } from '@/utils/loginScene'
 
 const route = useRoute()
 const router = useRouter()
@@ -105,11 +105,7 @@ function onVisible() {
 const back = computed(() => scanBack(returnedAt.value, now.value))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
 
-function newScene() {
-  const bytes = new Uint8Array(12)
-  crypto.getRandomValues(bytes)
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase()
-}
+const tag = computed(() => sceneTag(fromProduct.value?.id, invited.value))
 
 const poller = usePolling(async () => {
   const s = scene.value
@@ -153,7 +149,7 @@ async function loadQr() {
   qrState.value = 'loading'
   error.value = ''
   try {
-    const sceneStr = newScene()
+    const sceneStr = newSceneStr(tag.value)
     const ticket = await api.wechatQrTicket(sceneStr)
     const s = { sceneStr, ticket, at: Date.now() }
     saveLoginScene(s)
@@ -189,7 +185,8 @@ onMounted(() => {
   if (isDemo) return
   const saved = readLoginScene()
   document.addEventListener('visibilitychange', onVisible)
-  if (saved) {
+  // 换了一件商品再来登录的重新取一张，免得公众号回的是上一件的图
+  if (saved && saved.sceneStr.slice(24) === tag.value) {
     wait(saved, true)
     // 切去微信时浏览器把页面收走了，回来是重新打开的，一样算切回来
     if (touch) returnedAt.value = Date.now()

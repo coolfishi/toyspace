@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { XMLParser } from 'fast-xml-parser'
 import type { Pool } from 'mysql2/promise'
 import type { Row } from './db.js'
@@ -69,10 +69,20 @@ export function imageReply(to: string, from: string, mediaId: string, now = Date
   return reply(to, from, 'image', `<Image><MediaId>${cdata(mediaId)}</MediaId></Image>`, now)
 }
 
-export type LoginImage = 'welcome' | 'back'
+export type LoginKind = 'welcome' | 'back'
+
+/**
+ * 依次想用的图片名，对应 assets/login-<图片名>.jpg。
+ * 从商品页来登录的，登录页会在场景值末尾带上 G（看商品）或 T（朋友邀请参团）和商品编号，见前端 utils/loginScene.ts
+ */
+export function loginImageNames(sceneStr: string, kind: LoginKind): string[] {
+  const m = /^[0-9A-F]{24}([GT])([A-Z0-9]{1,20})$/.exec(sceneStr)
+  if (!m) return [kind]
+  return m[1] === 'T' ? [`${m[2]}-join`, m[2], kind] : [m[2], kind]
+}
 
 /** 图片还没传好时用文字代替 */
-export const LOGIN_TEXT: Record<LoginImage, string> = {
+export const LOGIN_TEXT: Record<LoginKind, string> = {
   welcome: ['🎉 欢迎来到玩集 TOYSPACE', '', '你已登录成功。', '回到刚才的网页，就能接着开团、参团。'].join('\n'),
   back: ['✅ 登录成功，欢迎回来', '', '回到刚才的网页，就能接着开团、参团。'].join('\n'),
 }
@@ -82,7 +92,7 @@ export const SCENE_INVALID_TEXT = ['⚠️ 这个二维码已失效', '', '每�
 
 export function createWechatService(config: WechatConfig, db: Pool) {
   let accessToken: { value: string; expiresAt: number } | null = null
-  const images = new Map<LoginImage, { mediaId: string; at: number }>()
+  const images = new Map<string, { mediaId: string; at: number }>()
   let retryAt = 0
 
   async function getAccessToken(): Promise<string> {
@@ -99,7 +109,15 @@ export function createWechatService(config: WechatConfig, db: Pool) {
     return accessToken.value
   }
 
-  async function uploadImage(name: LoginImage): Promise<string> {
+  /** 通用的两张排最前：商品图没传完时先用它们 */
+  async function imageNames(): Promise<string[]> {
+    const files = await readdir(new URL('../assets/', import.meta.url))
+    const names = files.flatMap((f) => /^login-(.+)\.jpg$/.exec(f)?.[1] ?? [])
+    const first = ['welcome', 'back']
+    return [...first, ...names.filter((n) => !first.includes(n)).sort()]
+  }
+
+  async function uploadImage(name: string): Promise<string> {
     const file = await readFile(new URL(`../assets/login-${name}.jpg`, import.meta.url))
     const token = await getAccessToken()
     const body = new FormData()
@@ -119,7 +137,7 @@ export function createWechatService(config: WechatConfig, db: Pool) {
     async refreshImages(): Promise<void> {
       if (Date.now() < retryAt) return
       try {
-        for (const name of ['welcome', 'back'] as const) {
+        for (const name of await imageNames()) {
           const cur = images.get(name)
           if (cur && Date.now() - cur.at < MEDIA_REFRESH_MS) continue
           images.set(name, { mediaId: await uploadImage(name), at: Date.now() })
@@ -130,10 +148,13 @@ export function createWechatService(config: WechatConfig, db: Pool) {
       }
     },
 
-    /** 可用的图片素材；没有时返回 null，改发文字 */
-    loginImage(name: LoginImage): string | null {
-      const cur = images.get(name)
-      return cur && Date.now() - cur.at < MEDIA_LIFE_MS ? cur.mediaId : null
+    /** 按顺序找第一张能用的图片素材；都没有时返回 null，改发文字 */
+    loginImage(names: string[]): string | null {
+      for (const name of names) {
+        const cur = images.get(name)
+        if (cur && Date.now() - cur.at < MEDIA_LIFE_MS) return cur.mediaId
+      }
+      return null
     },
 
     async createTicket(sceneStr: string): Promise<string> {
