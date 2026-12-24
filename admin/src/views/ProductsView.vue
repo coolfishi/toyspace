@@ -13,7 +13,7 @@ import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityView, hasPrice, sellRank, troubleFirst, whyNoTeam } from '@/activityStatus'
 import { groupPrice, priceDoubt } from '@/price'
-import { editError, safeCreate } from '@/safeSave'
+import { editError, safeCreate, safeRemove } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -242,7 +242,10 @@ async function remove() {
   busy.value = true
   deleteError.value = ''
   try {
-    await api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' })
+    await safeRemove(
+      () => api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' }),
+      async () => (await api<Sku[]>('/skus')).some((x) => x.goods_id === s.goods_id),
+    )
     toast(onShelf.value ? '商品已删除，商城货架上还会摆着' : '商品已删除')
     confirmDelete.value = null
     await reload()

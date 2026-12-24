@@ -44,3 +44,16 @@ export function editError(e: unknown) {
   if (e instanceof AdminError && e.unsure) return '没有等到服务器的结果。网络好了再点一次保存就行，不会重复。'
   return e instanceof Error ? e.message : '保存失败'
 }
+
+/** 删除时断线：去列表里看还在不在，不用人刷新核对 */
+export async function safeRemove(del: () => Promise<unknown>, stillThere: () => Promise<boolean>) {
+  try {
+    await del()
+  } catch (e) {
+    if (!(e instanceof AdminError && e.unsure)) throw e
+    const there = await stillThere().catch(() => {
+      throw new AdminError('没有等到服务器的结果，可能已经删掉。网络好了再点一次就行，不会多删。', 0, true)
+    })
+    if (there) throw new AdminError('没有等到服务器的结果，看起来还没删掉。可以再点一次。', 0, true)
+  }
+}

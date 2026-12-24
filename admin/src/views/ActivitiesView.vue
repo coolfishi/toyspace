@@ -15,7 +15,7 @@ import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityProblem, activityStatus, activityView, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
 import { groupPrice, priceRows, rowsDoubt } from '@/price'
-import { editError, safeCreate } from '@/safeSave'
+import { editError, safeCreate, safeRemove } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Activity {
@@ -427,7 +427,11 @@ async function remove() {
   busy.value = true
   removeError.value = ''
   try {
-    await api(c.kind === 'activity' ? `/activities/${c.id}` : `/discounts/${c.id}`, { method: 'DELETE' })
+    await safeRemove(
+      () => api(c.kind === 'activity' ? `/activities/${c.id}` : `/discounts/${c.id}`, { method: 'DELETE' }),
+      async () =>
+        c.kind === 'activity' ? (await api<Activity[]>('/activities')).some((a) => a.activity_id === c.id) : (await api<Discount[]>('/discounts')).some((d) => d.discount_id === c.id),
+    )
     toast('已删除')
     confirm.value = null
     await load()
