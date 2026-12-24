@@ -6,7 +6,7 @@ describe('启动画面', () => {
   it('骨架里的标题和页面标题一致', () => {
     const html = readFileSync('index.html', 'utf8')
     const main = readFileSync('src/main.ts', 'utf8')
-    const pages = [...main.matchAll(/path: '\/(\w+)'.*meta: \{ title: '([^']+)' \}/g)]
+    const pages = [...main.matchAll(/path: '\/(\w+)'.*meta: \{ title: '([^']+)'(?:, list: true)? \}/g)]
     expect(pages.length).toBeGreaterThan(5)
     for (const [, path, title] of pages) expect(html).toContain(`${path}: '${title}'`)
   })

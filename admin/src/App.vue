@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useBackClose } from '@/router/backClose'
 import { clearToken, session } from './api'
 import { clearDrafts } from './formDraft'
+import { useListReset } from './listQuery'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
@@ -35,6 +36,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('focusin', onFocus)
   document.removeEventListener('focusout', onFocus)
 })
+const { round, again } = useListReset()
+/** 点了菜单；点的就是这一页时，手机上的“更多”也要收起来 */
+function onNav(e: MouseEvent, path: string) {
+  navOpen.value = false
+  again(e, path)
+}
 const inShell = computed(() => route.name !== 'login' && !!session.token)
 
 /** 顶栏写清数据是几点的；没更新成功也要说，免得把旧数据当新的 */
@@ -163,7 +170,7 @@ function actToast(t: (typeof toasts)[number]) {
       <nav ref="nav" aria-label="管理导航">
         <div v-for="g in groups" :key="g.label" class="group" :class="{ 'in-tabs': g.items.every((i) => inTabs(i.to)) }">
           <p class="group-label">{{ g.label }}</p>
-          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current" :class="{ 'in-tabs': inTabs(item.to) }">
+          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current" :class="{ 'in-tabs': inTabs(item.to) }" @click="onNav($event, item.to)">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
             <span v-if="todoOf(item.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(item.to)) }}</span><span class="visually-hidden">，{{ todoOf(item.to) }} 条待处理</span></span>
@@ -192,11 +199,11 @@ function actToast(t: (typeof toasts)[number]) {
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
           <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
         </StateNote>
-        <RouterView />
+        <RouterView :key="round" />
       </main>
     </div>
     <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
-      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on">
+      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on" @click="onNav($event, t.to)">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg><span v-if="todoOf(t.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(t.to)) }}</span><span class="visually-hidden">，{{ todoOf(t.to) }} 条待处理</span></span></span>
         {{ shortName[t.to] ?? t.name }}
       </RouterLink>
