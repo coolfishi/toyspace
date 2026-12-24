@@ -57,6 +57,14 @@ function keepEditing() {
 }
 useBackClose(() => props.open, close)
 
+/** 点进数字格就全选，直接打新的数，不用先删旧的；再点一下还能挪光标 */
+function onFocusin(e: FocusEvent) {
+  const field = e.target
+  if (!(field instanceof HTMLInputElement) || field.type !== 'number') return
+  // 浏览器放好光标之后再选，否则会被它取消
+  setTimeout(() => document.activeElement === field && field.select())
+}
+
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') return close()
   if (e.key !== 'Tab' || !panel.value) return
@@ -135,7 +143,8 @@ onUpdated(() => {
 <template>
   <Teleport to="body">
     <div v-if="open" class="overlay" :class="{ typing: visible }" :style="visible ? { top: visible.top, height: visible.height, bottom: 'auto', '--seen': visible.height } : undefined" @mousedown.self="close">
-      <div ref="panel" class="panel" :class="{ wide, form }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
+      <div ref="panel"
+        @focusin="onFocusin" class="panel" :class="{ wide, form }" role="dialog" aria-modal="true" tabindex="-1" :aria-labelledby="titleId" @keydown="onKeydown">
         <div class="head">
           <h2 :id="titleId">{{ title }}</h2>
           <button type="button" class="x" aria-label="关闭" :disabled="busy" @click="close">
