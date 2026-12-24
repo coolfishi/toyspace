@@ -93,6 +93,8 @@ const rechecking = ref(false)
 const refundLine = ref<HTMLElement | null>(null)
 watch(refundLine, revealInDialog)
 const refundError = ref('')
+/** 退单没等到结果的那笔，定时查到它变了为止；checked 是之后有没有查成过 */
+const unsure = ref<{ order: Order; checked: boolean } | null>(null)
 
 const pendingPay = ref(readPendingPayment())
 
@@ -380,14 +382,6 @@ useBackOnline(() => {
   if (moreError.value) loadMore()
   if (state.value === 'error') loadFirst()
   else if (outdated.value) refreshSeen()
-  else if (refundUnsure) {
-    refreshLoaded()
-      .then(() => {
-        refundUnsure = false
-        if (refundTarget.value) refundError.value = '网络恢复了，订单还没变。可以再点一次。'
-      })
-      .catch(() => undefined)
-  }
 })
 
 useFreshOnReturn(() => {
@@ -465,6 +459,7 @@ async function refreshLoaded(): Promise<boolean> {
 const needsWatching = computed(
   () =>
     !!pendingPay.value ||
+    !!unsure.value ||
     orders.value.some((o) => o.status === 'WAIT_REFUND' || (o.status === 'PAY_SUCCESS' && !!o.team)),
 )
 const watcher = usePolling(refreshLoaded, api.mode === 'demo' || justPaid.value ? 3000 : 8000, 10 * 60_000)
@@ -492,15 +487,29 @@ watch(
 onBeforeUnmount(() => clearTimeout(deadline))
 
 function askRefund(order: Order) {
-  refundUnsure = false
+  unsure.value = null
   refundError.value = ''
   refundTarget.value = order
 }
 
 /** 确认框开着的时候订单可能变了：说明跟着变；已经不用退了就关掉 */
 function followRefundTarget() {
+  if (refunding.value) return
+  const asked = unsure.value
+  const now = asked && orders.value.find((o) => o.orderId === asked.order.orderId)
+  if (asked && now && refundTaken(now)) {
+    // 刚才那次其实受理了，关掉了确认框也说一声
+    unsure.value = null
+    refundTarget.value = null
+    toastRefund(asked.order, now.status)
+    return
+  }
+  if (asked && !asked.checked) {
+    unsure.value = { ...asked, checked: true }
+    if (refundTarget.value) refundError.value = '重新连上了，看起来还没提交上。可以再点一次，不会重复处理。'
+  }
   const target = refundTarget.value
-  if (!target || refunding.value) return
+  if (!target) return
   const latest = orders.value.find((o) => o.orderId === target.orderId)
   if (!latest) return
   if (canRefund(latest)) {
@@ -516,13 +525,14 @@ function toastRefund(before: Order, status: Order['status']) {
   toast.show(canceling(before) ? '这笔订单刚刚付过款，已转为退款' : `已提交退单，¥${formatPrice(before.payAmount)} 正在原路退回`, 'success')
 }
 
-/** 退单没等到结果，当时也查不了：网络恢复后自动核对，已经受理的会关掉确认框 */
-let refundUnsure = false
+/** 退单受理了：在退款，或者已经关闭。只是刚好成团、刚付过款的不算 */
+const refundTaken = (o: Order) => o.status === 'WAIT_REFUND' || o.status === 'CLOSE'
 async function doRefund() {
   const target = refundTarget.value
   if (!target || !session.user || refunding.value) return
   refunding.value = true
   refundError.value = ''
+  unsure.value = null
   try {
     const status = await api.refund(session.user, target.orderId)
     orders.value = orders.value.map((o) =>
@@ -539,21 +549,25 @@ async function doRefund() {
       refundTarget.value = null
       return onUnauthorized()
     }
-    const unsure = isUnsure(e)
+    const lost = isUnsure(e)
     const failed = isApiError(e) && e.code === 'REFUND_FAILED'
-    if (unsure || failed || (isApiError(e) && (e.kind === 'http' || e.code === 'REFUND_REFUSED'))) {
+    if (lost || failed || (isApiError(e) && (e.kind === 'http' || e.code === 'REFUND_REFUSED'))) {
       // 没等到结果不等于没受理：看一眼订单现在的状态
       rechecking.value = true
       const checked = await refreshLoaded().then(() => true, () => false)
       const now = orders.value.find((o) => o.orderId === target.orderId)
-      if (now && now.status !== target.status) {
+      if (now && refundTaken(now)) {
         toastRefund(target, now.status)
         refundTarget.value = null
         return
       }
-      refundUnsure = !checked
-      if (unsure) {
-        refundError.value = checked ? '没有等到结果，订单还没变。再点一次就行，不会重复处理。' : '没有等到结果。网络恢复后会自动核对，也可以再点一次，不会重复处理。'
+      // 等的工夫成团了：确认框里的说明跟着换
+      if (now) refundTarget.value = now
+      if (lost) {
+        // 可能晚一点才受理，接着查；关掉确认框也查
+        unsure.value = { order: now ?? target, checked }
+        watcher.start()
+        refundError.value = checked ? '没有等到结果，看起来还没提交上。再点一次就行，不会重复处理。' : '没有等到结果。连上后会自动核对，也可以再点一次，不会重复处理。'
         return
       }
     }
