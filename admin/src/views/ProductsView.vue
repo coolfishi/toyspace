@@ -7,7 +7,7 @@ import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
-import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
+import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
@@ -170,7 +170,11 @@ const { loading, error, load } = useLoader(
   { cacheKey: () => 'products' },
 )
 
+const sent = ref(0)
+useAutoDraft('sku', form, { keep: () => dirty.value, id: () => editing.value, sent })
+
 function create() {
+  sent.value = 0
   newSku.reset()
   editing.value = null
   Object.assign(form, { goodsId: '', goodsName: '', originalPrice: '', activityId: '' })
@@ -179,6 +183,7 @@ function create() {
 }
 
 function edit(s: Sku) {
+  sent.value = 0
   editing.value = s.goods_id
   Object.assign(form, { goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: String(s.original_price), activityId: s.activity_id ?? '' })
   formError.value = ''
@@ -212,6 +217,7 @@ async function save(ev: Event) {
   if (busy.value) return
   if (!pass(ev.target as Element)) return
   busy.value = true
+  sent.value = 1
   formError.value = ''
   try {
     const id = form.goodsId.trim()
@@ -228,6 +234,7 @@ async function save(ev: Event) {
     await reload()
     flash(id)
   } catch (e) {
+    if (!(e instanceof AdminError && e.unsure)) sent.value = 0
     keepDraft('sku', e, editing.value, form)
     formError.value = priceRefused(Number(form.originalPrice), editing.value ? editError(e) : (e as Error).message)
   } finally {
@@ -259,6 +266,12 @@ async function remove() {
 useDrafts(load, () => {
   const draft = takeDraft<typeof form>('sku')
   if (!draft) return false
+  // 上次点了保存没等到结果，其实已经建好了：再存一次只会报重复
+  if (draft.sent && draft.id === null && rows.value.some((s) => s.goods_id === draft.form.goodsId.trim())) {
+    toast(`“${draft.form.goodsName.trim()}”已经创建好了`)
+    flash(draft.form.goodsId.trim())
+    return false
+  }
   editing.value = draft.id as string | null
   Object.assign(form, draft.form)
   open.value = true

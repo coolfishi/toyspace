@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
+import { AdminError, api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -9,7 +9,7 @@ import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { activityErrors, discountErrors, exprError, meantRate, namedTarget, previewGap, useFormCheck } from '@/formCheck'
-import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
+import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
@@ -218,6 +218,7 @@ function bindTo(a: Activity, fresh = false) {
 }
 
 function newActivity() {
+  actSent.value = 0
   used = ''
   newAct.reset()
   actEditing.value = null
@@ -239,6 +240,7 @@ function newActivity() {
 }
 
 function editActivity(a: Activity) {
+  actSent.value = 0
   used = ''
   actEditing.value = a.activity_id
   Object.assign(act, {
@@ -263,6 +265,7 @@ async function saveActivity(ev: Event) {
   if (busy.value) return
   if (!actPass(ev.target as Element)) return
   busy.value = true
+  actSent.value ||= sameName(activities.value.map((a) => a.activity_name), act.activityName) + 1
   actError.value = ''
   const known = new Set(activities.value.map((a) => a.activity_id))
   try {
@@ -280,6 +283,7 @@ async function saveActivity(ev: Event) {
     if (made && canBind(made)) bindTo(made, true)
     else if (isNew) toast('活动已创建')
   } catch (e) {
+    if (!(e instanceof AdminError && e.unsure)) actSent.value = 0
     keepDraft('activity', e, actEditing.value, act)
     actError.value = actEditing.value ? editError(e) : (e as Error).message
   } finally {
@@ -361,6 +365,7 @@ function useRate() {
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
+  disSent.value = 0
   fromAct.value = false
   newDis.reset()
   disEditing.value = null
@@ -370,6 +375,7 @@ function newDiscount() {
 }
 
 function editDiscount(d: Discount) {
+  disSent.value = 0
   fromAct.value = false
   disEditing.value = d.discount_id
   Object.assign(dis, { discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
@@ -385,6 +391,7 @@ async function saveDiscount(ev: Event) {
   busy.value = true
   disError.value = ''
   if (!disEditing.value && !dis.discountName.trim()) dis.discountName = autoName.value
+  disSent.value ||= sameName(discounts.value.map((d) => d.discount_name), dis.discountName) + 1
   const known = new Set(discounts.value.map((d) => d.discount_id))
   try {
     if (disEditing.value) await api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis })
@@ -405,6 +412,7 @@ async function saveDiscount(ev: Event) {
     disOpen.value = false
     await load()
   } catch (e) {
+    if (!(e instanceof AdminError && e.unsure)) disSent.value = 0
     keepDraft('discount', e, disEditing.value, dis)
     if (fromAct.value) keepDraft('activity', e, actEditing.value, act)
     disError.value = disEditing.value ? editError(e) : (e as Error).message
@@ -412,6 +420,13 @@ async function saveDiscount(ev: Event) {
     busy.value = false
   }
 }
+
+const sameName = (names: string[], name: string) => names.filter((n) => n.trim() === name.trim()).length
+const actSent = ref(0)
+const disSent = ref(0)
+// 从活动里去建优惠时，活动那张表先收着，也要存
+useAutoDraft('activity', act, { keep: () => actDirty.value || (fromAct.value && disOpen.value), id: () => actEditing.value, sent: actSent })
+useAutoDraft('discount', dis, { keep: () => disDirty.value, id: () => disEditing.value, sent: disSent })
 
 const confirm = ref<{ kind: 'activity' | 'discount'; id: string | number; name: string; skus?: number } | null>(null)
 // 名称会出现在弹窗标题里
@@ -443,8 +458,23 @@ async function remove() {
 }
 
 useDrafts(load, () => {
-  const a = takeDraft<typeof act>('activity')
-  const d = takeDraft<typeof dis>('discount')
+  let a = takeDraft<typeof act>('activity')
+  let d = takeDraft<typeof dis>('discount')
+  // 上次点了保存没等到结果，其实已经建好了：不再打开那张表，免得建出两份
+  const actName = a?.form.activityName.trim()
+  if (a?.sent && a.id === null && sameName(activities.value.map((x) => x.activity_name), actName!) >= a.sent) {
+    toast(`活动“${actName}”已经创建好了`)
+    a = null
+  }
+  const disName = d?.form.discountName.trim()
+  const twins = discounts.value.filter((x) => x.discount_name.trim() === disName)
+  const made = d?.sent && d.id === null && twins.length >= d.sent ? twins.reduce((x, y) => (Number(y.discount_id) > Number(x.discount_id) ? y : x)) : undefined
+  if (made) {
+    toast(`优惠“${disName}”已经创建好了`)
+    // 本来就是为这个活动建的
+    if (a) a.form.discountId = made.discount_id
+    d = null
+  }
   if (a) {
     actEditing.value = a.id as number | null
     Object.assign(act, a.form)
