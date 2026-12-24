@@ -39,7 +39,7 @@ let trail: { y: number; at: number }[] = []
 
 function onDragStart(e: PointerEvent) {
   if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
-  if (!window.matchMedia('(max-width: 35em)').matches) return
+  if (!window.matchMedia('(max-width: 560px)').matches) return
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   dragging.value = true
   dragStart = e.clientY
@@ -217,7 +217,8 @@ onBeforeUnmount(() => {
 
 .panel {
   position: relative;
-  width: min(460px, 100%);
+  /* 460px，跟着字号放宽 */
+  width: min(28.75rem, 100%);
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
@@ -239,8 +240,9 @@ onBeforeUnmount(() => {
   margin-bottom: 16px;
 }
 
+/* 小屏上字号调得很大时，标题仍写在一行 */
 .head h2 {
-  font-size: 2rem;
+  font-size: min(2rem, 11.5vw);
 }
 
 .close {
@@ -280,7 +282,7 @@ onBeforeUnmount(() => {
   flex: 1 1 160px;
 }
 
-@media (max-width: 35em) {
+@media (max-width: 560px) {
   .overlay {
     align-items: end;
     padding: 0;
@@ -323,12 +325,32 @@ onBeforeUnmount(() => {
   }
 }
 
-/* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
-@media (min-width: 35.0625em) and (max-height: 500px) {
+/* 字号调得很大、一屏放不下时，按钮也吸在底部 */
+@media (max-width: 17.4em) and (max-height: 900px) {
   .panel {
-    max-width: 600px;
+    padding-bottom: 0;
+  }
+  .actions {
+    gap: 8px;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 12px -20px 0;
+    padding: 12px 20px max(14px, env(safe-area-inset-bottom));
+    background: var(--card);
+    box-shadow: 0 -1px 0 var(--line);
+  }
+}
+
+/* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
+@media (min-width: 561px) and (max-height: 500px) {
+  .panel {
+    max-width: max(600px, 37.5rem);
     width: 100%;
     padding-bottom: 0;
+  }
+  .head h2 {
+    font-size: min(2rem, 38px);
   }
   .actions :deep(.btn) {
     flex: 1 1 auto;
@@ -349,7 +371,7 @@ onBeforeUnmount(() => {
 }
 
 /* 最矮的横屏：标题和上下边距再收一收，规则那两行不被按钮盖住 */
-@media (min-width: 35.0625em) and (max-height: 350px) {
+@media (min-width: 561px) and (max-height: 350px) {
   .overlay {
     padding-block: 8px;
   }
@@ -389,7 +411,7 @@ onBeforeUnmount(() => {
   transform: translateY(16px);
 }
 
-@media (max-width: 35em) {
+@media (max-width: 560px) {
   .modal-enter-from .panel,
   .modal-leave-to .panel {
     transform: translateY(100%);
