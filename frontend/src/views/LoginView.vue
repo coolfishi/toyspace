@@ -64,11 +64,14 @@ async function demoLogin() {
 // 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
 const touch = !!window.matchMedia?.('(pointer: coarse)').matches
 const inWechat = isWechat() && touch
+const OPEN = '打开微信'
+/** 手机浏览器：点一下直接切到微信。平板上多半没装，不给 */
+const canOpenWechat = touch && !inWechat && Math.min(window.screen.width, window.screen.height) < 600
 const steps = inWechat
   ? ['长按二维码，选“识别图中二维码”', '回到这个页面，会自动登录']
   : touch
     ? // 手机上没法扫自己的屏幕
-      ['截屏，存下这个二维码', '打开微信“扫一扫”，从相册选这张截图', '回到这里，会自动登录']
+      ['截屏，存下这个二维码', '打开微信，用“扫一扫”从相册选这张截图', '回到这里，会自动登录']
     : ['打开手机微信“扫一扫”', '扫上面的二维码', '网页会自动登录']
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
@@ -248,7 +251,10 @@ onBeforeUnmount(() => {
           <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
           <div class="qr-tip">
             <ol class="steps">
-              <li v-for="step in steps" :key="step">{{ step }}</li>
+              <li v-for="step in steps" :key="step">
+                <span v-if="canOpenWechat && step.startsWith(OPEN)"><a href="weixin://" class="swap">{{ OPEN }}</a>{{ step.slice(OPEN.length) }}</span>
+                <template v-else>{{ step }}</template>
+              </li>
             </ol>
             <p class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
           </div>
@@ -426,6 +432,11 @@ h1 {
   gap: 8px;
   align-items: start;
   counter-increment: step;
+}
+
+.steps .swap {
+  margin-left: 0;
+  font-weight: 700;
 }
 
 .steps li::before {
