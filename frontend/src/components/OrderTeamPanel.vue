@@ -42,7 +42,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 </script>
 
 <template>
-  <div class="panel" :class="`state-${state}`">
+  <div class="panel" :class="[`state-${state}`, { soon: state === 'open' && endsSoon(remaining) }]">
     <p class="headline">
       <template v-if="state === 'done'">
         <strong>已成团</strong>，{{ team.targetCount }} 人全部付款
@@ -59,8 +59,9 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         />
       </template>
       <template v-else>
-        <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，<span class="keep">还差 <strong class="num">{{ left }}</strong> 人，</span
-        ><span class="keep"
+        <!-- 只说最要紧的两件事；付了几人写在上面的状态行里 -->
+        <span><strong class="keep">还差 <span class="num">{{ left }}</span> 人</strong>{{ mePaid ? '' : '（含你）' }}</span>
+        <span class="keep"
           >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
           <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
@@ -140,6 +141,22 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .headline strong {
   color: var(--violet);
+}
+
+.state-open .headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.state-open .headline strong {
+  font-size: var(--t-lg);
+}
+
+/* 半小时内到期：整块换暖色，不只是倒计时变红 */
+.panel.soon {
+  background: var(--warn-bg);
 }
 
 .state-done .headline strong {
@@ -479,6 +496,13 @@ button.vacant .who {
   .members:nth-last-child(2):not(.many) + .foot {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+}
+/* 字号调得很大：座位横着排满一行，邀请按钮放下面，不把座位挤成一列 */
+@media (max-width: 17.4em) {
+  .members,
+  .members + .call {
+    grid-column: 1 / -1;
   }
 }
 </style>
