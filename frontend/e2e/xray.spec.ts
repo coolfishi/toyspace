@@ -39,6 +39,9 @@ test('透视模式：?xray=1 打开，下单链路逐步出现在面板里，可
   await expect(dialog.getByRole('button', { name: '邀请朋友' })).toBeVisible()
   await dialog.getByRole('button', { name: '关闭' }).click()
   await expect(dialog).toBeHidden()
+  // 已经在等人的团：页面主推邀请朋友，开团退到次要位置
+  await expect(page.locator('.buy .btn-primary')).toHaveText(/邀请朋友，还差 \d+ 人/)
+  await expect(page.locator('.buy').getByRole('button', { name: /再开一团/ })).toBeVisible()
   await page.getByRole('button', { name: '关闭透视模式' }).click()
   await expect(panel).toBeHidden()
   await expect(page.getByRole('button', { name: '规则树试算' })).toBeHidden()

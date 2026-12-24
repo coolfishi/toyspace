@@ -164,9 +164,19 @@ const wantedTeam = computed(() => {
   if (!wantedId.value) return undefined
   return (market.value?.teams ?? publicTeams.value ?? []).find((t) => t.teamId === wantedId.value)
 })
+/** 自己正在等人的团：这一页最该做的是喊朋友来，不是再开一个。想看的那个优先 */
+const ownTeam = computed(() => {
+  if (state.value !== 'ready') return undefined
+  const waiting = (market.value?.teams ?? []).filter((t) => t.isMine && t.validEndTime > now.value && t.lockCount < t.targetCount)
+  return waiting.find((t) => t.teamId === wantedId.value) ?? waiting[0]
+})
+const inviteMore = (t: Team) => invite(props.goodsId, t.teamId, { ...t, price: market.value?.payPrice })
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
 const inviteState = computed(() => {
-  if (!wantedId.value || wantedTeam.value?.isMine || joinedId.value === wantedId.value) return null
+  if (!wantedId.value) return null
+  // 点开的是自己已经在的团：说清楚，不让人再下一单
+  if (wantedTeam.value?.isMine) return invitedId.value && ownTeam.value?.teamId === wantedId.value ? 'mine' : null
+  if (joinedId.value === wantedId.value) return null
   // 没加载出来也要让人知道是朋友喊来的
   if (state.value === 'error') return invitedId.value ? 'unknown' : null
   if (state.value !== 'ready' && state.value !== 'login') return null
@@ -553,6 +563,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <span :class="{ soon: endsSoon(wantedTeam.validEndTime - now) }">{{ endsSoon(wantedTeam.validEndTime - now) ? '快结束' : '剩余' }} <time class="num">{{ formatCountdown(wantedTeam.validEndTime - now) }}</time></span>
         </span>
       </p>
+      <p v-else-if="inviteState === 'mine' && ownTeam">
+        <span class="from">你已经在这个团里了</span>
+        <strong>还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人</strong>
+        <span class="when">
+          <span :class="{ soon: endsSoon(ownTeam.validEndTime - now) }">{{ endsSoon(ownTeam.validEndTime - now) ? '快结束' : '剩余' }} <time class="num">{{ formatCountdown(ownTeam.validEndTime - now) }}</time></span>
+        </span>
+      </p>
       <p v-else-if="inviteState === 'unknown'">
         <strong>朋友喊你来拼团</strong>
         <span>{{ state === 'error' ? '这个团的情况没加载出来，重新加载看看。' : '登录后就能看到这个团还差几人。' }}</span>
@@ -563,6 +580,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </p>
       <!-- 五人以内画座位，一眼看到自己补哪个位置 -->
       <SeatRow v-if="inviteTeam && inviteTeam.targetCount <= 5" class="invite-seats" :class="{ many: inviteTeam.targetCount > 3 }" :total="inviteTeam.targetCount" :filled="inviteTeam.lockCount" :you="inviteTeam.lockCount + 1" />
+      <SeatRow v-if="inviteState === 'mine' && ownTeam && ownTeam.targetCount <= 5" class="invite-seats" :class="{ many: ownTeam.targetCount > 3 }" :total="ownTeam.targetCount" :filled="ownTeam.lockCount" />
+      <button v-if="inviteState === 'mine' && ownTeam" type="button" class="btn btn-primary btn-small" @click="inviteMore(ownTeam)">邀请朋友</button>
       <button v-if="inviteState === 'gone' && otherTeams" type="button" class="btn btn-secondary btn-small see-teams" @click="seeTeams">看别的团</button>
       <button
         v-if="inviteState === 'open'"
@@ -665,17 +684,20 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
-            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="inviteTeam ? inviteTeam.lockCount : 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
+            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(inviteTeam ?? ownTeam)?.lockCount ?? 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
-          <div class="actions" :class="{ invited: inviteTeam }">
+          <div class="actions" :class="{ invited: inviteTeam || ownTeam }">
+            <button v-if="!inviteTeam && ownTeam" type="button" class="btn btn-primary join" @click="inviteMore(ownTeam)">
+              邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人
+            </button>
             <button v-if="inviteTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
               加入朋友的团 ¥{{ formatPrice(market.payPrice) }}
             </button>
             <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
               单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
-            <button type="button" class="btn" :class="inviteTeam ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
-              发起拼团 ¥{{ formatPrice(market.payPrice) }}
+            <button type="button" class="btn" :class="inviteTeam || ownTeam ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
+              {{ ownTeam ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
             </button>
           </div>
           <p class="xray-line">
@@ -713,7 +735,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :busy="checkoutOpen"
                 :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
-                @invite="invite(product.id, $event.teamId, { ...$event, price: market?.payPrice })"
+                @invite="inviteMore($event)"
               />
             </ul>
             <p v-else class="empty-teams">还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。</p>
@@ -790,6 +812,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </div>
       <button v-if="loginToJoin" type="button" class="btn btn-primary" @click="loginThenJoin">登录后加入朋友的团</button>
       <button v-else-if="inviteTeam && market" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">加入朋友的团 ¥{{ formatPrice(market.payPrice) }}</button>
+      <button v-else-if="ownTeam" type="button" class="btn btn-primary" @click="inviteMore(ownTeam)">邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人</button>
       <template v-else-if="state === 'ready' && market">
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ formatPrice(market.originalPrice) }}
@@ -896,6 +919,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 .invite.open,
+.invite.mine,
 .invite.unknown {
   background: var(--sticker);
 }
@@ -914,7 +938,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   font-size: var(--t-sm);
 }
 
-.invite.open strong {
+.invite.open strong,
+.invite.mine strong {
   font-size: 1.25rem;
   line-height: 1.35;
 }
