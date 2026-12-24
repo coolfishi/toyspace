@@ -2,7 +2,7 @@
 import { useBackOnline } from '@/composables/useBackOnline'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
@@ -26,32 +26,38 @@ const router = useRouter()
 const now = useNow()
 const session = useSessionStore()
 
-const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
-const category = ref<CategoryId | 'all'>(
-  categories.some((c) => c.id === route.query.c) ? (route.query.c as CategoryId) : 'all',
-)
+const textOf = (q: LocationQuery) => (typeof q.q === 'string' ? q.q : '')
+const categoryOf = (q: LocationQuery) => categories.find((c) => c.id === q.c)?.id ?? 'all'
+const query = ref(textOf(route.query))
+const category = ref<CategoryId | 'all'>(categoryOf(route.query))
 const results = computed(() => filterProducts(products, query.value, category.value))
 
 // 每个分类在当前搜索词下有几件
 const countOf = (c: CategoryId | 'all') => filterProducts(products, query.value, c).length
 
 // 筛选条件写回地址栏，刷新和返回时保留
-watch([query, category], ([q, c]) => {
-  router.replace({
+/** 正在写的有几次：这时地址落后于输入框，不能反过来盖掉刚打的字 */
+let writing = 0
+watch([query, category], async ([q, c]) => {
+  // 是地址变了带过来的：不用写回，再写一次会把返回时恢复的位置冲掉
+  if (!writing && q.trim() === textOf(route.query) && c === categoryOf(route.query)) return
+  writing += 1
+  await router.replace({
     query: { ...(q.trim() ? { q: q.trim() } : {}), ...(c !== 'all' ? { c } : {}) },
     hash: route.hash,
     // 告诉路由这是筛选，不要滚回顶部
     state: { filtering: true },
   })
+  writing -= 1
 })
 
-// 从导航点“首页”等途径换了地址：筛选跟着地址走
+// 从导航点“首页”、又返回等途径换了地址：筛选跟着地址走
 watch(
   () => route.query,
   (q) => {
-    if (route.name !== 'home' || window.history.state?.filtering) return
-    query.value = typeof q.q === 'string' ? q.q : ''
-    category.value = categories.some((c) => c.id === q.c) ? (q.c as CategoryId) : 'all'
+    if (route.name !== 'home' || writing) return
+    if (textOf(q) !== query.value.trim()) query.value = textOf(q)
+    category.value = categoryOf(q)
   },
 )
 
