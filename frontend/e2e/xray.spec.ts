@@ -27,6 +27,9 @@ test('透视模式：?xray=1 打开，下单链路逐步出现在面板里，可
   const lock = panel.getByRole('listitem').filter({ has: page.getByRole('button', { name: /拼团锁单/ }) })
   await expect(lock.getByText('TeamStockOccupyRuleFilter', { exact: true })).toBeVisible()
 
+  // 换到收银台后的 400 毫秒内点击会被防连点挡掉，脚本点得比人快，等过这一下
+  await expect(dialog.getByRole('button', { name: /确认支付/ })).toBeVisible()
+  await page.waitForTimeout(500)
   await dialog.getByRole('button', { name: /确认支付/ }).click()
   await expect(panel.getByRole('button', { name: /付款到账/ })).toBeVisible()
   await expect(panel.locator('[aria-current="step"]')).toHaveText(/结算/)

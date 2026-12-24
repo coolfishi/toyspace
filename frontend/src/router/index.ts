@@ -11,7 +11,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
   const router = createRouter({
     history,
     routes: [
-      { path: '/', name: 'home', component: () => import('@/views/HomeView.vue'), meta: { title: '精选' } },
+      { path: '/', name: 'home', component: () => import('@/views/HomeView.vue') },
       {
         path: '/products/:goodsId',
         name: 'product',

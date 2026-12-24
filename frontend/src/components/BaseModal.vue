@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 import { useBackClose } from '@/router/backClose'
 import { shielded } from '@/router/doubleTap'
+import { rememberFocus, type FocusBack } from '@/utils/focusBack'
 
 const props = withDefaults(
   defineProps<{
@@ -16,7 +17,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
-let restoreTarget: HTMLElement | null = null
+let focusBack: FocusBack | null = null
 
 const focusableSelector =
   'a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -105,7 +106,7 @@ watch(
     if (open) {
       dragY.value = 0
       dragging.value = false
-      restoreTarget = document.activeElement as HTMLElement | null
+      focusBack = rememberFocus()
       document.body.style.overflow = 'hidden'
       await nextTick()
       const preferred = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
@@ -114,9 +115,8 @@ watch(
       if (panel.value) panel.value.scrollTop = 0
     } else {
       document.body.style.overflow = ''
-      // 关闭后焦点回到触发按钮
-      if (restoreTarget && document.contains(restoreTarget)) restoreTarget.focus()
-      restoreTarget = null
+      focusBack?.restore()
+      focusBack = null
     }
   },
   { immediate: true },

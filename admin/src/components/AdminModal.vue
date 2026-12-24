@@ -2,12 +2,13 @@
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 import { useBackClose } from '@/router/backClose'
 import { shielded } from '@/router/doubleTap'
+import { rememberFocus, type FocusBack } from '@/focusBack'
 
 const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean; /** 填过还没保存：误点外面、按 Esc 时先问一句 */ dirty?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
-let restore: HTMLElement | null = null
+let focusBack: FocusBack | null = null
 
 const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
 
@@ -78,7 +79,7 @@ watch(
     asking.value = false
     shielded()
     if (open) {
-      restore = document.activeElement as HTMLElement | null
+      focusBack = rememberFocus()
       await nextTick()
       window.visualViewport?.addEventListener('resize', fitKeyboard)
       window.visualViewport?.addEventListener('scroll', fitKeyboard)
@@ -89,7 +90,8 @@ watch(
       else first?.focus()
     } else {
       unfit()
-      if (restore && document.contains(restore)) restore.focus()
+      focusBack?.restore()
+      focusBack = null
     }
   },
 )
