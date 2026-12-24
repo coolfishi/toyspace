@@ -11,6 +11,7 @@ import OrderNo from '@/components/OrderNo.vue'
 import OrderTeamPanel from '@/components/OrderTeamPanel.vue'
 import { useInvite } from '@/composables/useInvite'
 import PriceTag from '@/components/PriceTag.vue'
+import ResultBar from '@/components/ResultBar.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
@@ -101,7 +102,7 @@ const paid = computed(() => {
   if (!paidOrder.value) return null
   const o = orders.value.find((x) => x.orderId === paidOrder.value?.orderId) ?? paidOrder.value
   const r = payOutcome(o, clock.value)
-  return { ...r, title: r.title === '支付完成' ? '付款成功' : r.title, order: o }
+  return { ...r, order: o }
 })
 // 支付页是新开的窗口，付完可以直接关掉
 const inPayWindow = window.name === PAY_WINDOW
@@ -616,49 +617,44 @@ onMounted(async () => {
       <button type="button" class="btn btn-quiet" @click="stopWaiting">不再等待</button>
     </div>
 
-    <div v-if="paid" class="pending paid" :class="[paid.tone, paid.waiting ? 'asking' : 'solo']" role="status">
-      <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">
-        <circle cx="24" cy="24" r="22" fill="currentColor" />
-        <path :d="paid.tone === 'success' ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
-      <p>
-        <!-- 还差几人最要紧，和付款成功写在同一句里 -->
-        <strong>{{ paid.title }}{{ paid.lead ? `，${paid.lead}` : '' }}</strong><br />
-        {{ paid.detail }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
-      </p>
-      <div class="paid-acts">
+    <ResultBar v-if="paid" :tone="paid.tone" @close="paidOrder = null">
+      <!-- 还差几人最要紧，和付款成功写在同一句里 -->
+      <strong>{{ paid.title }}{{ paid.lead ? `，${paid.lead}` : '' }}</strong><br />
+      {{ paid.detail }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
+      <template v-if="paid.waiting && paid.order.team && paid.order.productId" #action>
         <button
-          v-if="paid.waiting && paid.order.team && paid.order.productId"
           type="button"
           class="btn btn-primary btn-small"
           @click="invite(paid.order.productId, paid.order.team.teamId, { ...paid.order.team, price: paid.order.payAmount })"
         >
           邀请朋友
         </button>
-        <button type="button" class="btn btn-quiet" @click="paidOrder = null">知道了</button>
-      </div>
-    </div>
+      </template>
+      <template v-else-if="paid.tone === 'closed' && thumbOf(paid.order)" #action>
+        <RouterLink :to="`/products/${paid.order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
+      </template>
+    </ResultBar>
 
-    <div v-if="news.length && state === 'ready'" class="pending paid" :class="news.some((n) => n.good) ? 'success' : 'closed'" role="status">
-      <svg viewBox="0 0 48 48" width="36" height="36" aria-hidden="true">
-        <circle cx="24" cy="24" r="22" fill="currentColor" />
-        <path :d="news.some((n) => n.good) ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-      </svg>
-      <p v-if="news.length === 1">
-        <strong>{{ news[0].title }}</strong><br />
-        “{{ titleOf(news[0].order).name }}”{{ news[0].detail }}
-      </p>
-      <div v-else class="news">
-        <strong>{{ news.length }} 笔订单有结果了</strong>
-        <ul>
-          <li v-for="n in news" :key="n.order.orderId">“{{ titleOf(n.order).name }}”{{ n.title }}</li>
-        </ul>
-      </div>
-      <div class="paid-acts">
-        <RouterLink v-if="news.length === 1 && !news[0].good && thumbOf(news[0].order)" :to="`/products/${news[0].order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
-        <button type="button" class="btn btn-quiet" @click="newsIds = []">知道了</button>
-      </div>
-    </div>
+    <ResultBar v-if="news.length === 1 && state === 'ready'" :tone="news[0].good ? 'success' : 'closed'" @close="newsIds = []">
+      <strong>{{ news[0].title }}</strong><br />
+      “{{ titleOf(news[0].order).name }}”{{ news[0].detail }}
+      <template v-if="!news[0].good && thumbOf(news[0].order)" #action>
+        <RouterLink :to="`/products/${news[0].order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
+      </template>
+    </ResultBar>
+    <!-- 好几笔：有成有退，逐笔标出来，不用一个对勾盖过去 -->
+    <ResultBar v-else-if="news.length && state === 'ready'" :tone="news.every((n) => n.good) ? 'success' : 'closed'" :icon="false" @close="newsIds = []">
+      <strong>{{ news.length }} 笔订单有结果了</strong>
+      <ul class="news">
+        <li v-for="n in news" :key="n.order.orderId">
+          <svg :class="{ good: n.good }" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+            <circle cx="24" cy="24" r="22" fill="currentColor" />
+            <path :d="n.good ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <span><b>{{ titleOf(n.order).name }}</b> {{ n.title }}</span>
+        </li>
+      </ul>
+    </ResultBar>
 
     <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
     <StateBlock
@@ -851,15 +847,29 @@ h1 {
 }
 
 .news {
-  flex: 1 1 140px;
-  min-width: 0;
-  color: var(--ink);
-}
-
-.news ul {
-  margin: 2px 0 0;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
+}
+
+.news li {
+  display: flex;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.news svg {
+  flex: none;
+  margin-top: 0.15em;
+  color: var(--graphite);
+}
+
+.news svg.good {
+  color: var(--ok);
+}
+
+.news b {
+  margin-right: 4px;
 }
 
 .pending p {
@@ -867,57 +877,8 @@ h1 {
   color: var(--ink);
 }
 
-.pending.paid {
-  background: var(--ok-bg);
-  color: var(--ok);
-}
-
-.pending.paid.closed {
-  background: var(--card);
-  color: var(--graphite);
-}
-
-.pending.paid strong {
-  font-size: 1.125rem;
-  font-weight: 900;
-}
-
-.pending > .btn,
-.paid-acts {
+.pending > .btn {
   margin-left: auto;
-}
-
-.paid-acts {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-@media (min-width: 360px) and (max-width: 30em) {
-  /* 只有“知道了”时放在同一行，不单占一行 */
-  .paid.solo {
-    flex-wrap: nowrap;
-  }
-  .paid.solo p {
-    flex-basis: 0;
-    min-width: 0;
-  }
-  .paid.solo svg,
-  .paid.solo .paid-acts {
-    flex: none;
-  }
-  .paid.solo .btn-quiet {
-    padding-inline: 4px;
-  }
-}
-@media (max-width: 30em) {
-  /* 邀请朋友是付完款最该做的事，占满一行好点 */
-  .paid.asking .paid-acts {
-    flex: 1 1 100%;
-  }
-  .paid-acts .btn-primary {
-    flex: 1;
-  }
 }
 
 /* 和首页的分类筛选同一种样子 */

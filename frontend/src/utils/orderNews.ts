@@ -1,6 +1,6 @@
 import { appConfig } from '@/config/env'
 import type { Order, OrderStatus } from '@/types'
-import { isRefunded } from './format'
+import { isRefunded, refundedByTeam, refundLine } from './format'
 
 /** 上次看到时还没出结果的订单：在等成团，或者在等退款 */
 export type Awaited = Record<string, OrderStatus>
@@ -34,13 +34,11 @@ export function nextAwaited(before: Awaited, orders: Order[]): Awaited {
   return Object.fromEntries([...waiting.map((o) => [o.orderId, o.status] as const), ...rest].slice(0, KEEP))
 }
 
-const byTeam = (o: Order) => /到期|结束/.test(o.closeReason ?? '')
-
 /** 等到结果的订单。away 表示离开期间变的：自己申请的退款到账也要说（停在页面上时另有提示） */
 export function settledSince(before: Awaited, orders: Order[], away: boolean): Order[] {
   return orders.filter((o) => {
     const was = before[o.orderId]
-    if (was === 'PAY_SUCCESS') return o.status === 'DEAL_DONE' || (o.status === 'WAIT_REFUND' && byTeam(o)) || (isRefunded(o) && (away || byTeam(o)))
+    if (was === 'PAY_SUCCESS') return o.status === 'DEAL_DONE' || (o.status === 'WAIT_REFUND' && refundedByTeam(o)) || (isRefunded(o) && (away || refundedByTeam(o)))
     return was === 'WAIT_REFUND' && away && isRefunded(o)
   })
 }
@@ -53,7 +51,5 @@ export interface NewsLine {
 
 export function newsLine(o: Order): NewsLine {
   if (o.status === 'DEAL_DONE') return { good: true, title: '拼团成功', detail: '人已凑齐，等待发货。' }
-  const why = byTeam(o) ? '拼团没凑齐，' : ''
-  if (o.status === 'WAIT_REFUND') return { good: false, title: '正在退款', detail: `${why}付的钱正在原路退回。` }
-  return { good: false, title: '已退款', detail: `${why}付的钱已原路退回。` }
+  return { good: false, ...refundLine(o) }
 }

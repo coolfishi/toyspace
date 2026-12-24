@@ -102,3 +102,14 @@ export function canRefund(order: Order): boolean {
 export function groupDigits(n: number | string): string {
   return String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 }
+
+/** 拼团没凑齐退的，不是买家自己申请的 */
+export const refundedByTeam = (o: Order) => /到期|结束/.test(o.closeReason ?? '')
+
+/** 退款怎么说：付款结果和订单提示用同一套 */
+export function refundLine(o: Order): { title: string; detail: string } {
+  const why = refundedByTeam(o) ? '没凑齐，' : ''
+  const money = o.payAmount > 0 ? `付的 ¥${formatPrice(o.payAmount)} ` : '付的钱'
+  if (o.status === 'WAIT_REFUND') return { title: `${why}正在退款`, detail: `${money}正在原路退回，到账后订单状态会更新。` }
+  return { title: `${why}已退款`, detail: `${money}已原路退回。` }
+}

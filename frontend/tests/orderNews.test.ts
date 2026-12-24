@@ -31,8 +31,8 @@ describe('等到结果的订单', () => {
 
   it('说法跟着订单走，不把自己退的说成没凑齐', () => {
     expect(newsLine(order('1', 'DEAL_DONE'))).toMatchObject({ good: true, title: '拼团成功' })
-    expect(newsLine(order('1', 'WAIT_REFUND', { closeReason: EXPIRED })).detail).toBe('拼团没凑齐，付的钱正在原路退回。')
-    expect(newsLine(order('1', 'CLOSE', { closeReason: '已退款' })).detail).toBe('付的钱已原路退回。')
+    expect(newsLine(order('1', 'WAIT_REFUND', { closeReason: EXPIRED }))).toMatchObject({ title: '没凑齐，正在退款', detail: '付的 ¥1 正在原路退回，到账后订单状态会更新。' })
+    expect(newsLine(order('1', 'CLOSE', { closeReason: '已退款' })).detail).toBe('付的 ¥1 已原路退回。')
   })
 
   it('存的内容坏了当没有', () => {
