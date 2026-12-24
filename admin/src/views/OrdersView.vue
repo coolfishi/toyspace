@@ -196,8 +196,11 @@ useQueryChange(() => {
               <GoodsThumb :id="o.product_id" />
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
-              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="wait(o)?.text || orderView(o).note">，<span class="why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span></template><span v-else-if="awaited(o)" class="hold" aria-hidden="true">，<span class="why">{{ FILLER }}</span></span></span>
+              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}</span>
               <Badge class="feed-state" :tone="orderView(o).tone" :label="orderView(o).label" />
+              <!-- 在等什么、为什么关闭，单独一行写全 -->
+              <span v-if="wait(o)?.text || orderView(o).note" class="feed-sub why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span>
+              <span v-else-if="awaited(o)" class="feed-sub why hold" aria-hidden="true">{{ FILLER }}</span>
               <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
             </RouterLink>
           </li>
@@ -321,9 +324,10 @@ useQueryChange(() => {
 .mid .note {
   min-width: 7em;
 }
-/* 放不下就整句换行，不从词中间断开 */
+/* 跟商品名对齐，用到右边沿 */
 .why {
-  display: inline-block;
+  grid-column: 2 / -1;
+  margin-top: -2px;
 }
 .hold {
   visibility: hidden;
