@@ -386,7 +386,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 }
 
 /* 字号调大后名字会折行、占满整行：贴纸挪到照片下沿，不挡名字（贴纸按照片那一格定位） */
-@container (max-width: 6.2em) {
+@container (max-width: 5.45em) {
   .nameplate {
     padding-right: 6px;
   }
