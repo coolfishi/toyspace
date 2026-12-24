@@ -12,7 +12,7 @@ import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
 import { activityAlerts, type ActivityLike } from '@/activityStatus'
 import { buyerImpact } from '@/switches'
-import { findStuck, type Stuck } from '@/stuckOrders'
+import { findOwed, findStuck, type Owed, type Stuck } from '@/stuckOrders'
 import { about } from '@/orderWait'
 import { usePhone } from '@/media'
 import { restoreTodoSpace, saveTodoSpace } from '@/todoSpace'
@@ -48,11 +48,13 @@ const stuck = ref<Stuck | null>(null)
 /** 查完之前，“需要处理”先留着上次的高度，晚到的一行不会把下面的往下推 */
 const checked = ref(false)
 const topTodo = ref<InstanceType<typeof OverviewTodo> | null>(null)
-const checkStuck = () =>
-  findStuck(api)
-    .then((r) => (stuck.value = r))
-    .catch(() => undefined)
-    .then(() => (checked.value = true))
+/** 退款处理中的一共多少钱、最久的等了多久 */
+const owed = ref<Owed | null>(null)
+const checkStuck = (refunds: number) =>
+  Promise.all([
+    findStuck(api).then((r) => (stuck.value = r), () => undefined),
+    refunds ? findOwed(api).then((r) => (owed.value = r), () => undefined) : (owed.value = null),
+  ]).then(() => (checked.value = true))
 // 查完以后才记；字体晚到、转屏会改变折行，跟着实际高度更新
 let sized: ResizeObserver | undefined
 /** 平板上会被旁边的卡片撑高，只记内容自己要的高度：各行一样高，按最高的一行算（OverviewTodo 的行距和留白） */
@@ -77,12 +79,18 @@ onBeforeUnmount(() => sized?.disconnect())
 /** 只有一笔就直接看它的链路，多笔去列表里找标出来的 */
 const oneOr = (ids: string[], path: string, status: string) => (ids.length === 1 ? { path: '/trace', query: { orderId: ids[0] } } : { path, query: { status } })
 
+const owedNote = (n: number) => {
+  const o = owed.value
+  if (!n || !o) return undefined
+  return [o.since && `${n > 1 ? '最久的' : ''}付款已 ${about(o.since, new Date())}`, `${n > 1 ? '共 ' : ''}${fmtMoney(o.amount)}`].filter(Boolean).join('，')
+}
+
 /** 商品买不了的，页面顶上已经整条提醒时，这里不再重复 */
 const todos = computed<Todo[]>(() => {
   const d = data.value
   if (!d) return []
   const list: Todo[] = [
-    { key: 'refund', label: '退款处理中的订单', count: d.pendingRefunds, to: { path: '/orders', query: { status: 'WAIT_REFUND' } } },
+    { key: 'refund', label: '退款处理中的订单', note: owedNote(d.pendingRefunds), count: d.pendingRefunds, to: { path: '/orders', query: { status: 'WAIT_REFUND' } } },
     { key: 'notify', label: '发送失败的通知', count: d.failedNotifies, to: { path: '/notify', query: { status: '3' } } },
   ]
   const s = stuck.value
@@ -112,7 +120,7 @@ const { loading, error, load } = useLoader(
     steps.value = activities && discounts && setupSteps({ skus: d.skuCount, activities: activities.length, discounts: discounts.length })
     plan.value = activities && activityAlerts(activities, d.skuCount, Date.now())
     recent.value?.refresh()
-    void checkStuck()
+    void checkStuck(d.pendingRefunds)
   },
   { every: 60_000, cacheKey: () => 'overview' },
 )
@@ -157,8 +165,8 @@ function dccView(d: Overview['dcc'][number]): { text: string; tone?: Tone } {
     return { text: items.join('、') || '无' }
   }
   const on = d.value === d.on
-  // 降级开着是异常状态，其余开关开着是正常
-  const tone = d.key === 'downgradeSwitch' ? (on ? 'danger' : 'muted') : on ? 'ok' : 'muted'
+  // 降级开着是异常状态；其余开关开着是正常，关着要留意
+  const tone = d.key === 'downgradeSwitch' ? (on ? 'danger' : 'muted') : on ? 'ok' : 'warn'
   return { text: on ? '已开启' : '已关闭', tone }
 }
 /** 切量没放满，多半是灰度时忘了调回来 */
@@ -168,6 +176,15 @@ const alerted = computed(() => {
   const d = data.value
   return !!d && (downgraded.value || !!cut.value || !d.integrations.alipay || !d.integrations.wechat || !d.skuCount || !!plan.value?.none)
 })
+/** 接入和开关里不对劲的有几项。都正常时手机上收成一行，不占大半屏 */
+const odd = computed(() => {
+  const d = data.value
+  if (!d) return 0
+  const off = d.dcc.filter((x) => (x.kind === 'switch' ? (x.key === 'downgradeSwitch') === (x.value === x.on) : !!buyerImpact(x, x.value)))
+  return off.length + Number(!d.integrations.wechat) + Number(!d.integrations.alipay)
+})
+const setupToggled = ref(false)
+const setupOpen = computed(() => !phone.value || !!odd.value !== setupToggled.value)
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
 
 // 导航上的待办数和这里的“需要处理”是同一份
@@ -249,8 +266,14 @@ onMounted(load)
       </div>
 
       <section class="attention setup" aria-labelledby="int-title">
-        <h2 id="int-title">接入状态</h2>
-        <ul :style="{ '--rows': 2 + data.dcc.length }">
+        <h2 id="int-title" :class="{ fold: phone }">
+          <template v-if="!phone">接入状态</template>
+          <button v-else type="button" :aria-expanded="setupOpen" aria-controls="int-list" @click="setupToggled = !setupToggled">
+            接入状态
+            <span class="sum-up" :class="{ odd }">{{ odd ? `${odd} 项要留意` : '都正常' }}</span>
+          </button>
+        </h2>
+        <ul v-show="setupOpen" id="int-list" :style="{ '--rows': 2 + data.dcc.length }">
           <li>
             <span>微信扫码登录</span>
             <Badge :tone="data.integrations.wechat ? 'ok' : 'warn'" :label="data.integrations.wechat ? '已配置' : '未配置'" />
@@ -573,6 +596,54 @@ code {
   }
   .columns {
     grid-template-columns: 1fr;
+  }
+  /* 和上面的“需要处理”、数字卡片左右对齐 */
+  .attention {
+    padding: 14px 16px 4px;
+  }
+  .attention .row {
+    margin-inline: -16px;
+    padding-inline: 16px 18px;
+  }
+  .fold {
+    margin: -14px -16px -4px;
+  }
+  .fold button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 18px 6px 16px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .fold button::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid var(--graphite);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .fold [aria-expanded='true']::after {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .sum-up {
+    margin-left: auto;
+    color: var(--ok);
+    font-family: var(--font-body, sans-serif);
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  .sum-up.odd {
+    color: var(--warn);
   }
   .columns > .stack {
     grid-template-rows: auto;

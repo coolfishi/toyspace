@@ -287,6 +287,15 @@ i {
   .today {
     min-height: 243px;
   }
+  /* 接入状态平时收成一行 */
+  .overview .setup {
+    min-height: 56px;
+    padding-block: 0;
+    justify-content: center;
+  }
+  .setup i:not(.title) {
+    display: none;
+  }
 }
 
 /* 平板竖着放不下一行说明时，数字卡片高一些 */

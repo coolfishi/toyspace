@@ -49,3 +49,15 @@ export async function findStuck(get: Get, now = new Date()): Promise<Stuck> {
     partial: orders.total > orders.list.length || unknown.length > ONE_BY_ONE,
   }
 }
+
+/** 还没退出去的一共多少钱、最早一笔是什么时候付的：只有笔数看不出急不急。太多没查全就不说 */
+export interface Owed {
+  amount: number
+  since: string | null
+}
+export async function findOwed(get: Get): Promise<Owed | null> {
+  const { list, total } = await get<Page<Row>>(`/orders?${new URLSearchParams({ page: '1', pageSize: String(RECENT), status: 'WAIT_REFUND' })}`)
+  if (!list.length || total > list.length) return null
+  const paid = list.flatMap((o) => o.pay_time ?? []).sort((a, b) => new Date(a).getTime() - new Date(b).getTime())
+  return { amount: list.reduce((sum, o) => sum + Number(o.pay_amount), 0), since: paid[0] ?? null }
+}

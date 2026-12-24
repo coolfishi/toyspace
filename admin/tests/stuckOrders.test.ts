@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findStuck } from '@/stuckOrders'
+import { findOwed, findStuck } from '@/stuckOrders'
 
 const NOW = new Date('2026-12-22T12:00:00+08:00')
 const at = (h: string) => `2026-12-22T${h}:00+08:00`
@@ -35,5 +35,17 @@ describe('概览：付了款却卡住的订单', () => {
   })
   it('没查全时说明', async () => {
     expect((await findStuck(server([order('1', null)], [], 500).get, NOW)).partial).toBe(true)
+  })
+})
+
+describe('概览：还没退出去的钱', () => {
+  const get = (list: unknown[], total?: number) => (async () => page(list, total)) as <T>(p: string) => Promise<T>
+  it('合计金额，时间取付款最早的那笔', async () => {
+    const list = [order('1', null, { pay_time: at('10:00') }), order('2', '11', { pay_time: at('07:30') }), order('3', '11', { pay_time: null })]
+    expect(await findOwed(get(list))).toEqual({ amount: 507, since: at('07:30') })
+  })
+  it('没有，或者太多没查全，就不说', async () => {
+    expect(await findOwed(get([]))).toBeNull()
+    expect(await findOwed(get([order('1', null)], 300))).toBeNull()
   })
 })
