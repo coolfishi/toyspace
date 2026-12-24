@@ -161,7 +161,7 @@ useQueryChange(() => {
     <FilterChips v-model="status" :options="options" label="队伍状态" @change="search" />
     <span class="spacer" />
     <div class="find">
-      <SearchBox ref="box" v-model="keyword" placeholder="订单号、队伍号、活动号" label="搜索队伍" digits @clear="search" />
+      <SearchBox ref="box" v-model="keyword" placeholder="订单、队伍、活动" label="搜索队伍" digits @clear="search" />
       <button type="submit" class="btn btn-secondary">查询</button>
     </div>
   </form>

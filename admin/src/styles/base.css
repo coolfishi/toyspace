@@ -673,7 +673,8 @@ td.goods .goods-thumb {
   }
 }
 
-@media (max-width: 720px) {
+/* 用手指点的都按 44px 高来：不只窄屏，平板和横过来的手机也是 */
+@media (max-width: 720px), (pointer: coarse) {
   .input,
   select.input,
   textarea.input {
@@ -687,6 +688,9 @@ td.goods .goods-thumb {
   .btn:not(.btn-link) {
     height: max(44px, 2.25rem);
   }
+}
+
+@media (max-width: 720px) {
   .grid-2 {
     grid-template-columns: 1fr;
   }

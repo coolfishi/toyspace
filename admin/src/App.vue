@@ -422,6 +422,11 @@ nav {
     color: var(--ink);
   }
 }
+@media (pointer: coarse) {
+  .fresh {
+    min-height: 44px;
+  }
+}
 .fresh svg {
   fill: none;
   stroke: currentColor;

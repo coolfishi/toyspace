@@ -472,6 +472,16 @@ code {
   width: 3em;
   font-size: 0.8125rem;
 }
+/* 平板、横屏手机也是用手点的 */
+@media (pointer: coarse) {
+  .nudge {
+    width: 44px;
+    height: 44px;
+  }
+  .presets button {
+    height: 44px;
+  }
+}
 @media (max-width: 700px) {
   .list li {
     flex-wrap: wrap;

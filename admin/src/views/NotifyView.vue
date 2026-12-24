@@ -372,8 +372,17 @@ useQueryChange(() => {
   color: var(--graphite);
   line-height: 1.5;
 }
+/* 队伍号不从中间断开，窄的时候让说明那一列去换行 */
+.mid > table > tbody > tr:not(.detail) > td.note {
+  white-space: normal;
+}
+.mid td.name,
+.mid td.name small {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
 td.note {
-  min-width: 190px;
+  min-width: 150px;
   white-space: normal;
 }
 .note b {
