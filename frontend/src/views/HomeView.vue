@@ -8,6 +8,7 @@ import ProductCard from '@/components/ProductCard.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { useNow } from '@/composables/useNow'
+import { shielded } from '@/router/doubleTap'
 import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
@@ -135,6 +136,9 @@ async function loadTeams() {
     teamsState.value = 'error'
   }
 }
+
+// 点了“看全部”“清空搜索”“再看几个拼团”，原位马上换成商品：连点两下不会跳进商品页
+watch([query, category, allOpen, who], shielded)
 
 // 主视觉：搁板上并排的三盒，左鸣人、中五条悟、右虎杖
 const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
