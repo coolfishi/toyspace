@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActiveTeam, Team } from '@/types'
-import { addPublicTeams, fillSlots, foldTeams, mergeTeams, pickTeams, rankTeams } from '@/utils/teamList'
+import { addPublicTeams, fillSlots, foldTeams, mergeTeams, nextBest, pickTeams, rankTeams } from '@/utils/teamList'
 
 const NOW = 1_800_000_000_000
 const H = 3_600_000
@@ -42,6 +42,25 @@ describe('刷新正在拼团的列表', () => {
     const old = [team('A', { validEndTime: NOW - 1 }), team('B')]
     expect(ids(mergeTeams(old, [team('B')], null, null, NOW))).toBe('B')
     expect(ids(mergeTeams(old, [team('B')], null, 'A', NOW))).toBe('AB')
+  })
+})
+
+describe('没赶上时换一个', () => {
+  const list = [
+    team('A', { lockCount: 2 }),
+    team('B', { lockCount: 2, validEndTime: NOW + 60_000 }),
+    team('C', { lockCount: 2, isMine: true }),
+    team('D', { lockCount: 3 }),
+    team('E', { lockCount: 2, validEndTime: NOW + 2 * H }),
+    team('F'),
+  ]
+  it('没赶上的、来不及付款的、自己的、满员的都不推荐', () => {
+    expect(nextBest(list, new Set(['A']), null, NOW)?.teamId).toBe('E')
+    expect(nextBest(list, new Set(['A', 'E']), null, NOW)?.teamId).toBe('F')
+    expect(nextBest(list, new Set(['A', 'E', 'F']), null, NOW)).toBeUndefined()
+  })
+  it('正在推荐的还能加入就不换', () => {
+    expect(nextBest(list, new Set(['A']), 'F', NOW)?.teamId).toBe('F')
   })
 })
 

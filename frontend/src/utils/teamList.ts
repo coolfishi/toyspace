@@ -74,6 +74,15 @@ export function rankTeams<T extends Team>(teams: T[], wantedId: string | null = 
   )
 }
 
+/** 换过去还要付款，剩这么久以内的来不及 */
+const TIME_TO_PAY_MS = 180_000
+
+/** 想加入的团没赶上：别的能加入的里面最好凑齐的一个。正在推荐的还能加入就不换，免得手指要点时变成别的 */
+export function nextBest(teams: Team[], missed: ReadonlySet<string>, shown: string | null = null, now = Date.now()): Team | undefined {
+  const ok = teams.filter((t) => isJoinable(t, now) && !missed.has(t.teamId) && t.validEndTime > now + TIME_TO_PAY_MS)
+  return ok.find((t) => t.teamId === shown) ?? rankTeams(ok)[0]
+}
+
 /** 首页位置少：先每件商品挑最好凑齐的一个，还有空位再放同一件的别的团 */
 export function pickTeams<T extends ActiveTeam>(teams: T[], size: number): T[] {
   const ranked = rankTeams(teams)

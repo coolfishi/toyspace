@@ -433,6 +433,12 @@ function openOwnTeam() {
   pending.value = { productId: pending.value.productId, type: 'open', activityId: market.value.activityId, teamId: undefined }
 }
 
+/** 没赶上的换成另一个能加入的团 */
+function joinOtherTeam(teamId: string) {
+  if (!pending.value || !market.value) return
+  pending.value = { productId: pending.value.productId, type: 'join', activityId: market.value.activityId, teamId }
+}
+
 /** 活动停了或次数用完了：同一个弹窗里改成按原价单买 */
 function switchToSingle() {
   if (!pending.value || !market.value) return
@@ -784,6 +790,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       @changed="onCheckoutChanged"
       @stale="refreshMarket"
       @open-own="openOwnTeam"
+      @join-other="joinOtherTeam"
       @buy-single="switchToSingle"
       @unauthorized="
         checkoutOpen = false;

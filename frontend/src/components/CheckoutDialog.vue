@@ -9,12 +9,13 @@ import { GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
-import type { MarketInfo, Order, Product, PurchaseRequest, User } from '@/types'
+import type { MarketInfo, Order, Product, PurchaseRequest, Team, User } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice, teamEnded } from '@/utils/format'
 import { nextAwaited, readAwaited, saveAwaited } from '@/utils/orderNews'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { savePendingPayment } from '@/utils/pendingPayment'
+import { nextBest } from '@/utils/teamList'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
 import SeatRow from './SeatRow.vue'
@@ -31,7 +32,7 @@ const props = defineProps<{
   /** 去登录的工夫已经满员或结束的团 */
   missedTeam?: string | null
 }>()
-const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': []; 'buy-single': [] }>()
+const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
 
@@ -78,7 +79,9 @@ const seats = computed(() => {
   const total = props.targetCount
   return total ? { total, filled: 0, you: 1 } : null
 })
-const leftAfterMe = computed(() => (team.value ? team.value.targetCount - team.value.lockCount - 1 : 0))
+const leftOf = (t: Team | undefined) => (t ? t.targetCount - t.lockCount - 1 : 0)
+const leftAfterMe = computed(() => leftOf(team.value))
+const joinLead = (left: number) => (left > 0 ? `你加入后还差 ${left} 人` : '你正好补上最后一个名额')
 const showSeats = computed(() => !!seats.value && seats.value.total <= 5)
 
 // 弹窗开着的时候，团可能到点、也可能被别人补满
@@ -96,6 +99,27 @@ const teamGone = computed(() => {
   if ((t && t.lockCount >= t.targetCount) || turnedDown) return '这个拼团刚刚满员了'
   return null
 })
+/** 这次弹窗里没赶上的团，可能不止一个 */
+const missed = ref<string[]>([])
+/** 没赶上时换一个：价格一样，比自己从头喊人快 */
+const other = ref<string | null>(null)
+const otherTeam = computed(() => props.market.teams.find((t) => t.teamId === other.value))
+watch(
+  [teamGone, () => props.market.teams, now],
+  ([gone]) => {
+    if (!gone) return
+    const id = props.request?.teamId
+    if (id && !missed.value.includes(id)) missed.value.push(id)
+    other.value = nextBest(props.market.teams, new Set(missed.value), other.value, now.value)?.teamId ?? null
+  },
+  { immediate: true },
+)
+function joinOther() {
+  if (!otherTeam.value) return
+  error.value = ''
+  emit('join-other', otherTeam.value.teamId)
+  other.value = null
+}
 function buySingle() {
   groupDown.value = false
   refused.value = ''
@@ -116,7 +140,7 @@ const copy = computed(() => {
       return {
         title: '确认参与拼团',
         action: '确认参团',
-        lead: !team.value ? '加入这个拼团' : leftAfterMe.value > 0 ? `你加入后还差 ${leftAfterMe.value} 人` : '你正好补上最后一个名额',
+        lead: team.value ? joinLead(leftAfterMe.value) : '加入这个拼团',
       }
     default:
       return {
@@ -150,6 +174,8 @@ watch(
   (open) => {
     if (open) {
       phase.value = 'confirm'
+      missed.value = []
+      other.value = null
       refusedTeam.value = null
       refused.value = ''
       groupDown.value = false
@@ -400,7 +426,19 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
       <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
       <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
-      <p v-else-if="teamGone" class="gone" role="alert"><strong>{{ teamGone }}</strong>可以自己开一团，价格一样，再喊朋友来凑齐。</p>
+      <template v-else-if="teamGone">
+        <p class="gone" :class="{ brief: otherTeam }" role="alert"><strong>{{ teamGone }}</strong>{{ otherTeam ? '换这个团，价格一样：' : '可以自己开一团，价格一样，再喊朋友来凑齐。' }}</p>
+        <div v-if="otherTeam" class="plan other" :class="{ seated: otherTeam.targetCount <= 5, many: otherTeam.targetCount > 3 && otherTeam.targetCount <= 5 }">
+          <SeatRow v-if="otherTeam.targetCount <= 5" :total="otherTeam.targetCount" :filled="otherTeam.lockCount" :you="otherTeam.lockCount + 1" />
+          <div>
+            <p class="lead">{{ joinLead(leftOf(otherTeam)) }}</p>
+            <p class="fact" :class="{ soon: endsSoon(otherTeam.validEndTime - now) }">
+              <span>{{ otherTeam.ownerLabel }} 的团</span>
+              <span>{{ endsSoon(otherTeam.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(otherTeam.validEndTime - now) }}</span></span>
+            </p>
+          </div>
+        </div>
+      </template>
       <div v-else class="plan" :class="{ seated: showSeats, many: showSeats && seats!.total > 3 }">
         <SeatRow v-if="seats && showSeats" v-bind="seats" />
         <div>
@@ -480,8 +518,10 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     <template #actions>
       <template v-if="phase === 'confirm'">
         <button v-if="groupDown && !teamGone" type="button" class="btn btn-secondary" @click="buySingle">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
+        <button v-else-if="!refused && teamGone && otherTeam" type="button" class="btn btn-secondary" @click="openOwn">自己开一团</button>
         <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">再想想</button>
         <button v-if="refused" type="button" class="btn btn-primary" data-autofocus @click="buySingle">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
+        <button v-else-if="teamGone && otherTeam" type="button" class="btn btn-primary" data-autofocus @click="joinOther">换这个团 ¥{{ formatPrice(amount) }}</button>
         <button v-else-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" :aria-busy="busy" data-autofocus @click="confirm">
           <span v-if="busy" class="spinner" aria-hidden="true" />
@@ -853,6 +893,18 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   .plan,
   .note {
     margin-top: 12px;
+  }
+  /* 下面还要放推荐的团：提示压成一行 */
+  .gone.brief {
+    margin-top: 10px;
+    padding: 6px 14px;
+  }
+  .gone.brief strong {
+    display: inline;
+    margin-right: 10px;
+  }
+  .plan.other {
+    margin-top: 10px;
   }
   .cheer.full {
     margin-top: 12px;
