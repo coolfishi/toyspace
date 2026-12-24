@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { setNavTodo } from '@/todoCounts'
 import { api, fmtCount, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
@@ -15,6 +15,7 @@ import { buyerImpact } from '@/switches'
 import { findStuck, type Stuck } from '@/stuckOrders'
 import { about } from '@/orderWait'
 import { usePhone } from '@/media'
+import { saveTodoSpace } from '@/todoSpace'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
 interface Overview {
@@ -44,7 +45,28 @@ const fresh = computed(() => {
 
 /** 付了款却卡住的订单：另外查，不拖慢上面的数字；没查到就留着上次的 */
 const stuck = ref<Stuck | null>(null)
-const checkStuck = () => findStuck(api).then((r) => (stuck.value = r)).catch(() => undefined)
+/** 查完之前，手机上最前面那块先留着上次的高度，晚到的一行不会把数字往下推 */
+const checked = ref(false)
+const topTodo = ref<InstanceType<typeof OverviewTodo> | null>(null)
+const checkStuck = () =>
+  findStuck(api)
+    .then((r) => (stuck.value = r))
+    .catch(() => undefined)
+    .then(() => (checked.value = true))
+// 查完以后才记；字体晚到、转屏会改变折行，跟着实际高度更新
+let sized: ResizeObserver | undefined
+watch(
+  [topTodo, checked],
+  () => {
+    sized?.disconnect()
+    const el: unknown = topTodo.value?.$el
+    if (!checked.value || !(el instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return
+    sized = new ResizeObserver(() => saveTodoSpace(el.getBoundingClientRect().height))
+    sized.observe(el)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => sized?.disconnect())
 /** 只有一笔就直接看它的链路，多笔去列表里找标出来的 */
 const oneOr = (ids: string[], path: string, status: string) => (ids.length === 1 ? { path: '/trace', query: { orderId: ids[0] } } : { path, query: { status } })
 
@@ -178,7 +200,7 @@ onMounted(load)
     </div>
 
     <!-- 手机上先看有没有事，再看数字 -->
-    <OverviewTodo v-if="phone && !fresh && !(alerted && todos.every((x) => !x.count))" :items="todos" brief />
+    <OverviewTodo v-if="phone && !fresh && !(alerted && todos.every((x) => !x.count))" :items="todos" brief ref="topTodo" :class="{ checking: !checked }" />
 
     <section v-if="!fresh" class="figures" aria-label="今日经营">
       <div class="figure main">
@@ -248,6 +270,10 @@ onMounted(load)
 </template>
 
 <style scoped>
+/* 还在查有没有卡住的订单：先占着上次的高度 */
+.checking {
+  min-height: var(--todo-h, 48px);
+}
 .alert {
   padding: 12px 16px;
   border-radius: 12px;

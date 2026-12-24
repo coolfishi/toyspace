@@ -46,6 +46,11 @@
         var known = Object.prototype.hasOwnProperty.call(titles, name)
         main.firstElementChild.textContent = known ? titles[name] : '概览'
         if (!known) main.classList.add('overview')
+        // 手机概览最上面那块按上次的高度留位置（src/todoSpace.ts）
+        try {
+          var h = Number(localStorage.getItem('toyspace.admin.todoHeight'))
+          if (h >= 40 && h <= 480) document.documentElement.style.setProperty('--todo-h', h + 'px')
+        } catch (e) {}
       })()
     </script>
     <script type="module" src="/src/main.ts"></script>

@@ -265,7 +265,7 @@ i {
   .overview .todo {
     order: -1;
     justify-content: center;
-    min-height: 48px;
+    min-height: var(--todo-h, 48px);
     padding-block: 0;
   }
   .todo i:not(.title) {

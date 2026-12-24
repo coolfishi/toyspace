@@ -146,6 +146,7 @@ li + li {
 }
 .brief ul {
   grid-auto-rows: auto;
+  align-content: start;
   margin-top: 2px;
 }
 .brief .row {
