@@ -2,12 +2,13 @@ import { appConfig } from '@/config/env'
 import type { Order, OrderStatus } from '@/types'
 import { isRefunded, refundedByTeam, refundLine } from './format'
 
-/** 上次看到时还没出结果的订单：在等成团，或者在等退款 */
+/** 上次看到时还没出结果的订单：没付款、在等成团，或者在等退款 */
 export type Awaited = Record<string, OrderStatus>
 
 // 演示和真实分开存，同一个域名下不会混
 const KEY = `toyspace.${appConfig.mode}.orderAwaited`
 const KEEP = 50
+const UNPAID: OrderStatus[] = ['CREATE', 'PAY_WAIT']
 
 export function readAwaited(): Awaited {
   try {
@@ -29,7 +30,7 @@ export function saveAwaited(a: Awaited) {
 /** 记下还没出结果的；没加载到的那几页沿用原来的记录 */
 export function nextAwaited(before: Awaited, orders: Order[]): Awaited {
   const listed = new Set(orders.map((o) => o.orderId))
-  const waiting = orders.filter((o) => (o.status === 'PAY_SUCCESS' && !!o.team) || o.status === 'WAIT_REFUND')
+  const waiting = orders.filter((o) => UNPAID.includes(o.status) || (o.status === 'PAY_SUCCESS' && !!o.team) || o.status === 'WAIT_REFUND')
   const rest = Object.entries(before).filter(([id]) => !listed.has(id))
   return Object.fromEntries([...waiting.map((o) => [o.orderId, o.status] as const), ...rest].slice(0, KEEP))
 }

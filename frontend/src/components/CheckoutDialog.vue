@@ -238,11 +238,14 @@ async function confirm() {
     const res = await api.checkout(props.user, props.request)
     if (res.kind === 'demo') {
       order.value = res.order
+      saveAwaited(nextAwaited(readAwaited(), [res.order]))
       phase.value = 'cashier'
       emit('changed')
     } else {
       payStartedAt.value = res.startedAt
       payOrderId.value = res.orderId
+      // 先不付就关掉：商品页和首页凭这个记录去查，提醒接着付款
+      if (res.orderId) saveAwaited({ [res.orderId]: 'PAY_WAIT', ...readAwaited() })
       notYet.value = false
       cannotCheck.value = false
       unpaidOrder.value = null

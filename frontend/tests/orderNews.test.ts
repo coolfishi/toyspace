@@ -11,8 +11,8 @@ describe('等到结果的订单', () => {
   afterEach(() => window.localStorage.clear())
 
   it('只记还没出结果的；没加载到的沿用', () => {
-    const list = [order('1', 'PAY_SUCCESS'), order('2', 'PAY_SUCCESS', { team: undefined }), order('3', 'WAIT_REFUND'), order('4', 'CLOSE')]
-    expect(nextAwaited({ '4': 'WAIT_REFUND', '9': 'PAY_SUCCESS' }, list)).toEqual({ '1': 'PAY_SUCCESS', '3': 'WAIT_REFUND', '9': 'PAY_SUCCESS' })
+    const list = [order('1', 'PAY_SUCCESS'), order('2', 'PAY_SUCCESS', { team: undefined }), order('3', 'WAIT_REFUND'), order('4', 'CLOSE'), order('5', 'PAY_WAIT')]
+    expect(nextAwaited({ '4': 'WAIT_REFUND', '9': 'PAY_SUCCESS' }, list)).toEqual({ '1': 'PAY_SUCCESS', '3': 'WAIT_REFUND', '5': 'PAY_WAIT', '9': 'PAY_SUCCESS' })
   })
 
   it('成团、到期退款都算；没变的和第一次见到的不算', () => {

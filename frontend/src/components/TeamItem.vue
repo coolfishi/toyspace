@@ -11,6 +11,8 @@ const props = defineProps<{
   disabledReason?: string
   /** 标出想看的那个团，例如“朋友的团” */
   tag?: string
+  /** 自己占了名额还没付款，还能付几分钟 */
+  payMinutes?: number
 }>()
 defineEmits<{ join: [team: Team]; invite: [team: Team] }>()
 
@@ -58,14 +60,18 @@ const blockedLabel = computed(() => {
       <span v-if="tag" class="tag">{{ tag }}</span>
     </p>
     <p class="meta">
-      <span v-if="team.isMine" class="mine">我的团</span>
+      <span v-if="payMinutes" class="mine">等你付款</span>
+      <span v-else-if="team.isMine" class="mine">我的团</span>
       <span v-else>{{ team.ownerLabel }} 的团</span>
-      <span v-if="!done && !expired && !full"
+      <!-- 没付款的，时限以付款为准，不写拼团还剩几小时 -->
+      <span v-if="payMinutes" class="countdown" :class="{ soon: payMinutes <= 5 }">还剩 {{ payMinutes }} 分钟</span>
+      <span v-else-if="!done && !expired && !full"
         >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
         <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{ formatCountdown(remaining) }}</time></span
       >
     </p>
-    <button v-if="canInvite" type="button" class="btn btn-small btn-secondary" @click="$emit('invite', team)">邀请朋友</button>
+    <RouterLink v-if="payMinutes" to="/orders" class="btn btn-small btn-primary">去付款</RouterLink>
+    <button v-else-if="canInvite" type="button" class="btn btn-small btn-secondary" @click="$emit('invite', team)">邀请朋友</button>
     <button
       v-else
       type="button"

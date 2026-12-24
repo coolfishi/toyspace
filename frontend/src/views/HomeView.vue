@@ -13,10 +13,12 @@ import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, nearProducts, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { useSessionStore } from '@/stores/session'
-import { joinedTeams, markMine, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, markMine, recentOrders, unpaidOf, within } from '@/utils/myTeams'
+import { appConfig } from '@/config/env'
 import { recall, remember } from '@/utils/pageCache'
+import { payDeadline } from '@/utils/payDeadline'
 import { fillSlots, pickTeams, rankTeams } from '@/utils/teamList'
-import type { ActiveTeam, CategoryId } from '@/types'
+import type { ActiveTeam, CategoryId, Order } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice } from '@/utils/format'
 
 const route = useRoute()
@@ -128,11 +130,17 @@ const rowOf = (n: number) => (n === 3 || n === 5 || n === 6 ? 3 : n > 3 ? 4 : 2)
 /** 列表本身分不出哪个是自己的团：同时去查，最多多等一会儿，不耽误列表出来 */
 async function fetchTeams() {
   const joined = joinedTeams(session.user)
+  void recentOrders(session.user).then((o) => o && (myOrders.value = o))
   const all = await api.listActiveTeams(TEAM_POOL)
   // 这次没查到就沿用已经标着的
   const known = () => new Set(everyTeam.value.filter((t) => t.isMine).map((t) => t.teamId))
   return all && markMine(all, (await within(joined, 800)) ?? known())
 }
+/** 占了名额还没付款的团：卡片直接去付款，不叫人喊朋友 */
+const myOrders = ref<Order[]>(knownOrders(session.user))
+const unpaidTeams = computed(
+  () => new Map(unpaidOf(myOrders.value, appConfig.payTimeoutMinutes, now.value).map((o) => [o.team?.teamId, payDeadline(o, appConfig.payTimeoutMinutes, now.value)!.minutes])),
+)
 // 在首页退出登录：不再标着“我的团”
 watch(() => session.user?.userId, () => refreshTeams())
 
@@ -406,14 +414,14 @@ watch(
       <ul class="team-strip" :style="{ '--per': teamsPerRow }">
         <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
-            :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
+            :to="unpaidTeams.has(t.teamId) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
             :data-team="t.teamId"
             :class="findProduct(t.productId)?.category"
           >
             <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
-              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">我的团</span></span>
+              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">{{ unpaidTeams.has(t.teamId) ? '待付款' : '我的团' }}</span></span>
               <span class="team-meta">
                 <!-- 十人以上的大团只写还差几人 -->
                 <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
@@ -421,11 +429,13 @@ watch(
                 </span>
                 <span class="left">还差 <b>{{ t.targetCount - t.lockCount }}</b> 人</span>
               </span>
-              <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
+              <!-- 没付款的，时限以付款为准 -->
+              <span v-if="unpaidTeams.has(t.teamId)" class="team-time" :class="{ soon: unpaidTeams.get(t.teamId)! <= 5 }">付款还剩 <span class="num">{{ unpaidTeams.get(t.teamId) }}</span> 分钟</span>
+              <span v-else class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
             <span class="team-go">
               <span v-if="t.payPrice" class="team-price" :class="{ long: formatPrice(t.payPrice).length > 5 }"><span class="visually-hidden">拼团价</span><b class="num">¥{{ formatPrice(t.payPrice) }}</b></span>
-              <span class="go">{{ t.isMine ? '去邀请' : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
+              <span class="go">{{ unpaidTeams.has(t.teamId) ? '去付款' : t.isMine ? '去邀请' : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
             </span>
           </RouterLink>
         </li>
