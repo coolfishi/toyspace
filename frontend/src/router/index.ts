@@ -3,6 +3,7 @@ import { createRouter, createWebHistory, START_LOCATION, type RouterHistory } fr
 import { findProduct, guessProduct } from '@/data/products'
 import { useSessionStore } from '@/stores/session'
 import { setupBackClose } from './backClose'
+import { setupDoubleTap } from './doubleTap'
 import { setupFocusReturn } from './focusReturn'
 import { holdScroll, takeReloadScroll } from './reloadScroll'
 
@@ -70,6 +71,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
 
   setupBackClose(router, history)
   setupFocusReturn(router)
+  setupDoubleTap(router)
 
   router.beforeEach((to) => {
     const session = useSessionStore()
