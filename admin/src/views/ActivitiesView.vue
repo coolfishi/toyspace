@@ -4,6 +4,7 @@ import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
+import BindSkus from '@/components/BindSkus.vue'
 import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
@@ -92,6 +93,8 @@ const actEditing = ref<number | null>(null)
 const actRemovable = computed(() => activities.value.find((a) => a.activity_id === actEditing.value && !a.team_count))
 const disRemovable = computed(() => discounts.value.find((d) => d.discount_id === disEditing.value && !d.activity_count))
 
+const editingActivity = computed(() => activities.value.find((a) => a.activity_id === actEditing.value))
+
 /** 手机上从编辑弹窗里删除：先关掉编辑，再确认 */
 function askDelete() {
   const a = actOpen.value && actRemovable.value
@@ -174,6 +177,29 @@ watch(conflictBox, (el) => {
   el?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
 }, { flush: 'post' })
 
+/** 点一下就能用的名称，不用自己想 */
+const suggested = computed(() => {
+  const d = discounts.value.find((x) => x.discount_id === act.discountId)
+  return d && Number(act.target) > 0 ? `${act.target} 人团${describe(d.market_plan, d.market_expr).replace(/ /g, '')}` : ''
+})
+
+function useSuggested() {
+  act.activityName = suggested.value
+  // 按钮用完就收起，焦点放回名称那一格；触屏上不弹键盘
+  if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#act-form [name=activityName]')?.focus()
+}
+
+// ---- 给活动选商品 ----
+const binding = ref<Activity | null>(null)
+const justMade = ref(false)
+/** 正在卖的活动才让选：绑上没开的活动，商品反而买不了 */
+const canBind = (a: Activity | undefined) => !!a && activityView(a, now.value).live
+function bindTo(a: Activity, fresh = false) {
+  justMade.value = fresh
+  actOpen.value = false
+  binding.value = a
+}
+
 function newActivity() {
   newAct.reset()
   actEditing.value = null
@@ -219,14 +245,21 @@ async function saveActivity(ev: Event) {
   if (!actPass(ev.target as Element)) return
   busy.value = true
   actError.value = ''
+  const known = new Set(activities.value.map((a) => a.activity_id))
   try {
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
     if (actEditing.value) await api(`/activities/${actEditing.value}`, { method: 'PUT', body })
     else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
     const moved = actRows.value.filter((x) => x.now !== x.was).length
-    toast(!actEditing.value ? '活动已创建' : moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
+    const isNew = !actEditing.value
+    if (!isNew) toast(moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
     actOpen.value = false
     await load()
+    // 没绑商品的活动买家看不到：趁热选好
+    const made = isNew ? activities.value.find((a) => !known.has(a.activity_id) && a.activity_name.trim() === act.activityName.trim()) : undefined
+    // 弹窗里会说已经建好，不再另弹提示挡住按钮
+    if (made && canBind(made)) bindTo(made, true)
+    else if (isNew) toast('活动已创建')
   } catch (e) {
     keepDraft('activity', e, actEditing.value, act)
     actError.value = actEditing.value ? editError(e) : (e as Error).message
@@ -400,6 +433,7 @@ useDrafts(load, () => {
               <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
             </button>
             <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" class="act-teams">{{ a.team_count }} 支队伍</RouterLink>
+            <button v-else-if="canBind(a)" type="button" class="act-teams" aria-haspopup="dialog" @click="bindTo(a)">选商品</button>
           </li>
         </ul>
       </div>
@@ -436,6 +470,7 @@ useDrafts(load, () => {
                 <small><RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{ a.team_count }} 支队伍</RouterLink><template v-else>没有队伍</template></small>
               </td>
               <td>
+                <button v-if="canBind(a)" type="button" class="btn btn-link" @click="bindTo(a)">选商品</button>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
                 <button
                   type="button"
@@ -484,6 +519,7 @@ useDrafts(load, () => {
                 }}</RouterLink>
                 <template v-else>0</template></td>
               <td>
+                <button v-if="canBind(a)" type="button" class="btn btn-link" @click="bindTo(a)">选商品</button>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
                 <button
                   type="button"
@@ -590,11 +626,16 @@ useDrafts(load, () => {
   <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" :dirty="actDirty" wide form @close="actOpen = false">
     <form id="act-form" class="stack" novalidate @submit.prevent="saveActivity" @change="actChange">
       <div class="grid-2 pairs">
-        <label class="field full-sm c6">
+        <div class="full-sm c6">
+        <label class="field">
           <span>活动名称</span>
           <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
           <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
         </label>
+        <div v-if="!actEditing && suggested && !act.activityName.trim()" class="extend">
+          <button type="button" class="suggest" @click="useSuggested">用“{{ suggested }}”</button>
+        </div>
+        </div>
         <label class="field full-sm c6">
           <span>优惠规则</span>
           <select v-model="act.discountId" name="discountId" :aria-invalid="!!actErr.discountId" class="input" required>
@@ -655,6 +696,8 @@ useDrafts(load, () => {
         <span class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
         <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
+      <!-- 改了还没存就先不给走开的路 -->
+      <button v-if="phone && !actDirty && editingActivity && canBind(editingActivity)" type="button" class="btn btn-secondary" @click="bindTo(editingActivity)">再选几件商品</button>
       <PriceImpact v-if="actRows.length" :rows="actRows" />
       <div v-if="conflict" ref="conflictBox" class="conflict" role="status">
         <p>{{ conflict.text }}</p>
@@ -668,6 +711,8 @@ useDrafts(load, () => {
       <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
+
+  <BindSkus :activity="binding" :activities="activities" :fresh="justMade" @close="binding = null" @bound="load" />
 
   <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" :dirty="disDirty" form @close="disOpen = false">
     <form id="dis-form" class="stack pair-land" novalidate @submit.prevent="saveDiscount" @change="disChange">
@@ -796,6 +841,10 @@ useDrafts(load, () => {
 
 /* 盖在整行按钮的右下角，单独可点 */
 .act-teams {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
   position: absolute;
   right: 4px;
   bottom: 2px;
