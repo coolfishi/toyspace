@@ -108,6 +108,9 @@ function onVisible() {
 const back = computed(() => scanBack(returnedAt.value, now.value))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
 
+/** 电脑上看不出人扫了没有：等得久了，说说扫完没反应怎么办 */
+const stuck = computed(() => !touch && qrState.value === 'ready' && qrShown.value && misses.value < 2 && !!scene.value && now.value - scene.value.at >= 40_000)
+
 const tag = computed(() => sceneTag(fromProduct.value?.id, invited.value))
 
 const poller = usePolling(async () => {
@@ -174,16 +177,21 @@ useBackOnline(() => {
 })
 useFreshOnReturn(() => !isDemo && qrState.value === 'error' && loadQr(), RETRY_AWAY_MS)
 
+// 过期后离开过，再回来直接换好新的；刚过期的那一分钟还可能登录上，不换
+useFreshOnReturn(() => {
+  if (!isDemo && qrState.value === 'expired' && scene.value && Date.now() - scene.value.at >= SCENE_LIFE_MS) loadQr()
+}, RETRY_AWAY_MS)
+
 // 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
 function onQrImageError() {
   poller.stop()
   clearLoginScene()
-  error.value = '二维码图片没有加载出来，请检查网络后重试。'
+  error.value = '请检查网络后重试。'
   qrState.value = 'error'
 }
 
 // 横屏手机上二维码和文字左右排，用类名而不用 :has，旧系统也认识
-const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
+const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable')
 
 onMounted(() => {
   if (isDemo) return
@@ -240,14 +248,6 @@ onBeforeUnmount(() => {
           <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
         </div>
 
-        <div v-else-if="qrState === 'error'" class="method failed">
-          <div class="qr-failed" role="alert">
-            <p class="acc-name">二维码没有加载出来</p>
-            <p class="acc-note">{{ error }}</p>
-          </div>
-          <button type="button" class="btn btn-primary btn-block" @click="loadQr">重新获取二维码</button>
-        </div>
-
         <div v-else class="method with-qr">
           <div class="qr">
             <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" :class="{ pending: !qrShown }" @load="qrShown = true" @error="onQrImageError" />
@@ -256,9 +256,14 @@ onBeforeUnmount(() => {
               <p>二维码已过期</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
+            <div v-else-if="qrState === 'error'" class="qr-mask">
+              <p>没有加载出来</p>
+              <button type="button" class="btn btn-primary btn-small" @click="loadQr">重新获取</button>
+            </div>
           </div>
           <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
-          <p v-if="fetching && !back && misses < 2" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}<button v-if="slow && qrState === 'ready'" type="button" class="swap" @click="loadQr">换一个</button></p>
+          <p v-if="qrState === 'error'" class="qr-state bad" role="alert">{{ error }}</p>
+          <p v-else-if="fetching && !back && misses < 2" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}<button v-if="slow && qrState === 'ready'" type="button" class="swap" @click="loadQr">换一个</button></p>
           <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
           <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
@@ -272,7 +277,9 @@ onBeforeUnmount(() => {
                 <template v-else>{{ step }}</template>
               </li>
             </ol>
-            <p class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
+            <!-- 换了一句，占的行数不变，二维码不挪 -->
+            <p v-if="stuck" class="other">扫了没反应？确认微信里点了“关注”，或<button type="button" class="swap" @click="loadQr">换一个</button></p>
+            <p v-else class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
           </div>
         </div>
 
@@ -391,6 +398,9 @@ h1 {
   place-content: center;
   justify-items: center;
   gap: 10px;
+  padding: 8px;
+  text-align: center;
+  line-height: 1.4;
   border-radius: inherit;
   background: rgba(255, 255, 255, 0.94);
   font-weight: 700;
@@ -408,12 +418,22 @@ h1 {
 .qr-state {
   justify-self: start;
   padding: 3px 12px;
-  border-radius: 999px;
+  /* 折成两行时也不是个椭圆 */
+  border-radius: 14px;
   background: var(--warn-bg);
   color: var(--warn);
   font-size: var(--t-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.other .swap {
+  margin-left: 2px;
+}
+
+.qr-state.bad {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .qr-state.calm {
@@ -481,16 +501,6 @@ h1 {
 .other {
   margin-top: 8px;
   text-align: left;
-}
-
-.qr-failed {
-  padding: 18px 20px;
-  border-radius: var(--r-plinth);
-  background: var(--danger-bg);
-}
-
-.qr-failed .acc-name {
-  color: var(--danger);
 }
 
 .error {
@@ -603,13 +613,6 @@ h1 {
     padding: 10px 14px;
   }
   /* 加载失败时按钮放到提示右边，不被底部导航压住 */
-  .method.failed {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .qr-failed {
-    padding: 12px 16px;
-  }
   /* 二维码完整露出，说明放到右边 */
   .method.with-qr {
     grid-template-columns: auto minmax(0, 1fr);
