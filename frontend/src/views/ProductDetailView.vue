@@ -31,7 +31,7 @@ import { code39 } from '@/utils/code39'
 import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } from '@/utils/format'
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { maskUserId } from '@/services/demo/demoApi'
-import { invitedTeamId } from '@/utils/invite'
+import { invitedTeamId, isCutTeamId } from '@/utils/invite'
 import { joinedTeams, knownOrders, recentOrders, unpaidOf, within } from '@/utils/myTeams'
 import { payDeadline } from '@/utils/payDeadline'
 import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
@@ -197,6 +197,8 @@ const inviteState = computed(() => {
   // 点开的是自己已经在的团：说清楚，不让人再下一单
   if (wantedTeam.value?.isMine) return invitedId.value && ownTeam.value?.teamId === wantedId.value ? 'mine' : null
   if (joinedId.value === wantedId.value) return null
+  // 队伍号不全，查了也查不到，不用等
+  if (isCutTeamId(invitedId.value)) return purchasability.value.ok ? 'gone' : null
   // 没加载出来也要让人知道是朋友喊来的
   if (state.value === 'error') return invitedId.value ? 'unknown' : null
   if (state.value !== 'ready' && state.value !== 'login') return null
@@ -210,6 +212,7 @@ const inviteState = computed(() => {
 const inviteLoading = computed(
   () =>
     !!invitedId.value &&
+    !isCutTeamId(invitedId.value) &&
     purchasability.value.ok &&
     joinedId.value !== invitedId.value &&
     (state.value === 'loading' || state.value === 'idle' || (state.value === 'login' && !wantedTeam.value && publicLoad.value === 'loading')),
@@ -229,6 +232,7 @@ function loginThenJoin() {
 /** 朋友的团进不去了：查得到就说清是满员还是结束，查不到才说可能 */
 const inviteGone = computed(() => {
   const t = wantedTeam.value
+  if (isCutTeamId(invitedId.value)) return { head: '邀请链接没复制全', why: '让朋友重发一次吧。' }
   if (!t) return { head: '没找到朋友的拼团', why: '可能满员或结束了。' }
   return t.validEndTime <= now.value ? { head: '朋友的团已经结束了', why: '' } : { head: '朋友的团已经满员了', why: '' }
 })
