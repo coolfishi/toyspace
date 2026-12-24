@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
-import { useNow } from '@/composables/useNow'
+import { useLocalNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
@@ -94,7 +94,7 @@ watch(
 const scene = ref<LoginScene | null>(null)
 /** 连着两次没连上才说，偶尔一次不打扰 */
 const misses = ref(0)
-const now = useNow()
+const now = useLocalNow()
 // now 一秒一跳，会比刚取到的二维码早一点，封顶免得显示成 6 分钟
 const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil(Math.min(QR_TTL_MS, scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
 /** 手机上要切到微信去扫：切回来还没登录上时说一声，别让人干等 */

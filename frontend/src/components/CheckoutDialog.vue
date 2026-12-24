@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/utils/serverClock'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
@@ -278,7 +279,7 @@ async function confirm() {
   finder.stop()
   lost = null
   found.value = false
-  sentAt = Date.now()
+  sentAt = serverNow()
   busy.value = true
   error.value = ''
   groupDown.value = false

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/utils/serverClock'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -358,9 +359,9 @@ watch(
   () => market.value?.teams,
   (teams) => {
     clearTimeout(deadline)
-    const ends = (teams ?? []).map((t) => t.validEndTime).filter((t) => t > Date.now())
+    const ends = (teams ?? []).map((t) => t.validEndTime).filter((t) => t > serverNow())
     if (!ends.length) return
-    const wait = Math.min(...ends) - Date.now() + 1000
+    const wait = Math.min(...ends) - serverNow() + 1000
     // 一天以后的事不用等，回到页面时会刷新
     if (wait < 86_400_000) deadline = setTimeout(() => refreshMarket(), wait)
   },

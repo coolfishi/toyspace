@@ -1,3 +1,4 @@
+import { serverNow } from '@/utils/serverClock'
 import type { Order, Product } from '@/types'
 
 /** 整数不带小数，否则两位小数；先取到分，去掉相减留下的误差 */
@@ -48,7 +49,7 @@ export interface TeamClock {
 }
 
 /** 队伍到期没凑齐；接口还没刷新时按截止时间判断 */
-export function teamEnded(order: TeamClock, now = Date.now()): boolean {
+export function teamEnded(order: TeamClock, now = serverNow()): boolean {
   const team = order.team
   return !!team && (team.state === 'failed' || (team.state === 'open' && team.validEndTime <= now))
 }
@@ -58,7 +59,7 @@ export function isRefunded(order: Order): boolean {
   return order.status === 'CLOSE' && !!order.closeReason?.includes('退款')
 }
 
-export function orderStatusView(order: Order, now = Date.now()): StatusView {
+export function orderStatusView(order: Order, now = serverNow()): StatusView {
   switch (order.status) {
     case 'CREATE':
     case 'PAY_WAIT':

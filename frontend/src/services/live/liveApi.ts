@@ -1,3 +1,4 @@
+import { serverNow } from '@/utils/serverClock'
 import type { AppConfig } from '@/config/env'
 import { findProduct, products } from '@/data/products'
 import type { ActiveTeam, MarketInfo, Order, OrderPage, OrderStatus, OrderTeam, Team, User } from '@/types'
@@ -50,7 +51,7 @@ interface RawOrderTeam {
   members?: { label: string; paid: boolean; isMe: boolean; isLeader: boolean }[]
 }
 
-export function mapOrderTeam(raw: RawOrderTeam, now = Date.now()): OrderTeam {
+export function mapOrderTeam(raw: RawOrderTeam, now = serverNow()): OrderTeam {
   const validEndTime = Number(raw.validEndTime)
   const state =
     raw.status === 1 || raw.status === 3 ? 'done' : raw.status === 2 || validEndTime <= now ? 'failed' : 'open'
@@ -264,7 +265,7 @@ export function createLiveApi(config: AppConfig, fetchDelay = (ms: number) => ne
       // 新接口返回 { form, orderId }；兼容只返回表单 HTML 的旧支付商城
       const html = typeof data === 'string' ? data : data?.form
       const orderId = typeof data === 'string' ? undefined : data?.orderId
-      return { kind: 'redirect', form: parsePayForm(html, config.payAllowedOrigins), startedAt: Date.now(), orderId }
+      return { kind: 'redirect', form: parsePayForm(html, config.payAllowedOrigins), startedAt: serverNow(), orderId }
     },
 
     async repay(user, orderId) {
@@ -273,7 +274,7 @@ export function createLiveApi(config: AppConfig, fetchDelay = (ms: number) => ne
         headers: auth(user),
         timeoutMs: config.timeoutMs,
       })
-      return { kind: 'redirect', form: parsePayForm(data?.form, config.payAllowedOrigins), startedAt: Date.now(), orderId }
+      return { kind: 'redirect', form: parsePayForm(data?.form, config.payAllowedOrigins), startedAt: serverNow(), orderId }
     },
 
     async settleDemoPayment() {

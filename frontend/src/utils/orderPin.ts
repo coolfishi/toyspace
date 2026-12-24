@@ -1,3 +1,4 @@
+import { serverNow } from '@/utils/serverClock'
 import type { Order } from '@/types'
 import { payDeadline } from './payDeadline'
 
@@ -7,7 +8,7 @@ import { payDeadline } from './payDeadline'
  * 提上来的在这次打开页面期间不再换先后，付完、成团、取消了也留在原处，免得刚点完就从眼前跑掉；
  * 只有新来的待付款订单会插到它们前面。
  */
-export function nextPins(pins: string[], orders: Order[], limit: number, now = Date.now()): string[] {
+export function nextPins(pins: string[], orders: Order[], limit: number, now = serverNow()): string[] {
   const fresh = orders.filter((o) => !pins.includes(o.orderId))
   const soonest = (list: Order[], ends: (o: Order) => number) => [...list].sort((a, b) => ends(a) - ends(b)).map((o) => o.orderId)
   const teamEnds = (o: Order) => o.team?.validEndTime ?? Infinity

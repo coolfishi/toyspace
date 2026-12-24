@@ -1,3 +1,4 @@
+import { syncClock } from '@/utils/serverClock'
 import { endpointOf } from '@/xray/mechanisms'
 import { recordEnd, recordStart } from '@/xray/trace'
 
@@ -158,6 +159,7 @@ async function send<T>(url: string, options: RequestOptions): Promise<T> {
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       signal: controller.signal,
     })
+    syncClock(response.headers)
     // 内容也要在时限内收完：断在半路时不会一直转圈
     if (response.ok) text = await response.text()
   } catch (e) {

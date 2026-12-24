@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/utils/serverClock'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useSlow } from '@/composables/useSlow'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
@@ -104,7 +105,7 @@ const returned = String(route.query.out_trade_no ?? '')
 const justPaid = ref(/^[\w-]{6,64}$/.test(returned))
 const invite = useInvite()
 /** 判断队伍到没到期用的时间，到点才更新 */
-const clock = ref(Date.now())
+const clock = ref(serverNow())
 const paidOrder = ref<Order | null>(null)
 /** 顶上的付款结果跟着订单走：朋友陆续加入、凑齐或到期都会变 */
 const paid = computed(() => {
@@ -116,7 +117,7 @@ const paid = computed(() => {
 // 支付页是新开的窗口，付完可以直接关掉
 const inPayWindow = window.name === PAY_WINDOW
 if (justPaid.value) {
-  pendingPay.value = { productId: '', since: Date.now(), orderId: returned }
+  pendingPay.value = { productId: '', since: serverNow(), orderId: returned }
   savePendingPayment(pendingPay.value)
 }
 
@@ -148,9 +149,9 @@ function isUnpaid(o: Order) {
 }
 
 // 还能付多久：按分钟显示，十几秒走一次就够
-const tick = ref(Date.now())
+const tick = ref(serverNow())
 const ticker = setInterval(() => {
-  tick.value = Date.now()
+  tick.value = serverNow()
   // 时限刚过的几分钟里商城会把订单关掉，停在页面上时跟着变
   const since = (o: Order) => tick.value - o.orderTime - appConfig.payTimeoutMinutes * 60_000
   const closing = appConfig.payTimeoutMinutes > 0 && orders.value.some((o) => isUnpaid(o) && since(o) > 0 && since(o) < 5 * 60_000)
@@ -158,7 +159,8 @@ const ticker = setInterval(() => {
 }, 15_000)
 onBeforeUnmount(() => clearInterval(ticker))
 watch(orders, (list) => {
-  tick.value = Date.now()
+  // 刚收到回信，手机时间不准的这时才对准
+  tick.value = clock.value = serverNow()
   // 翻页翻出来的不提，正看着的内容不会往下跳
   if (!loadingMore.value) pins.value = nextPins(pins.value, list, appConfig.payTimeoutMinutes, tick.value)
 }, { flush: 'sync' })
@@ -471,15 +473,15 @@ watch(
   [orders, clock],
   () => {
     clearTimeout(deadline)
-    const ends = orders.value.flatMap((o) => (o.team?.state === 'open' && o.team.validEndTime > Date.now() ? [o.team.validEndTime] : []))
+    const ends = orders.value.flatMap((o) => (o.team?.state === 'open' && o.team.validEndTime > serverNow() ? [o.team.validEndTime] : []))
     if (!ends.length) return
     // 超过 24 天的定时器会立刻触发，封顶后到点再排
     deadline = setTimeout(
       () => {
-        clock.value = Date.now()
+        clock.value = serverNow()
         if (Math.min(...ends) <= clock.value && !loadingMore.value) refreshLoaded().catch(() => undefined)
       },
-      Math.min(86_400_000, Math.min(...ends) - Date.now() + 50),
+      Math.min(86_400_000, Math.min(...ends) - serverNow() + 50),
     )
   },
   { immediate: true },

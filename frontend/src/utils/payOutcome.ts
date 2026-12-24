@@ -1,3 +1,4 @@
+import { serverNow } from '@/utils/serverClock'
 import type { Order } from '@/types'
 import { formatPrice, isRefunded, refundLine, teamEnded } from './format'
 
@@ -16,7 +17,7 @@ export type PayOutcome = {
 }
 
 /** 付款后告诉买家结果如何；等人期间订单会变，每次刷新都重新算 */
-export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOutcome {
+export function payOutcome(o: Order, now = serverNow(), cancelled = false): PayOutcome {
   if (cancelled) {
     const why = o.closeReason && o.closeReason !== '已取消支付' ? `${o.closeReason}。` : '订单已关闭，没有扣款。'
     return { tone: 'closed', title: '已取消支付', detail: why, retry: true }

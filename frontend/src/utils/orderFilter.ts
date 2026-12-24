@@ -1,3 +1,4 @@
+import { serverNow } from '@/utils/serverClock'
 import type { Order } from '@/types'
 import { isRefunded, teamEnded } from './format'
 
@@ -12,7 +13,7 @@ export const orderFilters: { id: OrderFilter; label: string }[] = [
 ]
 
 /** 和订单上写的状态对得上；没付款就关闭的哪类都不算，只在“全部”里 */
-export function orderGroup(o: Order, now = Date.now()): Exclude<OrderFilter, 'all'> | null {
+export function orderGroup(o: Order, now = serverNow()): Exclude<OrderFilter, 'all'> | null {
   switch (o.status) {
     case 'CREATE':
     case 'PAY_WAIT':
@@ -29,4 +30,4 @@ export function orderGroup(o: Order, now = Date.now()): Exclude<OrderFilter, 'al
   }
 }
 
-export const inFilter = (o: Order, filter: OrderFilter, now = Date.now()) => filter === 'all' || orderGroup(o, now) === filter
+export const inFilter = (o: Order, filter: OrderFilter, now = serverNow()) => filter === 'all' || orderGroup(o, now) === filter

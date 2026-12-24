@@ -1,3 +1,4 @@
+import { serverNow } from '@/utils/serverClock'
 import { api } from '@/services'
 import type { Order, Team, User } from '@/types'
 import { readAwaited } from './orderNews'
@@ -11,7 +12,7 @@ export const markMine = <T extends Team>(teams: T[], joined: ReadonlySet<string>
   teams.map((t) => (joined.has(t.teamId) ? { ...t, isMine: true } : t))
 
 /** 占了名额还没付款、现在还能付的，快到时限的在前 */
-export const unpaidOf = (orders: Order[], limit: number, now = Date.now()): Order[] =>
+export const unpaidOf = (orders: Order[], limit: number, now = serverNow()): Order[] =>
   orders.filter((o) => (payDeadline(o, limit, now)?.minutes ?? 0) > 0).sort((a, b) => a.orderTime - b.orderTime)
 
 const KEEP_MS = 15_000
