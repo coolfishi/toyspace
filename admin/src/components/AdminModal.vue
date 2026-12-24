@@ -175,6 +175,8 @@ onUpdated(() => {
   overflow: auto;
   /* 跳到某一格时，上面留出它的标题，下面让开吸住的按钮 */
   scroll-padding: 44px 0 96px;
+  /* 吸在底部的按钮栏多高：内容里要贴着它放的东西用 */
+  --foot: 72px;
   padding: 22px 22px 0;
   border-radius: 18px;
   background: var(--panel);
@@ -242,6 +244,11 @@ onUpdated(() => {
     transform: translateY(16px);
   }
 }
+@media (pointer: coarse) {
+  .panel {
+    --foot: 80px;
+  }
+}
 @media (max-width: 360px) {
   .ask p {
     flex-basis: 100%;
@@ -259,6 +266,7 @@ onUpdated(() => {
     max-height: calc(100dvh - 40px);
     padding: 20px 18px 0;
     border-radius: 18px 18px 0 0;
+    --foot: calc(58px + max(14px, env(safe-area-inset-bottom)));
   }
   .foot {
     margin: 0 -18px;
@@ -291,6 +299,7 @@ onUpdated(() => {
     padding: 0;
     overflow: hidden;
     scroll-padding: 0;
+    --foot: 0px;
   }
   .form .head {
     display: contents;

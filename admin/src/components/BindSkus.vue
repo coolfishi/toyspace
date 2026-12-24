@@ -50,6 +50,8 @@ const allIdle = computed(() => idle.value.every((id) => picked.value.includes(id
 const toggleIdle = () => (picked.value = allIdle.value ? picked.value.filter((id) => !idle.value.includes(id)) : [...new Set([...picked.value, ...idle.value])])
 /** 从别的活动换过来的 */
 const moving = computed(() => rows.value.filter((r) => r.from && picked.value.includes(r.sku.goods_id)))
+/** 勾上了但价格看着不对的 */
+const doubtful = computed(() => rows.value.filter((r) => r.doubt && picked.value.includes(r.sku.goods_id)))
 
 function close() {
   emit('close')
@@ -109,7 +111,11 @@ async function save() {
             </label>
           </li>
         </ul>
-        <p v-if="moving.length" class="moving" role="status">有 {{ moving.length }} 件是从别的活动换过来的：拼团价会跟着变，原来还没凑齐的团加不进新人，到期会退款。</p>
+        <!-- 商品多时也看得见：贴在按钮上方，不跟着列表滑走 -->
+        <div v-if="moving.length || doubtful.length" class="moving" role="status">
+          <p v-if="doubtful.length"><b>勾上的有 {{ doubtful.length }} 件价格看着不对</b>，最低 {{ fmtMoney(Math.min(...doubtful.map((r) => r.price ?? 0))) }}，核对后再绑。</p>
+          <p v-if="moving.length">有 {{ moving.length }} 件从别的活动换过来：拼团价会变，没凑齐的团不再进新人，到期退款。</p>
+        </div>
       </template>
       <p v-if="error" class="error-line" role="alert">{{ error }}</p>
     </form>
@@ -150,6 +156,8 @@ li + li {
   height: 20px;
   margin: 0;
   accent-color: var(--violet);
+  /* 用键盘走到这一件时，不藏在贴底的提醒后面 */
+  scroll-margin-bottom: 150px;
 }
 
 .what,
@@ -209,12 +217,28 @@ li + li {
 }
 
 .moving {
+  position: sticky;
+  bottom: calc(var(--foot, 0px) + 8px);
+  box-shadow: 0 6px 18px rgba(5, 7, 28, 0.14);
   margin: 12px 0 0;
   padding: 10px 14px;
   border-radius: 10px;
   background: var(--warn-bg);
   color: var(--warn);
   font-size: 0.875rem;
+}
+
+.moving p {
+  margin: 0;
+}
+.moving p + p {
+  margin-top: 4px;
+}
+@media (max-height: 500px) {
+  .moving {
+    padding-block: 6px;
+    font-size: 0.8125rem;
+  }
 }
 
 .error-line {
