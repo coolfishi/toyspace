@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { Check, checkMarketExpr } from '../src/admin/validate.js'
 import { signToken, verifyToken } from '../src/tokens.js'
-import { checkSignature, parseMessage, textReply } from '../src/wechat.js'
+import { checkSignature, loginReplyText, parseMessage, textReply } from '../src/wechat.js'
 
 const secret = 'x'.repeat(40)
 
@@ -27,6 +27,15 @@ describe('微信回调', () => {
     expect(checkSignature('tok', { ...q, signature })).toBe(true)
     expect(checkSignature('tok', { ...q, signature: 'bad' })).toBe(false)
     expect(checkSignature('tok', {})).toBe(false)
+  })
+
+  it('扫码后的回复分首次关注、再次登录和二维码失效', () => {
+    expect(loginReplyText(true, true)).toMatch(/欢迎来到玩集[^]*登录成功/)
+    expect(loginReplyText(true, false)).toMatch(/^✅ 登录成功\n/)
+    for (const first of [true, false]) {
+      expect(loginReplyText(false, first)).toContain('已失效')
+      expect(loginReplyText(false, first)).not.toContain('登录成功')
+    }
   })
 
   it('解析关注与扫码事件的场景值', () => {

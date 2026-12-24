@@ -53,6 +53,12 @@ export function textReply(to: string, from: string, content: string, now = Date.
   return `<xml><ToUserName>${cdata(to)}</ToUserName><FromUserName>${cdata(from)}</FromUserName><CreateTime>${Math.floor(now / 1000)}</CreateTime><MsgType>${cdata('text')}</MsgType><Content>${cdata(content)}</Content></xml>`
 }
 
+/** 扫码后公众号回的那条消息；firstTime 是刚关注的人 */
+export function loginReplyText(bound: boolean, firstTime: boolean): string {
+  if (!bound) return ['⚠️ 这个二维码已失效', '', '每个二维码 5 分钟内有效，只能用一次。', '请回到网页刷新二维码，再扫一次。'].join('\n')
+  return [firstTime ? '🎉 欢迎来到玩集 TOYSPACE' : '✅ 登录成功', '', firstTime ? '你已登录成功，网页会自动进入商城。' : '网页会自动进入商城。', '回到刚才的页面，就可以接着开团、参团了。'].join('\n')
+}
+
 export function createWechatService(config: WechatConfig, db: Pool) {
   let accessToken: { value: string; expiresAt: number } | null = null
 
