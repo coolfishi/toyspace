@@ -59,7 +59,7 @@ const seen = recall<SeenOrders>('orders')
 const orders = ref<Order[]>(seen?.orders ?? [])
 const lastId = ref<string | null>(seen?.lastId ?? null)
 const hasMore = ref(seen?.hasMore ?? false)
-/** 提到最前面的待付款订单；只影响显示，加载和刷新仍按 orders 的顺序 */
+/** 提到最前面的待付款、等人的订单；只影响显示，加载和刷新仍按 orders 的顺序 */
 const pins = ref(nextPins([], orders.value, appConfig.payTimeoutMinutes))
 const listed = computed(() => pinnedFirst(orders.value, pins.value))
 const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')

@@ -2,16 +2,24 @@ import type { Order } from '@/types'
 import { payDeadline } from './payDeadline'
 
 /**
- * 还能付款的订单提到最前面，先到期的在前：过了时限就关了，不能让人翻几屏才看到。
- * 提上来的在这次打开页面期间不再挪位置，付完、取消了也留在原处，免得刚点完就从眼前跑掉。
+ * 要人动手的订单提到最前面：先是还能付款的，再是付了款、还在等人的（可以喊朋友），各自先到期的在前。
+ * 过了时限付款就关了、没凑齐就退了，不能让人翻几屏才看到。
+ * 提上来的在这次打开页面期间不再换先后，付完、成团、取消了也留在原处，免得刚点完就从眼前跑掉；
+ * 只有新来的待付款订单会插到它们前面。
  */
 export function nextPins(pins: string[], orders: Order[], limit: number, now = Date.now()): string[] {
-  const fresh = orders
-    .filter((o) => !pins.includes(o.orderId) && (payDeadline(o, limit, now)?.minutes ?? 0) > 0)
-    .map((o) => ({ id: o.orderId, ends: Math.min(o.orderTime + limit * 60_000, o.team?.validEndTime ?? Infinity) }))
-    .sort((a, b) => a.ends - b.ends)
-    .map((x) => x.id)
-  return fresh.length ? [...pins, ...fresh] : pins
+  const fresh = orders.filter((o) => !pins.includes(o.orderId))
+  const soonest = (list: Order[], ends: (o: Order) => number) => [...list].sort((a, b) => ends(a) - ends(b)).map((o) => o.orderId)
+  const teamEnds = (o: Order) => o.team?.validEndTime ?? Infinity
+  const unpaid = soonest(
+    fresh.filter((o) => (payDeadline(o, limit, now)?.minutes ?? 0) > 0),
+    (o) => Math.min(o.orderTime + limit * 60_000, teamEnds(o)),
+  )
+  const waiting = soonest(
+    fresh.filter((o) => o.status === 'PAY_SUCCESS' && o.team?.state === 'open' && o.team.validEndTime > now),
+    teamEnds,
+  )
+  return unpaid.length || waiting.length ? [...unpaid, ...pins, ...waiting] : pins
 }
 
 /** 只改显示顺序；其余的照旧按下单时间排 */
