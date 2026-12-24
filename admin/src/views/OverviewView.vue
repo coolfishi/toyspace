@@ -203,7 +203,7 @@ onMounted(load)
       <div v-else class="stack">
         <section class="attention today" aria-labelledby="today-title">
           <h2 id="today-title">今日订单</h2>
-          <ul v-if="breakdown.length" :style="columnWidths">
+          <ul v-if="breakdown.length" :style="{ ...columnWidths, '--rows': breakdown.length }">
             <li v-for="b in breakdown" :key="b.key">
               <RouterLink :to="{ path: '/orders', query: { status: b.key } }" class="row" :title="`查看${b.label}的订单`">
                 <span>{{ b.label }}</span>
@@ -221,7 +221,7 @@ onMounted(load)
 
       <section class="attention setup" aria-labelledby="int-title">
         <h2 id="int-title">接入状态</h2>
-        <ul>
+        <ul :style="{ '--rows': 2 + data.dcc.length }">
           <li>
             <span>微信扫码登录</span>
             <Badge :tone="data.integrations.wechat ? 'ok' : 'warn'" :label="data.integrations.wechat ? '已配置' : '未配置'" />
@@ -467,14 +467,25 @@ code {
     display: contents;
   }
   /* 两块并排，行数少的一边把行距放宽，不在底下空一块 */
-  .today {
+  .today,
+  .setup {
     display: flex;
     flex-direction: column;
   }
-  .today ul {
+  .today ul,
+  .setup ul {
     flex: 1;
     display: grid;
-    grid-auto-rows: minmax(auto, 80px);
+    grid-auto-rows: 1fr;
+    min-height: min-content;
+    max-height: calc(var(--rows) * 80px);
+  }
+  .setup ul {
+    max-height: calc(var(--rows) * 56px);
+  }
+  /* 今天还没有订单：旁边的卡片高，这句话放中间 */
+  .today .none {
+    margin: auto;
   }
   .attention.today li {
     display: grid;

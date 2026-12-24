@@ -223,7 +223,7 @@ i {
 }
 .today {
   grid-area: today;
-  min-height: 302px;
+  min-height: 242px;
 }
 .todo {
   grid-area: todo;
@@ -233,11 +233,11 @@ i {
 }
 .setup {
   grid-area: setup;
-  min-height: 325px;
+  min-height: 372px;
 }
 .orders {
   grid-area: orders;
-  min-height: 367px;
+  min-height: 428px;
 }
 @media (min-width: 78.8125em) {
   .blocks {

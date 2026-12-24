@@ -250,7 +250,7 @@ time {
   animation: breathe 1.2s ease-in-out infinite alternate;
 }
 .teams .ghost i {
-  margin: 29px 0 65px;
+  margin: 21px 0 63px;
 }
 @keyframes breathe {
   to {
@@ -258,6 +258,13 @@ time {
   }
 }
 @media (min-width: 45.0625em) {
+  .teams {
+    display: flex;
+    flex-direction: column;
+  }
+  .teams .none {
+    margin: auto;
+  }
   .orders {
     grid-area: orders;
   }

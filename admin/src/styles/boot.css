@@ -139,16 +139,16 @@
 }
 
 .boot-blocks i {
-  height: 302px;
+  height: 242px;
 }
 
 .boot-blocks i:nth-child(n + 3) {
-  height: 325px;
+  height: 372px;
 }
 
 .boot-blocks i:nth-child(5) {
   grid-column: 1 / -1;
-  height: 367px;
+  height: 428px;
 }
 
 @media (min-width: 78.8125em) {
@@ -160,7 +160,7 @@
   }
   .boot-blocks i:nth-child(n + 4) {
     grid-column: auto;
-    height: 367px;
+    height: 428px;
   }
   .boot-blocks i:nth-child(4) {
     grid-column: span 2;
