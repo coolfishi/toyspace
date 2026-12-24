@@ -15,6 +15,7 @@ import { nextAwaited, readAwaited, saveAwaited } from '@/utils/orderNews'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { savePendingPayment } from '@/utils/pendingPayment'
+import { revealInDialog } from '@/utils/revealInDialog'
 import { nextBest } from '@/utils/teamList'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
@@ -41,7 +42,7 @@ const busy = ref(false)
 const error = ref('')
 const errorLine = ref<HTMLElement | null>(null)
 // 弹窗矮的时候（手机横屏）原因可能在折线下面，滚出来给人看见
-watch(errorLine, (el) => el?.scrollIntoView?.({ block: 'nearest' }))
+watch(errorLine, revealInDialog)
 const order = ref<Order | null>(null)
 const paidOrder = ref<Order | null>(null)
 const cancelled = ref(false)
@@ -412,7 +413,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
     <GoodsStrip
       class="goods"
-      :class="{ yields: phase === 'waiting' || phase === 'result' }"
+      :class="{ yields: phase === 'waiting' || phase === 'result', waits: phase === 'waiting' }"
       :image="product.images[0]"
       :line="product.line"
       :name="characterName(product)"
@@ -473,7 +474,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         </span>
       </p>
       <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
-      <details class="help">
+      <details class="help" @toggle="revealInDialog($event.target as HTMLElement)">
         <summary>不想现在付，或支付页打不开？</summary>
         <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；{{ appConfig.payTimeoutMinutes }} 分钟内没付，订单会自动关闭。</p>
         <p>支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
@@ -687,12 +688,6 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   color: var(--graphite);
 }
 
-.slow,
-.error {
-  /* 滚出来时别停在底部按钮后面 */
-  scroll-margin-bottom: 96px;
-}
-
 .hint.warn {
   color: var(--warn);
 }
@@ -885,6 +880,35 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   font-size: var(--t-sm);
 }
 
+/* 小屏手机等付款时有三个按钮，字号调得很大时按钮更高：商品条让位，先看清状态 */
+@media (max-width: 371px) and (max-height: 700px) {
+  .goods.waits {
+    display: none;
+  }
+  .goods.waits + .checking {
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 17.4em) {
+  .goods.yields {
+    display: none;
+  }
+  .checking,
+  .result {
+    align-items: start;
+  }
+  .checking .spinner {
+    margin-top: 0.4em;
+  }
+  .note,
+  .plan,
+  .checking,
+  .result {
+    margin-top: 8px;
+  }
+}
+
 /* 又窄又矮的手机：等付款时三个按钮叠着放，商品条让位才都露得出来 */
 @media (max-width: 371px) and (max-height: 620px) {
   .goods.yields {
@@ -916,9 +940,6 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   .cheer.full {
     margin-top: 12px;
     padding-block: 18px;
-  }
-  .error {
-    scroll-margin-bottom: 84px;
   }
 }
 </style>

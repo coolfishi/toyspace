@@ -36,6 +36,7 @@ import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { isRefundSlow, nextRefundSeen, readRefundSeen, saveRefundSeen } from '@/utils/refundWatch'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
+import { revealInDialog } from '@/utils/revealInDialog'
 
 /** 第一次多拿些：后台查几笔都是同样的两条查询，没付的、等人的才能从这里面提到最前 */
 const PAGE_SIZE = 20
@@ -75,7 +76,7 @@ const refundSlowly = useSlow(refunding)
 const rechecking = ref(false)
 // 弹窗矮的时候（手机横屏）提示可能在按钮后面，滚出来给人看见
 const refundLine = ref<HTMLElement | null>(null)
-watch(refundLine, (el) => el?.scrollIntoView?.({ block: 'nearest' }))
+watch(refundLine, revealInDialog)
 const refundError = ref('')
 
 const pendingPay = ref(readPendingPayment())
@@ -1135,11 +1136,6 @@ h1 {
 .more-error,
 .dialog-note {
   margin-top: 16px;
-}
-
-.refund-wait,
-.refund-error {
-  scroll-margin-bottom: 96px;
 }
 
 .refund-wait {

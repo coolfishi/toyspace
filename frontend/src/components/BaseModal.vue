@@ -340,6 +340,11 @@ onBeforeUnmount(() => {
     background: var(--card);
     box-shadow: 0 -1px 0 var(--line);
   }
+  /* 最长的“我已付款，查询结果”也写在一行 */
+  .actions :deep(.btn) {
+    padding-inline: 8px;
+    font-size: min(1rem, 8vw);
+  }
 }
 
 /* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
@@ -356,7 +361,8 @@ onBeforeUnmount(() => {
     flex: 1 1 auto;
     min-height: 44px;
     padding-inline: 14px;
-    font-size: var(--t-sm);
+    /* 三个按钮并排也放得下 */
+    font-size: min(var(--t-sm), 3.5vw);
   }
   .actions {
     flex-wrap: nowrap;
