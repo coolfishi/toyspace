@@ -152,6 +152,7 @@ textarea {
 }
 
 .btn-secondary {
+  color: var(--ink);
   border-color: var(--ink);
   background: var(--panel);
 }

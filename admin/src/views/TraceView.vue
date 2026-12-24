@@ -19,6 +19,7 @@ import { toast } from '@/toast'
 import { refreshNavTodo } from '@/todoCounts'
 import { usePhone } from '@/media'
 import { adviceFor, pickOrderId, type Advice } from '@/trace/advice'
+import { canGuess, missNote, nearOrders, type Miss } from '@/trace/miss'
 import { gapText } from '@/trace/gap'
 import {
   buildTimeline,
@@ -80,7 +81,22 @@ function goOthers() {
 }
 
 /** 订单号没查到：再试一次也没用 */
-class NotFound extends Error {}
+class NotFound extends Error {
+  constructor(
+    readonly miss: Miss,
+    readonly near: TraceOrder[],
+  ) {
+    super(miss.detail)
+  }
+}
+const miss = ref<Miss | null>(null)
+/** 号码只差一位，或后几位对得上的最近订单 */
+const near = ref<TraceOrder[]>([])
+const NEAR_POOL = 100
+async function notFound(id: string) {
+  const pool = canGuess(id) ? await api<Page<TraceOrder>>(`/orders?page=1&pageSize=${NEAR_POOL}`).catch(() => null) : null
+  return new NotFound(missNote(id), nearOrders(id, pool?.list ?? []))
+}
 /** 正在看的订单；输入框里可能已经改成别的、还没点查询 */
 let current = ''
 
@@ -88,13 +104,13 @@ const { loading, error, load, refresh, reset } = useLoader(
   async () => {
     const orderId = current
     const byTeam = /^\d{8}$/.test(orderId)
-    if (!byTeam && !/^\d{12}$/.test(orderId)) throw new NotFound('订单号是 12 位数字，队伍号是 8 位数字。')
+    if (!byTeam && !/^\d{12}$/.test(orderId)) throw await notFound(orderId)
     const { list } = await api<Page<TraceOrder>>(`/orders?keyword=${orderId}&pageSize=20`)
     // 只有队伍号时：队里就一笔直接看它，有几笔就列出来挑
     const several = byTeam ? list.filter((x) => x.team_id === orderId) : []
     if (several.length > 1) return { teamId: orderId, several }
     const o = byTeam ? several[0] : list.find((x) => x.order_id === orderId)
-    if (!o) throw new NotFound(byTeam ? `没有找到队伍 ${orderId} 的订单。` : `没有找到订单 ${orderId}。`)
+    if (!o) throw await notFound(orderId)
     let t: TraceTeam | null = null
     let members: TraceMember[] = []
     if (o.team_id) {
@@ -125,7 +141,10 @@ const { loading, error, load, refresh, reset } = useLoader(
     cacheKey: () => `trace:${current}`,
     onError(e) {
       canRetry.value = !(e instanceof NotFound)
-      if (!canRetry.value && !recent.value) loadRecent()
+      if (!(e instanceof NotFound)) return
+      miss.value = e.miss
+      near.value = e.near
+      if (!e.near.length && !recent.value) loadRecent()
     },
   },
 )
@@ -133,6 +152,8 @@ const { loading, error, load, refresh, reset } = useLoader(
 function clear() {
   reset()
   canRetry.value = false
+  miss.value = null
+  near.value = []
   order.value = null
   team.value = null
   timeline.value = null
@@ -275,10 +296,14 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
       <SearchBox ref="box" v-model="input" placeholder="订单号或队伍号" label="订单号或队伍号" digits @paste="onPaste" />
       <button type="submit" class="btn btn-primary" :disabled="loading" :aria-busy="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
       <span class="spacer" />
-      <span v-if="!order && !matches" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
+      <span v-if="!order && !matches && !error" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
     </form>
 
-    <StateNote v-if="error" kind="error" title="没有查出来" :detail="error">
+    <StateNote v-if="error && miss" title="没有查到" :detail="near.length ? `${miss.detail}下面这${near.length > 1 ? '几' : ''}笔号码对得上，看看是不是。` : miss.detail">
+      <RouterLink v-if="miss.team && !near.length" :to="{ path: '/teams', query: { keyword: miss.team } }" class="btn btn-secondary">去拼团队伍里找</RouterLink>
+      <RouterLink v-else-if="!near.length" :to="{ path: '/orders', query: miss.keyword ? { keyword: miss.keyword } : {} }" class="btn btn-secondary">去商城订单里{{ miss.keyword ? '搜' : '找' }}</RouterLink>
+    </StateNote>
+    <StateNote v-else-if="error" kind="error" title="没有查出来" :detail="error">
       <button v-if="canRetry" type="button" class="btn btn-primary" @click="submit">重新查询</button>
     </StateNote>
     <Loading v-else-if="loading" />
@@ -347,6 +372,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 
     <!-- 起始页直接列出来；没查到时也给出能点的下一步 -->
     <OrderPicks v-if="matches && !loading" :title="`队伍 ${matches.teamId} 里的订单`" :orders="matches.orders" />
+    <OrderPicks v-else-if="near.length && !loading" class="after" title="号码相近的订单" :orders="near" />
     <OrderPicks v-else-if="!order && !loading && !canRetry && recent?.length" :class="{ after: error }" title="最近的订单" :orders="recent" />
   </div>
 </template>
