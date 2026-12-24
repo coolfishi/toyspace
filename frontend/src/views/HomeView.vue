@@ -99,6 +99,8 @@ const allOpen = ref(seenMore?.open ?? false)
 /** 展开后只看哪一件商品的，空是全部 */
 const who = ref(seenMore?.who ?? '')
 const TEAM_SLOTS = 4
+/** 只多出这么几个时直接摆出来，不值得为它们多点一下 */
+const FEW = 2
 /** 多取一些再挑：接口按“占了几成”排，大团差两人会排在小团差一人前面 */
 const TEAM_POOL = 20
 
@@ -107,7 +109,7 @@ const COUNT_KEY = 'toyspace.home.teams'
 function lastCount() {
   try {
     const n = Number(localStorage.getItem(COUNT_KEY) ?? 4)
-    return Math.min(4, Math.max(1, Math.round(n) || 1))
+    return Math.min(TEAM_SLOTS + FEW, Math.max(1, Math.round(n) || 1))
   } catch {
     return 4
   }
@@ -124,7 +126,7 @@ async function loadTeams() {
     freshAt = Date.now()
     teamsState.value = 'ready'
     try {
-      localStorage.setItem(COUNT_KEY, String(teams.value?.length ?? 1))
+      localStorage.setItem(COUNT_KEY, String((teams.value?.length ?? 1) + (restTeams.value.length <= FEW ? restTeams.value.length : 0)))
     } catch {
       // 存不了就用默认张数
     }
@@ -139,6 +141,8 @@ const heroProducts = ['NR-01', 'JJ-01', 'JJ-02'].map((id) => findProduct(id)!)
 
 const liveTeams = computed(() => (teams.value ?? []).filter((t) => t.validEndTime > now.value))
 const liveRest = computed(() => restTeams.value.filter((t) => t.validEndTime > now.value))
+/** 剩下的不多，全都摆出来 */
+const fewLeft = computed(() => liveRest.value.length <= FEW)
 const everyTeam = computed(() => [...liveTeams.value, ...liveRest.value])
 const whoOptions = computed(() =>
   products.flatMap((p) => {
@@ -149,7 +153,7 @@ const whoOptions = computed(() =>
 /** 正在看的那件一个团都不剩了，就回到全部 */
 const whoNow = computed(() => (whoOptions.value.some((o) => o.id === who.value) ? who.value : ''))
 const shownTeams = computed(() =>
-  allOpen.value ? everyTeam.value.filter((t) => !whoNow.value || t.productId === whoNow.value) : liveTeams.value,
+  allOpen.value ? everyTeam.value.filter((t) => !whoNow.value || t.productId === whoNow.value) : fewLeft.value ? everyTeam.value : liveTeams.value,
 )
 async function foldAll() {
   allOpen.value = false
@@ -159,8 +163,8 @@ async function foldAll() {
   const top = teamsSection.value?.getBoundingClientRect().top ?? 0
   if (top < 0) teamsSection.value?.scrollIntoView({ block: 'start' })
 }
-const noTeams = computed(() => teamsState.value === 'ready' && teams.value !== null && !liveTeams.value.length)
-const oneLeft = computed(() => liveTeams.value.some((t) => t.targetCount - t.lockCount === 1))
+const noTeams = computed(() => teamsState.value === 'ready' && teams.value !== null && !shownTeams.value.length)
+const oneLeft = computed(() => shownTeams.value.some((t) => t.targetCount - t.lockCount === 1))
 
 onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
 onBeforeUnmount(() => {
@@ -199,8 +203,8 @@ function refreshTeams(): Promise<void> {
   refreshing ??= api
     .listActiveTeams(TEAM_POOL)
     .then((fresh) => {
-      if (fresh && allOpen.value) {
-        // 展开着看时整列都留在原位
+      if (fresh && (allOpen.value || fewLeft.value)) {
+        // 全都露着时整列都留在原位
         const all = fillSlots([...(teams.value ?? []), ...restTeams.value], rankTeams(fresh), TEAM_POOL, pinnedTeam())
         teams.value = all.slice(0, TEAM_SLOTS)
         restTeams.value = all.slice(TEAM_SLOTS)
@@ -344,7 +348,7 @@ watch(
     <div class="container">
       <div class="teams-head">
         <h2 id="teams-title">正在拼团</h2>
-        <p v-if="teamsState === 'loading' || liveTeams.length">{{ oneLeft ? '补上最后一个名额，马上成团。' : '人齐就成团，到期没凑齐原路退款。' }}</p>
+        <p v-if="teamsState === 'loading' || shownTeams.length">{{ oneLeft ? '补上最后一个名额，马上成团。' : '人齐就成团，到期没凑齐原路退款。' }}</p>
       </div>
       <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock
@@ -359,7 +363,7 @@ watch(
         实时拼团按商品查询。打开任意商品页，就能看到这件商品正在进行的拼团。
       </p>
       <StateBlock
-        v-else-if="liveTeams.length === 0"
+        v-else-if="shownTeams.length === 0"
         kind="empty"
         title="现在没有可以加入的拼团"
         detail="挑一件喜欢的手办，自己发起一个吧。"
@@ -398,7 +402,7 @@ watch(
           </RouterLink>
         </li>
       </ul>
-      <p v-if="liveRest.length || allOpen" class="more-teams">
+      <p v-if="!fewLeft" class="more-teams">
         <button v-if="allOpen" type="button" @click="foldAll">收起</button>
         <button v-else type="button" @click="allOpen = true">再看 {{ liveRest.length }} 个拼团</button>
       </p>

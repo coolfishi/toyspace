@@ -306,6 +306,10 @@ useQueryChange(() => {
   max-width: 13em;
   white-space: normal;
 }
+/* 横屏手机上“还差 2 人付款”放得进一行，不折成两行把下面的订单推开 */
+.mid .note {
+  min-width: 7em;
+}
 /* 放不下就整句换行，不从词中间断开 */
 .why {
   display: inline-block;
