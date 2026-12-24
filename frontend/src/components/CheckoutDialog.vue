@@ -19,6 +19,8 @@ import { payOutcome } from '@/utils/payOutcome'
 import { savePendingPayment } from '@/utils/pendingPayment'
 import { revealInDialog } from '@/utils/revealInDialog'
 import { nextBest } from '@/utils/teamList'
+import { copyText } from '@/utils/invite'
+import { useToastStore } from '@/stores/toast'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
 import SeatRow from './SeatRow.vue'
@@ -55,7 +57,18 @@ const checking = ref(false)
 const asking = ref(false)
 /** 收银台点的是哪个按钮，转圈就放在哪个上 */
 const settling = ref<'confirm' | 'cancel' | null>(null)
+const toast = useToastStore()
 const inWechat = isWechat()
+/** 带上要加入的那个团，到浏览器里打开就在最前面；朋友邀请来的，地址里本来就有 */
+async function copyPage() {
+  const url = new URL(window.location.href)
+  if (props.request?.teamId && url.searchParams.get('team') !== props.request.teamId) {
+    url.searchParams.delete('team')
+    url.searchParams.set('pick', props.request.teamId)
+  }
+  const ok = await copyText(url.href)
+  toast.show(ok ? '网址已复制，到浏览器里粘贴打开。' : '没能复制，请用右上角的菜单打开。', ok ? 'success' : 'error')
+}
 /** 点了“查询结果”但还没到账：不是出错，平静地告诉对方再等等 */
 const notYet = ref(false)
 /** 查询本身没连上服务器：不能说成“还没收到付款” */
@@ -525,7 +538,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template v-if="phase === 'confirm'">
       <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
-      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
+      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝，先换到浏览器再下单：点右上角“···”，或<button type="button" class="copy" @click="copyPage">复制网址</button></p>
       <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
       <template v-else-if="teamGone">
         <p class="gone" :class="{ brief: otherTeam }" role="alert"><strong>{{ teamGone }}</strong>{{ otherTeam ? '换这个团，价格一样：' : '可以自己开一团，价格一样，再喊朋友来凑齐。' }}</p>
@@ -792,6 +805,20 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
 .hint.warn {
   color: var(--warn);
+}
+
+.hint .copy {
+  /* 点得到的范围比字高，行距不变 */
+  margin: -12px 0;
+  padding: 12px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .help {
