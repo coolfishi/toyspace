@@ -203,9 +203,15 @@ tr:focus-visible > td {
 
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   /* 同一行里有的带提示、有的没有，输入框也要对齐 */
   align-content: start;
   gap: 4px;
+}
+
+.field > .input {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field > span {
@@ -696,6 +702,10 @@ td.goods .goods-thumb {
     height: max(44px, 2.25rem);
     /* 小于 16px 时 iOS 聚焦会放大页面 */
     font-size: 1rem;
+  }
+  /* 字号调得很大时，日期按屏幕宽度收，写得全 */
+  .field > .input[type='datetime-local'] {
+    font-size: max(16px, min(1rem, 5.6vw));
   }
   textarea.input {
     height: auto;

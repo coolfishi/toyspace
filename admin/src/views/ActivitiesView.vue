@@ -64,6 +64,13 @@ function describe(plan: string | null, expr: string | null) {
   return expr
 }
 
+/** 名称本身就写清了规则（“直减 30 元”）时，不再跟一遍 */
+function ruleLabel(d: Discount) {
+  const rule = describe(d.market_plan, d.market_expr)
+  const plain = (s: string) => s.replace(/[\s¥,元]/g, '')
+  return plain(d.discount_name) === plain(rule) ? d.discount_name : `${d.discount_name}（${rule}）`
+}
+
 const activities = ref<Activity[]>([])
 const now = ref(Date.now())
 const discounts = ref<Discount[]>([])
@@ -137,7 +144,7 @@ const preview = computed(() => {
   // 不在今年的写上年份；日期不从中间断行
   const day = (v: string) => (v ? v.slice(v.startsWith(`${new Date().getFullYear()}-`) ? 5 : 0, 10).replace(/-/g, '\u2060-\u2060') : '—')
   return {
-    title: `${activityErrors(act).target ? '—' : act.target} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
+    title: `${activityErrors(act).target ? '' : `${act.target} 人团，`}${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
     detail: previewGap(act) || `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
@@ -162,7 +169,8 @@ async function countOngoing(a: Activity) {
 
 /** 存之前要说的：改停了会影响谁；没有影响时，再看时间和状态对不对得上 */
 const conflict = computed(() => {
-  if (!act.startTime || !act.endTime) return null
+  // 时间没填对时，那一格下面已经说了
+  if (activityErrors(act).startTime || activityErrors(act).endTime) return null
   const next = { status: act.status, start_time: act.startTime, end_time: act.endTime }
   const before = activities.value.find((a) => a.activity_id === actEditing.value)
   const impact = before && stopImpact(before, next, ongoing.value, Date.now())
@@ -651,7 +659,7 @@ useDrafts(load, () => {
         <label class="field full-sm c6">
           <span>优惠规则</span>
           <select v-model="act.discountId" name="discountId" :aria-invalid="!!actErr.discountId" class="input" required>
-            <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ d.discount_name }}（{{ describe(d.market_plan, d.market_expr) }}）</option>
+            <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ ruleLabel(d) }}</option>
           </select>
           <small v-if="actErr.discountId" class="bad">{{ actErr.discountId }}</small>
           <small v-else-if="actDoubt" class="doubt" role="status">{{ actDoubt }}，看看是不是选错了。</small>
@@ -705,7 +713,7 @@ useDrafts(load, () => {
       </div>
       <!-- 边填边看：这些设置合起来是什么活动 -->
       <div class="preview" aria-live="polite">
-        <span class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
+        <span v-if="!activityErrors(act).target" class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
         <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
       <!-- 改了还没存就先不给走开的路 -->
@@ -803,6 +811,7 @@ useDrafts(load, () => {
 }
 .extend {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 8px;
 }
