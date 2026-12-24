@@ -236,6 +236,8 @@ onUpdated(() => {
   font-size: 1.625rem;
 }
 .panel {
+  /* 键盘弹出时高度要当场变：开了“减少动态效果”时全局有一段极短的过渡，会晚一拍，滚动就按旧高度算了 */
+  transition-property: none;
   animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes rise {
@@ -276,6 +278,42 @@ onUpdated(() => {
     flex: 1;
   }
 }
+/* 长内容往下滚时，标题和关闭按钮留在顶上；底下一小段渐隐，不划线 */
+.form .head {
+  position: sticky;
+  /* 吸住的位置是从内边距以内算的，要减掉 */
+  top: -22px;
+  z-index: 2;
+  margin: -22px -22px 6px;
+  padding: 22px 22px 10px;
+  background: var(--panel);
+}
+.form .head::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 8px;
+  background: linear-gradient(var(--panel), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.panel.form {
+  scroll-padding-top: calc(60px + 3rem);
+}
+@media (max-width: 560px) {
+  .form .head {
+    top: -20px;
+    margin: -20px -18px 6px;
+    padding: 20px 18px 10px;
+  }
+}
+/* 键盘弹出时地方小，标题跟着滚走 */
+.overlay.typing .head {
+  position: relative;
+  top: 0;
+}
+.overlay.typing .panel {
+  scroll-padding-top: 44px;
+}
 /* 键盘弹出后按看得见的高度收 */
 .overlay.typing .panel {
   max-height: calc(var(--seen) - 12px);
@@ -303,6 +341,9 @@ onUpdated(() => {
   }
   .form .head {
     display: contents;
+  }
+  .form .head::after {
+    display: none;
   }
   .form .head h2 {
     grid-area: 1 / 1;
