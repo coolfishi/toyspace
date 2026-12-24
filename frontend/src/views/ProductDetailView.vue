@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
-import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
+import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
@@ -460,6 +460,7 @@ useFreshOnReturn(() => {
   if (state.value === 'ready') refreshMarket()
   else if (state.value === 'login') loadPublicTeams(true)
 })
+useFreshOnReturn(() => state.value === 'error' && !retryCooldown.value && loadMarket(), RETRY_AWAY_MS)
 watch(
   () => product.value?.name,
   (name) => {

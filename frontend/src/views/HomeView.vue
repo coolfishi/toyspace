@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
-import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
+import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
@@ -257,6 +257,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => teamsSeen?.disconnect())
 useFreshOnReturn(refreshTeams)
+useFreshOnReturn(() => teamsState.value === 'error' && loadTeams(), RETRY_AWAY_MS)
 watch(
   () => liveTeams.value.length,
   (n, before) => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useSlow } from '@/composables/useSlow'
-import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
+import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
@@ -369,6 +369,7 @@ useBackOnline(() => {
 useFreshOnReturn(() => {
   if (state.value === 'ready' && !loadingMore.value) refreshLoaded().catch(() => undefined)
 })
+useFreshOnReturn(() => state.value === 'error' && loadFirst(), RETRY_AWAY_MS)
 
 async function loadMore() {
   if (!session.user || loadingMore.value || !hasMore.value) return

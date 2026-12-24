@@ -3,6 +3,7 @@ import { isWechat } from '@/utils/wechat'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBackOnline } from '@/composables/useBackOnline'
+import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
@@ -171,6 +172,7 @@ async function loadQr() {
 useBackOnline(() => {
   if (!isDemo && qrState.value === 'error') loadQr()
 })
+useFreshOnReturn(() => !isDemo && qrState.value === 'error' && loadQr(), RETRY_AWAY_MS)
 
 // 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
 function onQrImageError() {

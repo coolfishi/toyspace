@@ -115,7 +115,8 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
       leftAt = Date.now()
       return
     }
-    if (leftAt && Date.now() - leftAt >= stale) refresh()
+    // 没加载出来时去换网络，几秒就回来了：回来就重试
+    if (leftAt && Date.now() - leftAt >= (error.value ? 2_000 : stale)) refresh()
     leftAt = 0
   }
   const onOnline = () => {
