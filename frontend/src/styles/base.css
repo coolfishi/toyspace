@@ -302,6 +302,12 @@ input {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* 一个接一个出场的：动画关了，等的那一下也要关，不然先空着再突然冒出来 */
+  .seat.on,
+  .hero-slot,
+  .confetti i {
+    animation-delay: 0s !important;
+  }
 }
 
 /* 透视面板在宽屏时停靠右侧，页面让出面板宽度 */
@@ -374,6 +380,10 @@ small {
     forced-color-adjust: none;
     border-color: CanvasText !important;
     background: Highlight !important;
+  }
+  /* 圆底上的白勾、白杠：圆会跟着文字变成白的，勾要换成底色才看得见 */
+  svg circle + path[stroke='#fff'] {
+    stroke: Canvas !important;
   }
   svg.seat {
     stroke: CanvasText !important;
