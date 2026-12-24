@@ -858,7 +858,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
     <!-- 购买栏：手机固定在底部；电脑上滚过价格后出现在顶栏下面 -->
     <div v-if="purchasability.ok" class="buy-bar" :class="{ passed: buyPassed }" role="region" aria-label="购买">
       <button v-if="quickTeam && !xrayEnabled" type="button" class="quick" :disabled="checkoutOpen" @click="startPurchase('join', quickTeam)">
-        <span class="quick-left">还差 <b>{{ quickTeam.targetCount - quickTeam.lockCount }}</b> 人就成团</span>
+        <span class="quick-left">{{ quickTeam.teamId === wantedId ? '你选的团' : '' }}还差 <b>{{ quickTeam.targetCount - quickTeam.lockCount }}</b> 人{{ quickTeam.teamId === wantedId ? '' : '就成团' }}</span>
         <time class="num" :class="{ soon: endsSoon(quickTeam.validEndTime - now) }">{{ formatCountdown(quickTeam.validEndTime - now) }}</time>
         <span class="quick-go">去参团</span>
       </button>
