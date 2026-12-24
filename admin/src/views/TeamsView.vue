@@ -12,6 +12,7 @@ import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
 import TeamDetail from '@/components/TeamDetail.vue'
 import { type Member } from '@/components/TeamMembers.vue'
+import { emptyDetail } from '@/emptyText'
 import FilterChips from '@/components/FilterChips.vue'
 import { onRow } from '@/rowClick'
 import { usePhone, useTablet } from '@/media'
@@ -53,6 +54,8 @@ const options = [{ value: '', label: '全部' }, ...STATUS_ORDER.map((value) => 
 const expanded = ref<string | null>(null)
 /** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
 const shownStatus = ref('')
+/** 这份结果搜的是什么；正在改输入框时，说明先不变 */
+const shownKeyword = ref('')
 const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
 
@@ -74,6 +77,7 @@ const { loading, error, load: fetchList } = useLoader(
     const list = status.value === '0' ? soonestFirst(d.list) : status.value === 'timeout' ? refundLeftFirst(d.list, Date.now()) : d.list
     data.value = { ...d, list }
     shownStatus.value = status.value
+    shownKeyword.value = keyword.value.trim()
     // 成员是按队伍单独查的，列表换新了也重新查展开的那一个
     const open = expanded.value
     members.value = open && members.value[open] ? { [open]: members.value[open] } : {}
@@ -131,6 +135,12 @@ const soonCount = computed(() => data.value?.list.filter((t) => view(t).soon).le
 const refundLeft = computed(() => data.value?.list.filter((t) => isRefundLeft(t, now.value)).length ?? 0)
 const partial = computed(() => !!data.value && data.value.total > data.value.list.length)
 
+/** 搜的东西可能在别的状态里 */
+function searchAll() {
+  status.value = ''
+  submit()
+}
+
 /** 清掉筛选条件，回到全部 */
 function reset() {
   status.value = ''
@@ -171,13 +181,12 @@ useQueryChange(() => {
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
   <StateNote v-else-if="data?.via?.why" title="没有对应的队伍" :detail="data.via.why">
-    <div class="ways">
-      <RouterLink v-if="data.via.found" :to="{ path: '/trace', query: { orderId: data.via.orderId } }" class="btn btn-primary">看这笔订单</RouterLink>
-      <button type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
-    </div>
+    <RouterLink v-if="data.via.found" :to="{ path: '/trace', query: { orderId: data.via.orderId } }" class="btn btn-primary">看这笔订单</RouterLink>
+    <button type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的拼团队伍' : '还没有拼团队伍'" :detail="status || keyword ? undefined : '有人发起拼团后，会出现在这里。'">
-    <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  <StateNote v-else-if="data && !data.list.length" :title="shownStatus || shownKeyword ? '没有符合条件的拼团队伍' : '还没有拼团队伍'" :detail="shownStatus || shownKeyword ? emptyDetail('teams', shownKeyword, (shownStatus && options.find((x) => x.value === shownStatus)?.label) || '') : '有人发起拼团后，会出现在这里。'">
+    <button v-if="shownStatus && shownKeyword" type="button" class="btn btn-primary" @click="searchAll">在全部状态里搜</button>
+    <button v-if="shownStatus || shownKeyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
     <p v-if="shownStatus === '0' && data.list.length > 1" class="order-note">
@@ -331,11 +340,6 @@ useQueryChange(() => {
 }
 .order-note b.wait {
   color: var(--warn);
-}
-.ways {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
 }
 .progress {
   position: relative;

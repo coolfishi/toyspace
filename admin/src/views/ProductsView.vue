@@ -240,7 +240,8 @@ useDrafts(load, () => {
 <template>
   <div class="toolbar">
     <p class="muted intro">这里管价格和拼团活动。图片和介绍在前端商品配置里，两边的商品 ID 要一致。</p>
-    <button type="button" class="btn btn-primary" @click="create">新增商品</button>
+    <!-- 一件都没有时，按钮在下面的提示里 -->
+    <button v-if="rows.length || loading || error" type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
   <p v-if="trouble && !error" class="trouble" role="status"><b>{{ trouble }}</b><span>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</span></p>
@@ -249,7 +250,9 @@ useDrafts(load, () => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="!rows.length" title="还没有商品" detail="点右上角“新增商品”，放上第一件。" />
+  <StateNote v-else-if="!rows.length" title="还没有商品" detail="放上第一件，商城里才有东西可买。">
+    <button type="button" class="btn btn-primary" @click="create">新增商品</button>
+  </StateNote>
   <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
   <div v-else-if="phone" class="feed">
     <ul>

@@ -11,6 +11,7 @@ import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import { emptyDetail } from '@/emptyText'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
@@ -48,6 +49,8 @@ const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Order> | null>(null)
 /** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
 const shownStatus = ref('')
+/** 这份结果搜的是什么；正在改输入框时，说明先不变 */
+const shownKeyword = ref('')
 /** 还没退出去的钱一共多少 */
 const owed = computed(() => (data.value?.list ?? []).reduce((sum, o) => sum + Number(o.pay_amount), 0))
 const phone = usePhone()
@@ -73,6 +76,7 @@ const { loading, error, load: fetchList } = useLoader(
   },
   (d) => {
     shownStatus.value = status.value
+    shownKeyword.value = keyword.value.trim()
     data.value = status.value === 'WAIT_REFUND' ? { ...d, list: longestWaitFirst(d.list) } : d
     loadTeams(d.list)
   },
@@ -138,6 +142,12 @@ function openTrace(o: Order, e: MouseEvent) {
   else router.push(to)
 }
 
+/** 搜的东西可能在别的状态里 */
+function searchAll() {
+  status.value = ''
+  search()
+}
+
 /** 清掉筛选条件，回到全部 */
 function reset() {
   status.value = ''
@@ -168,8 +178,9 @@ useQueryChange(() => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的订单' : '还没有订单'" :detail="status || keyword ? undefined : '有人在商城下单后，会出现在这里。'">
-    <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  <StateNote v-else-if="data && !data.list.length" :title="shownStatus || shownKeyword ? '没有符合条件的订单' : '还没有订单'" :detail="shownStatus || shownKeyword ? emptyDetail('orders', shownKeyword, (shownStatus && options.find((x) => x.value === shownStatus)?.label) || '') : '有人在商城下单后，会出现在这里。'">
+    <button v-if="shownStatus && shownKeyword" type="button" class="btn btn-primary" @click="searchAll">在全部状态里搜</button>
+    <button v-if="shownStatus || shownKeyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
     <p v-if="shownStatus === 'WAIT_REFUND'" class="order-note">
