@@ -277,6 +277,11 @@ onUpdated(() => {
   .foot :deep(.btn) {
     flex: 1;
   }
+  /* 删除放在平时“取消”的位置：做窄些，别和保存一样大 */
+  .foot :deep(.btn.aside) {
+    flex: 0 0 auto;
+    min-width: 88px;
+  }
 }
 /* 长内容往下滚时，标题和关闭按钮留在顶上；底下一小段渐隐，不划线 */
 .form .head {

@@ -344,9 +344,11 @@ useDrafts(load, () => {
 
   <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" :dirty="dirty" form @close="open = false">
     <form id="sku-form" class="stack pair-land" novalidate @submit.prevent="save" @change="onChange">
-      <label class="field">
+      <!-- 编辑时 ID 改不了，写成一行，不占一格 -->
+      <p v-if="editing" class="fixed-id">商品 ID <b class="num">{{ form.goodsId }}</b><span v-if="hidden" class="unlisted" role="status">商城里还没有这个 ID，买家看不到这件商品</span></p>
+      <label v-else class="field">
         <span>商品 ID</span>
-        <input v-model="form.goodsId" name="goodsId" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" :aria-invalid="!!err.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
+        <input v-model="form.goodsId" name="goodsId" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" :aria-invalid="!!err.goodsId" class="input" maxlength="16" placeholder="例如 JJ-01" required />
         <small v-if="err.goodsId" class="bad">{{ err.goodsId }}</small>
         <!-- 说的是这个 ID，就写在这一格下面，小屏上也看得到 -->
         <small v-else-if="hidden" class="unlisted" role="status">商城里还没有这个 ID，存了买家也看不到。要先在前端商品配置里加上图片和介绍。</small>
@@ -373,6 +375,8 @@ useDrafts(load, () => {
           </option>
         </select>
         <small v-if="!hasPrice(activities.find((a) => a.activity_id === form.activityId))" :class="{ unlisted: dirty }" role="status">{{ stops ? '保存后，买家就买不了这件商品了。' : '要绑“生效中”的活动，商城里才有价格、才能买。' }}</small>
+        <!-- 满减没满到之类：绑了活动也不便宜 -->
+        <small v-else-if="next.group !== null && next.single > 0 && next.group >= next.single" class="unlisted" role="status">拼团价不比原价便宜，买家没有理由拼团。</small>
       </label>
       <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
       <div class="preview" aria-live="polite">
@@ -388,7 +392,7 @@ useDrafts(load, () => {
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions="{ close }">
-      <button v-if="phone && editing" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-if="phone && editing" type="button" class="btn btn-danger aside" :disabled="busy" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
@@ -472,6 +476,17 @@ useDrafts(load, () => {
   border: 1.5px dashed var(--field-line);
   border-radius: 6px;
 }
+.fixed-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+.fixed-id b {
+  color: var(--ink);
+}
+.fixed-id .unlisted,
 .field .unlisted {
   color: var(--warn);
   font-weight: 600;

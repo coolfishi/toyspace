@@ -726,7 +726,7 @@ useDrafts(load, () => {
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
     <template #actions="{ close }">
-      <button v-if="phone && actRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-if="phone && actRemovable" type="button" class="btn btn-danger aside" :disabled="busy" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
@@ -782,7 +782,7 @@ useDrafts(load, () => {
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions="{ close }">
-      <button v-if="phone && disRemovable" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-if="phone && disRemovable" type="button" class="btn btn-danger aside" :disabled="busy" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
