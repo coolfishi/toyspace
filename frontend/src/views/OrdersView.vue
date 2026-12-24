@@ -31,6 +31,7 @@ import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orde
 import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
+import { inFilter, orderFilters, type OrderFilter } from '@/utils/orderFilter'
 import { nextPins, pinnedFirst } from '@/utils/orderPin'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
@@ -42,6 +43,8 @@ import { revealInDialog } from '@/utils/revealInDialog'
 const PAGE_SIZE = 20
 /** 往下翻时一次多拿几笔 */
 const MORE_SIZE = 10
+/** 订单多了才给筛选，几笔一眼就看完 */
+const FILTER_FROM = 6
 /** 商城一次最多给这么多 */
 const MAX_SIZE = 50
 
@@ -56,6 +59,7 @@ interface SeenOrders {
   lastId: string | null
   hasMore: boolean
   toggled: Set<string>
+  filter: OrderFilter
 }
 const seen = recall<SeenOrders>('orders')
 const orders = ref<Order[]>(seen?.orders ?? [])
@@ -63,7 +67,10 @@ const lastId = ref<string | null>(seen?.lastId ?? null)
 const hasMore = ref(seen?.hasMore ?? false)
 /** 提到最前面的待付款、等人的订单；只影响显示，加载和刷新仍按 orders 的顺序 */
 const pins = ref(nextPins([], orders.value, appConfig.payTimeoutMinutes))
-const listed = computed(() => pinnedFirst(orders.value, pins.value))
+const filter = ref<OrderFilter>(seen?.filter ?? 'all')
+const filterLabel = computed(() => orderFilters.find((f) => f.id === filter.value)!.label)
+const canFilter = computed(() => orders.value.length >= FILTER_FROM || hasMore.value || filter.value !== 'all')
+const listed = computed(() => pinnedFirst(orders.value, pins.value).filter((o) => inFilter(o, filter.value, clock.value)))
 const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')
 const loadingMore = ref(false)
 const loadError = ref('')
@@ -350,7 +357,7 @@ async function refreshSeen() {
 }
 onBeforeUnmount(() => {
   if (state.value !== 'ready' || !session.user) return
-  remember('orders', { orders: orders.value, lastId: lastId.value, hasMore: hasMore.value, toggled: toggled.value } satisfies SeenOrders)
+  remember('orders', { orders: orders.value, lastId: lastId.value, hasMore: hasMore.value, toggled: toggled.value, filter: filter.value } satisfies SeenOrders)
 })
 
 useBackOnline(() => {
@@ -377,7 +384,7 @@ async function loadMore() {
   loadingMore.value = true
   moreError.value = ''
   try {
-    const page = await api.listOrders(session.user, lastId.value, MORE_SIZE)
+    const page = await api.listOrders(session.user, lastId.value, filter.value === 'all' ? MORE_SIZE : MAX_SIZE)
     const known = new Set(orders.value.map((o) => o.orderId))
     orders.value = [...orders.value, ...page.orders.filter((o) => !known.has(o.orderId))]
     lastId.value = page.lastId
@@ -668,7 +675,13 @@ onMounted(async () => {
     </EmptyPanel>
 
     <template v-else>
-      <ul class="list">
+      <div v-if="canFilter" class="chips" role="group" aria-label="按状态筛选订单">
+        <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">{{ f.label }}</button>
+      </div>
+      <p v-if="!listed.length && !hasMore" class="nothing" role="status">
+        没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="filter = 'all'">看全部订单</button>
+      </p>
+      <ul v-if="listed.length" class="list">
         <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
           <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
             <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
@@ -746,9 +759,9 @@ onMounted(async () => {
         <p v-if="moreError" class="more-error" role="alert">{{ moreError }}</p>
         <button v-if="hasMore" type="button" class="btn btn-secondary" :disabled="loadingMore" :aria-busy="loadingMore" @click="loadMore">
           <span v-if="loadingMore" class="spinner" aria-hidden="true" />
-          {{ loadingMore ? '正在加载' : moreError ? '重试加载更多' : '加载更多' }}
+          {{ loadingMore ? (filter === 'all' ? '正在加载' : `正在找更早的${filterLabel}订单`) : moreError ? '重试加载更多' : '加载更多' }}
         </button>
-        <p v-else class="end">已显示全部订单</p>
+        <p v-else-if="listed.length" class="end" role="status">{{ filter === 'all' ? '已显示全部订单' : `${filterLabel}的订单共 ${listed.length} 笔` }}</p>
       </div>
     </template>
 
@@ -906,6 +919,54 @@ h1 {
   .paid-acts .btn-primary {
     flex: 1;
   }
+}
+
+/* 和首页的分类筛选同一种样子 */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.chip {
+  height: max(40px, 2.5rem);
+  padding: 0 16px;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: var(--t-sm);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+
+.chip:active {
+  transform: scale(0.95);
+}
+
+@media (hover: hover) {
+  .chip:hover {
+    background: var(--sticker);
+  }
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.nothing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 12px 12px 12px 20px;
+  border-radius: var(--r-plinth);
+  background: var(--card);
+  color: var(--graphite);
 }
 
 .list {
@@ -1162,6 +1223,12 @@ h1 {
 }
 
 @media (max-width: 37.5em) {
+  /* 五个状态排满一行，拇指好点；最窄的屏幕也放得下 */
+  .chip {
+    flex: 1 1 auto;
+    height: max(44px, 2.75rem);
+    padding: 0 6px;
+  }
   .order {
     grid-template-columns: 72px minmax(0, 1fr);
     gap: 12px 14px;
