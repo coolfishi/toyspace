@@ -46,7 +46,7 @@ export function notifyNote(t: NotifyLike): { effect: string; next: string } | nu
   return { effect, next }
 }
 
-/** 一串没送达的合起来看：发给谁的、集中在什么时候、重发前先查什么 */
+/** 一串能重发的合起来看：点了什么时候发、发给谁、集中在什么时候、重发前先查什么 */
 export function undelivered(list: (NotifyLike & { create_time: string })[]): { where: string; when: string; check: string; stuck: number } | null {
   if (list.length < 2) return null
   const settle = list.filter((t) => t.notify_status > 1 && t.notify_category === 'trade_settlement' && t.notify_type === 'HTTP')
@@ -59,7 +59,7 @@ export function undelivered(list: (NotifyLike & { create_time: string })[]): { w
   // 跨了几天时只写日期，短一些；同一天才写到几点
   const [toDay, toTime = ''] = to.split(' ')
   return {
-    where: !mq ? '都是发给商城的' : !http ? '都是发给消息队列的' : `${http} 条发给商城，${mq} 条发给消息队列`,
+    where: !mq ? '点了马上发给商城' : !http ? '点了排到 0 点，发给消息队列' : `${http} 条马上发给商城，${mq} 条 0 点发给消息队列`,
     when: !times.length ? '' : from === to ? `${from} 产生` : fromDay === toDay ? `${from} 到 ${toTime} 产生` : `${fromDay} 到 ${toDay} 产生`,
     /** 因此还停在“已付款”的订单一共几笔 */
     stuck: new Set(settle.flatMap((t) => notifyOrders(t.parameter_json))).size,

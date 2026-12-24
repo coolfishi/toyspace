@@ -93,6 +93,8 @@ async function load() {
 
 /** 这一页里能重发的：只在看“失败”或“待重试”时给，免得在全部里误点 */
 const resendable = computed(() => (status.value === '3' || status.value === '2' ? (data.value?.list ?? []).filter((t) => String(t.notify_status) === status.value && resendMode(t)) : []))
+/** 全是发给消息队列的：点了也只是排到 0 点，按钮上就写明，和单条的一样 */
+const allQueued = computed(() => resendable.value.every((t) => resendMode(t) === 'queue'))
 /** 发送途中条数一直在变，说明停在开始时的样子 */
 const held = ref<ReturnType<typeof undelivered>>(null)
 const digest = computed(() => (batch.value ? held.value : undelivered(resendable.value)))
@@ -187,8 +189,8 @@ useQueryChange(() => {
       <template v-else>{{ data && data.total > data.list.length ? '这一页' : '' }}有 <b class="num">{{ resendable.length }}</b> 条可以重发</template>
     </p>
     <button v-if="batch" type="button" class="btn btn-secondary" :disabled="batch.stopping" @click="batch.stopping = true">停下</button>
-    <button v-else type="button" class="btn btn-secondary" @click="retryAll">全部重发</button>
-    <p v-if="digest" class="digest"><b v-if="digest.stuck">有 {{ digest.stuck }} 笔订单因此还停在“已付款”。</b><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
+    <button v-else type="button" class="btn btn-secondary" @click="retryAll">{{ allQueued ? '全部 0 点重发' : '全部重发' }}</button>
+    <p v-if="digest" class="digest"><b v-if="digest.stuck">有 {{ digest.stuck }} 笔订单因此还停在“已付款”。</b><span>{{ digest.where }}。</span><span v-if="digest.when">{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
     <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
   </div>
 
