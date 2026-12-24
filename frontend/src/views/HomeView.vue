@@ -12,6 +12,8 @@ import { shielded } from '@/router/doubleTap'
 import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
+import { useSessionStore } from '@/stores/session'
+import { joinedTeams, markMine, within } from '@/utils/myTeams'
 import { recall, remember } from '@/utils/pageCache'
 import { fillSlots, pickTeams, rankTeams } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId } from '@/types'
@@ -20,6 +22,7 @@ import { characterName, endsSoon, formatCountdown, formatPrice } from '@/utils/f
 const route = useRoute()
 const router = useRouter()
 const now = useNow()
+const session = useSessionStore()
 
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const category = ref<CategoryId | 'all'>(
@@ -117,11 +120,22 @@ function lastCount() {
 }
 const skeletonCount = lastCount()
 
+/** 列表本身分不出哪个是自己的团：同时去查，最多多等一会儿，不耽误列表出来 */
+async function fetchTeams() {
+  const joined = joinedTeams(session.user)
+  const all = await api.listActiveTeams(TEAM_POOL)
+  // 这次没查到就沿用已经标着的
+  const known = () => new Set(everyTeam.value.filter((t) => t.isMine).map((t) => t.teamId))
+  return all && markMine(all, (await within(joined, 800)) ?? known())
+}
+// 在首页退出登录：不再标着“我的团”
+watch(() => session.user?.userId, () => refreshTeams())
+
 let freshAt = 0
 async function loadTeams() {
   teamsState.value = 'loading'
   try {
-    const all = await api.listActiveTeams(TEAM_POOL)
+    const all = await fetchTeams()
     teams.value = all && pickTeams(all, TEAM_SLOTS)
     restTeams.value = all ? rankTeams(all.filter((t) => !teams.value!.includes(t))) : []
     freshAt = Date.now()
@@ -168,7 +182,7 @@ async function foldAll() {
   if (top < 0) teamsSection.value?.scrollIntoView({ block: 'start' })
 }
 const noTeams = computed(() => teamsState.value === 'ready' && teams.value !== null && !shownTeams.value.length)
-const oneLeft = computed(() => shownTeams.value.some((t) => t.targetCount - t.lockCount === 1))
+const oneLeft = computed(() => shownTeams.value.some((t) => !t.isMine && t.targetCount - t.lockCount === 1))
 
 onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
 onBeforeUnmount(() => {
@@ -204,8 +218,7 @@ function refill(before: ActiveTeam[], fresh: ActiveTeam[]) {
 let refreshing: Promise<void> | null = null
 function refreshTeams(): Promise<void> {
   if (teamsState.value !== 'ready') return Promise.resolve()
-  refreshing ??= api
-    .listActiveTeams(TEAM_POOL)
+  refreshing ??= fetchTeams()
     .then((fresh) => {
       if (fresh && (allOpen.value || fewLeft.value)) {
         // 全都露着时整列都留在原位
@@ -389,7 +402,7 @@ watch(
           >
             <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
-              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}</span>
+              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">我的团</span></span>
               <span class="team-meta">
                 <!-- 十人以上的大团只写还差几人 -->
                 <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
@@ -401,7 +414,7 @@ watch(
             </span>
             <span class="team-go">
               <span v-if="t.payPrice" class="team-price" :class="{ long: formatPrice(t.payPrice).length > 5 }"><span class="visually-hidden">拼团价</span><b class="num">¥{{ formatPrice(t.payPrice) }}</b></span>
-              <span class="go">去参团<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
+              <span class="go">{{ t.isMine ? '去邀请' : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
             </span>
           </RouterLink>
         </li>
@@ -893,6 +906,7 @@ h2 {
 
 /* 拼团票：左边票根是手办，右边副券撕线，上下各咬一个半圆缺口 */
 .team-card {
+  position: relative;
   --series: var(--naruto);
   /* 跟着字号走，字调大时“去参团”也放得下 */
   --stub: 7rem;
@@ -947,6 +961,31 @@ h2 {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.own {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--sticker);
+  color: var(--ink);
+  font-family: var(--font-body, inherit);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.7;
+  vertical-align: 0.2em;
+  white-space: nowrap;
+}
+
+/* 最窄的手机名字旁边放不下，贴在图片左下角 */
+@media (max-width: 360px) {
+  .own {
+    position: absolute;
+    left: 6px;
+    bottom: 6px;
+    margin: 0;
+  }
 }
 
 .team-meta,

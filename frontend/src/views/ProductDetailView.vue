@@ -30,7 +30,7 @@ import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } fr
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId } from '@/utils/invite'
-import { readAwaited } from '@/utils/orderNews'
+import { joinedTeams, within } from '@/utils/myTeams'
 import { addPublicTeams, foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
 
@@ -224,10 +224,7 @@ function lookAround() {
   // 演示数据本来就给全了
   if (!isLive || !session.user) return null
   const open = api.listActiveTeams(PUBLIC_LIMIT).catch(() => null)
-  const joined = Object.keys(readAwaited()).length
-    ? api.listOrders(session.user, null, 20).then((page) => new Set(page.orders.flatMap((o) => (o.team && !['CLOSE', 'WAIT_REFUND'].includes(o.status) ? o.team.teamId : []))), () => null)
-    : Promise.resolve(new Set<string>())
-  return { open, both: Promise.all([open, joined]) }
+  return { open, both: Promise.all([open, joinedTeams(session.user)]) }
 }
 /** 价格已经到了，最多再等这么久，补不全就先只显示接口给的 */
 const EXTRA_WAIT_MS = 800
@@ -235,7 +232,7 @@ const EXTRA_WAIT_MS = 800
 /** 接口每次只随机给两个别人的团，用公开列表补全；指定要看的团一定要等到 */
 async function withTeams(info: MarketInfo, ids: (string | null | undefined)[], around: ReturnType<typeof lookAround>): Promise<MarketInfo> {
   const here = (t: ActiveTeam) => t.productId === info.productId && t.activityId === info.activityId
-  const got = around && (await Promise.race([around.both, new Promise<null>((r) => setTimeout(() => r(null), EXTRA_WAIT_MS))]))
+  const got = around && (await within(around.both, EXTRA_WAIT_MS))
   if (got?.[0] && got[1] && session.user) {
     info = { ...info, teams: addPublicTeams(info.teams, got[0].filter(here), got[1], maskUserId(session.user.userId)) }
   }
