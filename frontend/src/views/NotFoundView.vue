@@ -82,7 +82,7 @@ h1 span {
 }
 
 /* 平板：仍然左右并排，盒子小一号 */
-@media (min-width: 601px) and (max-width: 900px) {
+@media (min-width: 37.5625em) and (max-width: 56.25em) {
   .nf :deep(.box) {
     flex: none;
     width: 180px;
@@ -90,7 +90,7 @@ h1 span {
 }
 
 /* 底部有标签栏时，订单从那里进 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .go .btn-secondary {
     display: none;
   }
@@ -121,7 +121,7 @@ h1 span {
 }
 
 /* 手机上盒子和文字并排，货架能露进第一屏 */
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .nf {
     gap: 20px;
   }

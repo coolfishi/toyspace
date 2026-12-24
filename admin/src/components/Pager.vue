@@ -30,22 +30,25 @@ watch(
 <template>
   <nav v-if="total > 0" class="pager" aria-label="分页">
     <span class="muted total">共 <span class="num">{{ fmtCount(total) }}</span> 条</span>
-    <button type="button" class="btn btn-secondary" :disabled="page <= 1" @click="go(page - 1)">上一页</button>
-    <!-- 手机：点页码弹出系统选择器，直接跳 -->
-    <span v-if="phone && pages > 2" class="jump num" :class="{ busy }">
-      <span aria-hidden="true">{{ busy ? '加载中' : `${page} / ${pages}` }}</span>
-      <select :value="page" :disabled="busy" aria-label="跳到第几页" @change="pick">
-        <option v-for="n in pageChoices(page, pages)" :key="n" :value="n">第 {{ n }} 页</option>
-      </select>
-    </span>
-    <span v-else-if="phone || pages < 2" class="num at">{{ busy ? '加载中' : `${page} / ${pages}` }}</span>
-    <ol v-else class="nums num" :class="{ busy }">
-      <li v-for="(n, i) in pageSlots(page, pages)" :key="i">
-        <span v-if="!n" aria-hidden="true">…</span>
-        <button v-else type="button" class="no" :aria-current="n === page ? 'page' : undefined" :aria-label="`第 ${n} 页`" @click="go(n)">{{ n }}</button>
-      </li>
-    </ol>
-    <button type="button" class="btn btn-secondary" :disabled="page >= pages" @click="go(page + 1)">下一页</button>
+    <!-- 只有一页时不摆按不了的按钮 -->
+    <template v-if="pages > 1 || page > 1">
+      <button type="button" class="btn btn-secondary" :disabled="page <= 1" @click="go(page - 1)">上一页</button>
+      <!-- 手机：点页码弹出系统选择器，直接跳 -->
+      <span v-if="phone && pages > 2" class="jump num" :class="{ busy }">
+        <span aria-hidden="true">{{ busy ? '加载中' : `${page} / ${pages}` }}</span>
+        <select :value="page" :disabled="busy" aria-label="跳到第几页" @change="pick">
+          <option v-for="n in pageChoices(page, pages)" :key="n" :value="n">第 {{ n }} 页</option>
+        </select>
+      </span>
+      <span v-else-if="phone || pages < 2" class="num at">{{ busy ? '加载中' : `${page} / ${pages}` }}</span>
+      <ol v-else class="nums num" :class="{ busy }">
+        <li v-for="(n, i) in pageSlots(page, pages)" :key="i">
+          <span v-if="!n" aria-hidden="true">…</span>
+          <button v-else type="button" class="no" :aria-current="n === page ? 'page' : undefined" :aria-label="`第 ${n} 页`" @click="go(n)">{{ n }}</button>
+        </li>
+      </ol>
+      <button type="button" class="btn btn-secondary" :disabled="page >= pages" @click="go(page + 1)">下一页</button>
+    </template>
     <span class="visually-hidden" role="status">{{ busy ? '加载中' : `第 ${page} 页，共 ${pages} 页` }}</span>
   </nav>
 </template>
@@ -148,7 +151,7 @@ watch(
   border-radius: 9px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .pager {
     gap: 8px;
   }

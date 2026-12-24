@@ -239,7 +239,7 @@ const blockedLabel = computed(() => {
 }
 
 /* 小屏手机，以及平板竖屏、手机横屏的窄右栏：谁开的、剩多久放到第二行 */
-@media (max-width: 420px), (min-width: 721px) and (max-width: 860px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
+@media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em), (min-width: 561px) and (max-width: 45em) and (orientation: landscape) {
   .team {
     --stub: 7.25rem;
     grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 12px);
@@ -268,6 +268,32 @@ const blockedLabel = computed(() => {
   .seats,
   .gauge {
     max-width: 62px;
+  }
+}
+
+/* 字号调得很大时：副券撕到下面，按钮占满一行，文字不再压到虚线上 */
+@media (max-width: 17.4em), (max-width: 36em) and (max-height: 500px) and (orientation: landscape) {
+  .team {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 14px;
+    mask: radial-gradient(circle 8px at 0 calc(100% - var(--foot)), transparent 98%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle 8px at 100% calc(100% - var(--foot)), transparent 98%, #000) right / 51% 100% no-repeat;
+    --foot: calc(max(2.75rem, 44px) + 30px);
+  }
+  .team .btn {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: stretch;
+    height: max(2.75rem, 44px);
+    margin-top: 24px;
+  }
+  .team::after {
+    top: auto;
+    bottom: var(--foot);
+    left: 14px;
+    right: 14px;
+    border-right: 0;
+    border-bottom: 2px dashed var(--line);
   }
 }
 </style>

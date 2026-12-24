@@ -25,6 +25,12 @@ export interface BindRow {
   doubt: string
 }
 
+/** “全选”只勾放心的：还拼不了、换过来价格也正常的；价格可疑的另数出来，要人自己勾 */
+export function bulkPick(rows: BindRow[]) {
+  const idle = rows.filter((r) => !r.from)
+  return { sure: idle.filter((r) => !r.doubt).map((r) => r.sku.goods_id), held: idle.filter((r) => r.doubt).length }
+}
+
 /** 能给这个活动选的商品：还拼不了的排前面，已经绑着的不列 */
 export function bindRows(skus: BindSku[], activities: BindActivity[], target: BindActivity, now: number): BindRow[] {
   return skus

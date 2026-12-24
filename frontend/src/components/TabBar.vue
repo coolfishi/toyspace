@@ -79,7 +79,7 @@ function again(hash: string) {
   display: none;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .tabbar {
     position: fixed;
     z-index: 40;

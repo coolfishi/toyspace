@@ -7,7 +7,7 @@ import { clearTrace, entries, setXray, xrayEnabled, type TraceEntry } from './tr
 const isDemo = api.mode === 'demo'
 const expanded = ref(new Set<number>())
 // 手机上默认收起成侧边小标签，展开后是底部抽屉，避免一打开就挡住页面
-const minimized = ref(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1099px)').matches === true)
+const minimized = ref(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 68.6875em)').matches === true)
 
 // 新出现的关键步骤自动展开，让操作和后端链路一一对上
 watch(
@@ -83,7 +83,7 @@ const root = document.documentElement
 /** 手机竖屏抽屉有两档：半屏能边看边操作，拉高后专心读步骤。横屏和电脑是侧栏，没有这两档 */
 const tall = ref(false)
 const dragH = ref<number | null>(null)
-const isSheet = () => window.matchMedia('(max-width: 1099px) and (min-height: 501px), (max-width: 560px)').matches
+const isSheet = () => window.matchMedia('(max-width: 68.6875em) and (min-height: 501px), (max-width: 35em)').matches
 const halfHeight = () => Math.min(window.innerHeight * 0.58, 520)
 const tallHeight = () => window.innerHeight - 72
 let grab: { y: number; h: number; trail: { y: number; at: number }[] } | null = null
@@ -641,7 +641,7 @@ pre {
 }
 
 /* 手机：底部抽屉，占下半屏 */
-@media (max-width: 1099px) {
+@media (max-width: 68.6875em) {
   .xray {
     /* 手机上弹窗也是底部抽屉，面板要让在弹窗下面，不能挡住付款按钮 */
     z-index: 90;
@@ -693,7 +693,7 @@ pre {
   }
 }
 
-@media (max-width: 1099px) {
+@media (max-width: 68.6875em) {
   .tool {
     min-width: 44px;
     height: 44px;
@@ -701,7 +701,7 @@ pre {
 }
 
 /* 手机竖屏抽屉：顶部有提手，按住头部上拉变高、下拉收起 */
-@media (max-width: 1099px) and (min-height: 501px), (max-width: 560px) {
+@media (max-width: 68.6875em) and (min-height: 501px), (max-width: 35em) {
   .tool.size {
     display: grid;
   }
@@ -734,7 +734,7 @@ pre {
 }
 
 /* 矮屏：每条记录上已经标了“本地模拟”或“真实请求”，这句说明让给步骤 */
-@media (max-width: 1099px) and (max-height: 700px) {
+@media (max-width: 68.6875em) and (max-height: 700px) {
   .sub {
     display: none;
   }
@@ -747,7 +747,7 @@ pre {
 }
 
 /* 手机横屏：放右侧，左边还能看着页面 */
-@media (min-width: 561px) and (max-width: 1099px) and (max-height: 500px) {
+@media (min-width: 35.0625em) and (max-width: 68.6875em) and (max-height: 500px) {
   .xray {
     top: 0;
     left: auto;

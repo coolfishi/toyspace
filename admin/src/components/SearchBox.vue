@@ -96,7 +96,7 @@ svg {
     color: var(--ink);
   }
 }
-@media (max-width: 720px), (pointer: coarse) {
+@media (max-width: 45em), (pointer: coarse) {
   .filled .input {
     padding-right: 44px;
   }

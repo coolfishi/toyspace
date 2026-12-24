@@ -1,6 +1,6 @@
 import '@fontsource/anton/latin-400.css'
 import './assets/fonts/title-subset.css'
-import '@fontsource-variable/bricolage-grotesque/wdth.css'
+import '@fontsource-variable/bricolage-grotesque/wght.css'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { handleUnauthorized, session } from './api'

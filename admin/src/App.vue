@@ -392,7 +392,7 @@ nav {
   padding: 28px 32px 0;
 }
 /* 超大屏：标题栏和内容同宽，一起居中，刷新按钮不会孤零零挂在屏幕最右边 */
-@media (min-width: 1700px) {
+@media (min-width: 106.25em) {
   .top,
   .content {
     width: 100%;
@@ -588,7 +588,7 @@ nav {
   display: none;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 62.5em) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
@@ -690,7 +690,7 @@ nav {
 }
 
 /* 矮窗口：收紧间距，导航尽量一屏放完 */
-@media (min-width: 721px) and (max-height: 720px) {
+@media (min-width: 45.0625em) and (max-height: 720px) {
   .side {
     padding-block: 14px max(10px, env(safe-area-inset-bottom, 0px));
   }
@@ -709,14 +709,14 @@ nav {
     padding-top: 8px;
   }
 }
-@media (min-width: 1001px) and (max-height: 720px) {
+@media (min-width: 62.5625em) and (max-height: 720px) {
   .link {
     padding-block: 6px;
   }
 }
 
 /* 还能往下滚时底边有一道浅色渐变，滚到底就被同色块盖住 */
-@media (min-width: 721px) {
+@media (min-width: 45.0625em) {
   .side nav {
     background:
       linear-gradient(var(--ink), var(--ink)) bottom / 100% 28px no-repeat local,
@@ -725,7 +725,7 @@ nav {
 }
 
 /* 手机：底部标签栏，“更多”从底部升起 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .menu {
     display: none;
   }
@@ -881,12 +881,12 @@ nav {
 }
 
 /* 手机横屏：上下固定的栏压低，标签的图标和文字并排 */
-@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 62.5em) and (max-height: 500px) and (orientation: landscape) {
   .top {
     height: 48px;
   }
 }
-@media (min-width: 480px) and (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
+@media (min-width: 480px) and (max-width: 45em) and (max-height: 500px) and (orientation: landscape) {
   .content {
     padding-bottom: calc(68px + env(safe-area-inset-bottom));
   }

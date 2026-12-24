@@ -77,7 +77,8 @@ const showWechatTip = isLive && isWechat()
 .skip {
   position: absolute;
   left: 16px;
-  top: -60px;
+  top: 8px;
+  transform: translateY(calc(-100% - 8px));
   z-index: 300;
   padding: 10px 16px;
   border-radius: 999px;
@@ -91,6 +92,7 @@ const showWechatTip = isLive && isWechat()
 
 .skip:focus {
   top: 12px;
+  transform: none;
 }
 
 main {
@@ -146,7 +148,7 @@ main:focus {
   color: #fff;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .site-footer {
     margin-top: 64px;
   }

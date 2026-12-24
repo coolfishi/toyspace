@@ -131,14 +131,14 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .as-ticket {
     grid-template-columns: 1fr;
     gap: 12px;
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   /* 和手机上收紧的订单卡片一样：图占满左边，价格和按钮在右下 */
   .as-order .card {
     grid-template-columns: 72px minmax(0, 1fr);
@@ -173,7 +173,7 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   .as-ticket .card {
     grid-template-columns: 78px minmax(0, 1fr);
     height: 104px;
@@ -181,7 +181,7 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
 }
 
 /* 和 TeamItem 窄栏时的上下排一样高 */
-@media (max-width: 420px), (min-width: 721px) and (max-width: 860px) {
+@media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em) {
   .as-team .card {
     height: 86px;
   }

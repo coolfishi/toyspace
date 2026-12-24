@@ -81,7 +81,7 @@ describe('request', () => {
     await vi.advanceTimersByTimeAsync(600)
     const err = await pending
     expect(err.kind).toBe('timeout')
-    expect(errorMessage(err)).toContain('超时')
+    expect(errorMessage(err)).toContain('没有回应')
   })
 
   it('网络错误与 5xx', async () => {
@@ -124,5 +124,14 @@ describe('request', () => {
     const fetch = mockFetch(async () => json({ code: '0000', data: 't' }))
     await request('/login', { method: 'GET', query: { sceneStr: 'A B' }, timeoutMs: 1000 })
     expect(fetch.mock.calls[0][0]).toBe('/login?sceneStr=A+B')
+  })
+})
+
+describe('公共 Wi-Fi', () => {
+  it('收到的是认证网页：说没连到商城，不说商城坏了', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>Wi-Fi 登录</html>', { status: 200 })))
+    const err = await request<never>('/x', { timeoutMs: 1000 }).catch((e: ApiError) => e)
+    expect(errorMessage(err)).toContain('Wi-Fi')
+    vi.unstubAllGlobals()
   })
 })

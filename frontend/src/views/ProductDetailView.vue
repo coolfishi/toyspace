@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useBackOnline } from '@/composables/useBackOnline'
-import { useFreshOnReturn } from '@/composables/useFreshOnReturn'
+import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CheckoutDialog from '@/components/CheckoutDialog.vue'
@@ -28,8 +28,10 @@ import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from
 import { code39 } from '@/utils/code39'
 import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } from '@/utils/format'
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
+import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId } from '@/utils/invite'
-import { foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
+import { joinedTeams, within } from '@/utils/myTeams'
+import { addPublicTeams, foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ goodsId: string }>()
@@ -94,9 +96,10 @@ async function loadMarket() {
   }
   state.value = 'loading'
   try {
+    const around = lookAround()
     const info = await api.getMarket(props.goodsId, session.user)
     const intent = takeIntent(props.goodsId)
-    market.value = await withTeams(info, [wantedId.value, intent?.teamId])
+    market.value = await withTeams(info, [wantedId.value, intent?.teamId], around)
     state.value = 'ready'
     resumeIntent(intent)
   } catch (e) {
@@ -124,7 +127,8 @@ const outdated = ref(false)
 async function updateSeen(id: string) {
   outdated.value = false
   try {
-    const info = await withTeams(await api.getMarket(id, session.user), [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null])
+    const around = lookAround()
+    const info = await withTeams(await api.getMarket(id, session.user), [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null], around)
     if (id === props.goodsId) market.value = info
   } catch (e) {
     if (id !== props.goodsId) return
@@ -163,6 +167,8 @@ const wantedTeam = computed(() => {
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
 const inviteState = computed(() => {
   if (!wantedId.value || wantedTeam.value?.isMine || joinedId.value === wantedId.value) return null
+  // 没加载出来也要让人知道是朋友喊来的
+  if (state.value === 'error') return invitedId.value ? 'unknown' : null
   if (state.value !== 'ready' && state.value !== 'login') return null
   const t = wantedTeam.value
   // 没登录时只有公开列表可查：没给全就不能说团没了
@@ -213,16 +219,29 @@ function invitedFirst<T extends Team>(teams: T[]): T[] {
   return [...teams].sort((a, b) => Number(b.teamId === wantedId.value) - Number(a.teamId === wantedId.value))
 }
 
-/** 接口每次只随机给几个别人的团，指定要看的团可能不在里面，从公开列表补上 */
-async function withTeams(info: MarketInfo, ids: (string | null | undefined)[]): Promise<MarketInfo> {
+/** 和查价同时去查：公开的团，还有自己正在等的团（有订单在等时才查） */
+function lookAround() {
+  // 演示数据本来就给全了
+  if (!isLive || !session.user) return null
+  const open = api.listActiveTeams(PUBLIC_LIMIT).catch(() => null)
+  return { open, both: Promise.all([open, joinedTeams(session.user)]) }
+}
+/** 价格已经到了，最多再等这么久，补不全就先只显示接口给的 */
+const EXTRA_WAIT_MS = 800
+
+/** 接口每次只随机给两个别人的团，用公开列表补全；指定要看的团一定要等到 */
+async function withTeams(info: MarketInfo, ids: (string | null | undefined)[], around: ReturnType<typeof lookAround>): Promise<MarketInfo> {
+  const here = (t: ActiveTeam) => t.productId === info.productId && t.activityId === info.activityId
+  const got = around && (await within(around.both, EXTRA_WAIT_MS))
+  if (got?.[0] && got[1] && session.user) {
+    info = { ...info, teams: addPublicTeams(info.teams, got[0].filter(here), got[1], maskUserId(session.user.userId)) }
+  }
   const missing = ids.filter((id) => id && !info.teams.some((t) => t.teamId === id))
   let extra: Team[] = []
   if (missing.length) {
     try {
-      const all = (await api.listActiveTeams(PUBLIC_LIMIT)) ?? []
-      extra = all.filter(
-        (t) => missing.includes(t.teamId) && t.productId === info.productId && t.activityId === info.activityId,
-      )
+      const all = (await (around ? around.open : api.listActiveTeams(PUBLIC_LIMIT))) ?? []
+      extra = all.filter((t) => missing.includes(t.teamId) && here(t))
     } catch {
       /* 补不上就只显示接口给的 */
     }
@@ -287,7 +306,7 @@ async function refreshMarket() {
     const got = new Set(info.teams.map((t) => t.teamId))
     const before = market.value?.teams ?? []
     let open: { teams: Team[]; complete: boolean } | null = null
-    if (before.some((t) => isJoinable(t) && !got.has(t.teamId)) || (wantedId.value && !got.has(wantedId.value))) {
+    if (before.some((t) => (t.isMine || isJoinable(t)) && !got.has(t.teamId)) || (wantedId.value && !got.has(wantedId.value))) {
       const all = await api.listActiveTeams(PUBLIC_LIMIT).catch(() => null)
       if (all) open = { teams: all.filter((t) => t.productId === id && t.activityId === info.activityId), complete: all.length < PUBLIC_LIMIT }
     }
@@ -414,6 +433,12 @@ function openOwnTeam() {
   pending.value = { productId: pending.value.productId, type: 'open', activityId: market.value.activityId, teamId: undefined }
 }
 
+/** 没赶上的换成另一个能加入的团 */
+function joinOtherTeam(teamId: string) {
+  if (!pending.value || !market.value) return
+  pending.value = { productId: pending.value.productId, type: 'join', activityId: market.value.activityId, teamId }
+}
+
 /** 活动停了或次数用完了：同一个弹窗里改成按原价单买 */
 function switchToSingle() {
   if (!pending.value || !market.value) return
@@ -435,6 +460,7 @@ useFreshOnReturn(() => {
   if (state.value === 'ready') refreshMarket()
   else if (state.value === 'login') loadPublicTeams(true)
 })
+useFreshOnReturn(() => state.value === 'error' && !retryCooldown.value && loadMarket(), RETRY_AWAY_MS)
 watch(
   () => product.value?.name,
   (name) => {
@@ -493,7 +519,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
     </div>
     <div v-else-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
       <p v-if="inviteState === 'open' && wantedTeam">
-        <span class="from">朋友喊你来拼团</span>
+        <span class="from">朋友喊你来拼团<template v-if="saving > 0">，<b>省 ¥{{ formatPrice(saving) }}</b></template></span>
         <strong>{{ wantedTeam.targetCount - wantedTeam.lockCount === 1 ? '就差你一个' : `还差 ${wantedTeam.targetCount - wantedTeam.lockCount} 人` }}</strong>
         <span class="when">
           <span>{{ wantedTeam.ownerLabel }} 的团</span>
@@ -502,7 +528,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </p>
       <p v-else-if="inviteState === 'unknown'">
         <strong>朋友喊你来拼团</strong>
-        <span>登录后就能看到这个团还差几人。</span>
+        <span>{{ state === 'error' ? '这个团的情况没加载出来，重新加载看看。' : '登录后就能看到这个团还差几人。' }}</span>
       </p>
       <p v-else>
         <strong>{{ inviteGone.head }}</strong>
@@ -765,6 +791,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       @changed="onCheckoutChanged"
       @stale="refreshMarket"
       @open-own="openOwnTeam"
+      @join-other="joinOtherTeam"
       @buy-single="switchToSingle"
       @unauthorized="
         checkoutOpen = false;
@@ -892,7 +919,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 /* 宽屏上价格卡里就有同样的座位，这里不重复画；最窄的手机留给文字 */
-@media (min-width: 721px), (max-width: 374px) {
+@media (min-width: 45.0625em), (max-width: 374px) {
   .invite-seats {
     display: none;
   }
@@ -920,7 +947,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
 /* 平板和横屏手机上图片矮、右栏高，左边会空一大块。改成两栏各排各的：
    图片下面直接接设计介绍，队伍下面接盒背说明 */
-@media (min-width: 721px) and (max-width: 1279px), (min-width: 561px) and (max-width: 1279px) and (orientation: landscape) {
+@media (min-width: 45.0625em) and (max-width: 79.9375em), (min-width: 561px) and (max-width: 79.9375em) and (orientation: landscape) {
   .columns {
     --gap: clamp(28px, 4vw, 56px);
     --left: calc((100% - var(--gap)) * 0.535);
@@ -949,7 +976,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 /* 大显示器：照片原图宽 570，盒子不再跟着变宽，多出来的给右栏 */
-@media (min-width: 1700px) {
+@media (min-width: 106.25em) {
   .top {
     grid-template-columns: 760px minmax(0, 1fr);
     gap: 72px;
@@ -1100,7 +1127,7 @@ h1 {
 }
 
 /* 价格旁放不下时，座位排到规则下面；超过 5 人不画 */
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   .price-seats.many {
     position: static;
     margin-top: 12px;
@@ -1108,7 +1135,7 @@ h1 {
 }
 
 /* 小屏横屏的右栏同样很窄 */
-@media (max-width: 360px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
+@media (max-width: 360px), (min-width: 561px) and (max-width: 45em) and (orientation: landscape) {
   .price-seats {
     position: static;
     margin-top: 12px;
@@ -1275,7 +1302,7 @@ h1 {
   gap: 32px clamp(28px, 4vw, 56px);
 }
 
-@media (min-width: 1700px) {
+@media (min-width: 106.25em) {
   .about {
     grid-template-columns: 760px minmax(0, 1fr);
     column-gap: 72px;
@@ -1400,7 +1427,7 @@ h1 {
 }
 
 /* 横屏手机太矮，不再多占一条 */
-@media (min-width: 721px) and (min-height: 561px) {
+@media (min-width: 45.0625em) and (min-height: 561px) {
   .buy-bar {
     position: fixed;
     z-index: 40;
@@ -1428,7 +1455,7 @@ h1 {
 }
 
 /* 透视面板占掉右侧时让开 */
-@media (min-width: 1100px) {
+@media (min-width: 68.75em) {
   :global(html.xray-open .buy-bar) {
     right: var(--xray-w);
     /* 固定定位的百分比按整个窗口算，要减去面板 */
@@ -1487,7 +1514,7 @@ h1 {
 }
 
 /* 手机竖屏排成一栏；横屏保持左右两栏，不走这里 */
-@media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 560px) {
   .top,
   .about {
     grid-template-columns: minmax(0, 1fr);
@@ -1497,7 +1524,7 @@ h1 {
   }
 }
 
-@media (max-width: 720px) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
   /* 作品名在上面的导航里、系列名在盒子色条上，紧挨着，不再写第二遍 */
   .kicker {
     display: none;
@@ -1578,7 +1605,7 @@ h1 {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   /* 底部购买栏已经有同一个按钮 */
   .buy .actions:not(.invited),
   .actions .join,
@@ -1646,14 +1673,14 @@ h1 {
   }
 }
 
-@media (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 45em) and (max-height: 500px) and (orientation: landscape) {
   .buy-bar {
     padding-block: 7px max(9px, env(safe-area-inset-bottom));
   }
 }
 
 /* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
-@media (max-width: 17em), (min-width: 721px) and (max-width: 38em) {
+@media (max-width: 17em), (max-width: 30em) and (max-height: 500px) and (orientation: landscape) {
   .price-seats {
     display: none;
   }

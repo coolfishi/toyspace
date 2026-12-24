@@ -668,7 +668,7 @@ useDrafts(load, () => {
           <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
           <small v-else>取消和退款的也算。</small>
         </label>
-        <div class="c3">
+        <div class="c3 spread">
         <label class="field">
           <span>拼团时长（分钟）</span>
           <input v-model.number="act.validTime" name="validTime" inputmode="numeric" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
@@ -768,7 +768,7 @@ useDrafts(load, () => {
       </label>
       <PriceImpact v-if="disRows.length" :rows="disRows" />
       <div v-else class="preview" aria-live="polite">
-        <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>
+        <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，<span class="whole">拼团价 <b>{{ fmtMoney(samplePrice) }}</b></span></p>
         <p v-else class="muted">填好后，这里会算出拼团价。</p>
       </div>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
@@ -792,6 +792,11 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
+/* 价格和它的名称不拆成两行 */
+.whole {
+  display: inline-block;
+}
+
 .field small.doubt {
   color: var(--warn);
   font-weight: 700;
@@ -829,6 +834,32 @@ useDrafts(load, () => {
 .c3 .extend button {
   padding: 0 2px;
   font-size: 0.8125rem;
+}
+/* 手机上快捷时长占满一行；“状态”用 dense 补回拼团时长的右边 */
+@media (max-width: 45em), (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .pairs {
+    grid-auto-flow: row dense;
+  }
+  .spread {
+    display: contents;
+  }
+  .spread .extend {
+    grid-column: 1 / -1;
+    gap: 8px;
+    margin-top: -4px;
+  }
+  .spread .extend button {
+    font-size: inherit;
+  }
+}
+/* 横屏手机上一行放四格：快捷时长独占一行、靠右半边，免得开始时间补到它左边 */
+@media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .spread .field {
+    grid-column: span 3;
+  }
+  .spread .extend {
+    padding-left: calc(50% + 6px);
+  }
 }
 @media (pointer: coarse) {
   .extend button {

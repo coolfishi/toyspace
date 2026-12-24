@@ -42,7 +42,7 @@ export function errorMessage(e: unknown): string {
   if (!isApiError(e)) return '操作没有完成，请稍后重试。'
   switch (e.kind) {
     case 'timeout':
-      return '请求超时，请检查网络后重试。'
+      return '等了很久没有回应。连着 Wi-Fi 也可能上不了网，可以换个网络再试。'
     case 'network':
       return '无法连接服务，请检查网络后重试。'
     case 'rate_limit':
@@ -50,6 +50,8 @@ export function errorMessage(e: unknown): string {
     case 'unauthorized':
       return '登录已失效，请重新登录。'
     case 'http':
+      // 收到的是网页：多半是公共 Wi-Fi 的认证页，不是商城坏了
+      if (e.code === 'invalid-json') return '没有连到商城。用公共 Wi-Fi 的话，先完成它的登录认证再试。'
       return '服务暂时不可用，请稍后再试。'
     default:
       return e.message

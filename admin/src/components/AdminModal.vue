@@ -2,12 +2,13 @@
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 import { useBackClose } from '@/router/backClose'
 import { shielded } from '@/router/doubleTap'
+import { rememberFocus, type FocusBack } from '@/focusBack'
 
 const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean; /** 填过还没保存：误点外面、按 Esc 时先问一句 */ dirty?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
-let restore: HTMLElement | null = null
+let focusBack: FocusBack | null = null
 
 const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
 
@@ -78,7 +79,7 @@ watch(
     asking.value = false
     shielded()
     if (open) {
-      restore = document.activeElement as HTMLElement | null
+      focusBack = rememberFocus()
       await nextTick()
       window.visualViewport?.addEventListener('resize', fitKeyboard)
       window.visualViewport?.addEventListener('scroll', fitKeyboard)
@@ -89,7 +90,8 @@ watch(
       else first?.focus()
     } else {
       unfit()
-      if (restore && document.contains(restore)) restore.focus()
+      focusBack?.restore()
+      focusBack = null
     }
   },
 )
@@ -102,6 +104,24 @@ onUpdated(() => {
   if (text && text !== shownError) line?.scrollIntoView?.({ block: 'nearest' })
   shownError = text
 })
+
+// 没办成时按钮恢复可点：焦点回到刚才那个按钮，按一下回车就能再试
+let pressed: HTMLElement | null = null
+watch(
+  () => props.busy,
+  async (working) => {
+    if (working) {
+      const active = document.activeElement
+      pressed = active instanceof HTMLButtonElement && panel.value?.contains(active) ? active : null
+      return
+    }
+    const button = pressed
+    pressed = null
+    await nextTick()
+    if (!props.open || !button?.isConnected) return
+    if (document.activeElement === document.body || document.activeElement === panel.value) button.focus({ preventScroll: true })
+  },
+)
 
 // 提交时按钮被禁用，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
 onUpdated(() => {
@@ -155,6 +175,8 @@ onUpdated(() => {
   overflow: auto;
   /* 跳到某一格时，上面留出它的标题，下面让开吸住的按钮 */
   scroll-padding: 44px 0 96px;
+  /* 吸在底部的按钮栏多高：内容里要贴着它放的东西用 */
+  --foot: 72px;
   padding: 22px 22px 0;
   border-radius: 18px;
   background: var(--panel);
@@ -222,6 +244,11 @@ onUpdated(() => {
     transform: translateY(16px);
   }
 }
+@media (pointer: coarse) {
+  .panel {
+    --foot: 80px;
+  }
+}
 @media (max-width: 360px) {
   .ask p {
     flex-basis: 100%;
@@ -239,6 +266,7 @@ onUpdated(() => {
     max-height: calc(100dvh - 40px);
     padding: 20px 18px 0;
     border-radius: 18px 18px 0 0;
+    --foot: calc(58px + max(14px, env(safe-area-inset-bottom)));
   }
   .foot {
     margin: 0 -18px;
@@ -271,6 +299,7 @@ onUpdated(() => {
     padding: 0;
     overflow: hidden;
     scroll-padding: 0;
+    --foot: 0px;
   }
   .form .head {
     display: contents;

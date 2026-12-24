@@ -1,5 +1,6 @@
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { cacheGeneration, recall, remember } from './pageCache'
+import { shielded } from './router/doubleTap'
 
 /** 顶栏上的“几点更新 · 刷新”，由当前页面登记 */
 export const freshness = reactive<{
@@ -55,6 +56,8 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
       if (mine !== seq) return
       if (key) remember(key, data, born)
       apply(data)
+      // 等得着急又点了一下“下一页”“清除筛选”：这时手指底下已经换成了某一条，不能点进去
+      if (!quiet) shielded()
       error.value = ''
       freshness.at = Date.now()
       freshness.failed = false
@@ -112,7 +115,8 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
       leftAt = Date.now()
       return
     }
-    if (leftAt && Date.now() - leftAt >= stale) refresh()
+    // 没加载出来时去换网络，几秒就回来了：回来就重试
+    if (leftAt && Date.now() - leftAt >= (error.value ? 2_000 : stale)) refresh()
     leftAt = 0
   }
   const onOnline = () => {

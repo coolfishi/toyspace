@@ -118,7 +118,7 @@ i {
   }
 }
 
-@media (min-width: 721px) and (max-width: 1260px) {
+@media (min-width: 45.0625em) and (max-width: 78.75em) {
   .thead {
     height: 39px;
   }
@@ -239,7 +239,7 @@ i {
   grid-area: orders;
   min-height: 367px;
 }
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   .blocks {
     grid-template-areas:
       'today todo teams'
@@ -251,7 +251,7 @@ i {
   }
 }
 /* 手机：一块一块往下排，待办在最上面，多半只有一行 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .overview,
   .blocks {
     display: flex;
@@ -287,14 +287,14 @@ i {
 }
 
 /* 平板竖着放不下一行说明时，数字卡片高一些 */
-@media (max-width: 800px) {
+@media (max-width: 50em) {
   .figure {
     min-height: 161px;
   }
 }
 
 /* 手机上是一条一行的列表：三行字，右边是价格和状态 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .figure:nth-of-type(1) {
     min-height: 131px;
     padding-block: 20px;

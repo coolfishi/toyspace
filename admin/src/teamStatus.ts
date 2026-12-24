@@ -88,3 +88,9 @@ export function teamReply(t: TeamLike, now: number, own?: number): string {
   if (Number(t.status) === 1 || Number(t.status) === 3) return `你的团已经凑齐 ${t.target_count} 人，拼团成功，等待发货。`
   return '你的团没有拼成，付过的钱会原路退回。'
 }
+
+/** 还有空位、没到期的团：跟在回话后面的邀请链接，和商城“邀请朋友”给的是同一个地址 */
+export function teamInvite(t: TeamLike & { team_id: string }, now: number, goodsId: string | undefined, origin: string): string {
+  if (!goodsId || Number(t.status) !== 0 || new Date(t.valid_end_time).getTime() <= now || t.lock_count >= t.target_count) return ''
+  return `${origin}/products/${encodeURIComponent(goodsId)}?team=${encodeURIComponent(t.team_id)}`
+}

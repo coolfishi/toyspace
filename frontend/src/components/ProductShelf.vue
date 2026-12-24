@@ -22,7 +22,7 @@ defineProps<{ products: Product[] }>()
   list-style: none;
 }
 
-@media (max-width: 860px) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 53.75em) and (orientation: portrait), (max-width: 35em) {
   /* 横滑一排，露出半盒提示后面还有 */
   .shelf-row {
     grid-template-columns: none;

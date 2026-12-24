@@ -149,8 +149,8 @@ function resetDemo() {
   /* 字号调大、放不下时，英文名换到第二行并被裁掉，中文名和按钮保持完整 */
   flex-wrap: wrap;
   gap: 24px 8px;
-  min-width: 3.6rem;
-  height: 1.75rem;
+  min-width: min(3.6rem, 78px);
+  height: min(1.75rem, 38px);
   overflow: hidden;
   overflow: clip;
   overflow-clip-margin: 10px;
@@ -168,12 +168,13 @@ function resetDemo() {
 
 .brand-cn {
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  /* 顶栏高度固定，字最多放大到不出边 */
+  font-size: min(1.75rem, 38px);
 }
 
 .brand-en {
   font-family: var(--font-num);
-  font-size: 1rem;
+  font-size: min(1rem, 22px);
   letter-spacing: 0.04em;
   color: var(--sticker);
 }
@@ -263,7 +264,7 @@ nav {
 }
 
 /* 手机上页面入口放到底部标签栏，顶栏只留品牌、透视和登录 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .wide,
   .page-link {
     display: none;

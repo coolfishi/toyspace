@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import type { OrderTeam } from '@/types'
-import { formatCountdown } from '@/utils/format'
+import { endsSoon, formatCountdown } from '@/utils/format'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{
@@ -61,8 +61,8 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       <template v-else>
         <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，<span class="keep">还差 <strong class="num">{{ left }}</strong> 人，</span
         ><span class="keep"
-          >剩余
-          <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
+          >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
+          <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
           }}</time></span
         >
@@ -150,6 +150,10 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   color: var(--graphite);
 }
 
+.headline .countdown.soon {
+  color: var(--danger);
+}
+
 .headline .num {
   font-weight: 400;
   font-size: 1.05em;
@@ -187,6 +191,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   border-radius: 50%;
   background: var(--violet);
   color: #fff;
+  font-size: min(1em, 18px);
   font-weight: 700;
 }
 
@@ -209,7 +214,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   border: 0;
   background: var(--violet-mist);
   color: var(--violet);
-  font-size: var(--t-xs);
+  font-size: min(var(--t-xs), 16px);
 }
 
 .state-done .more .dot {
@@ -331,7 +336,7 @@ button.vacant .who {
 }
 
 /* 放得下时队伍号收到右上角，不单独占一行 */
-@media (min-width: 721px) {
+@media (min-width: 45.0625em) {
   .panel {
     position: relative;
   }
@@ -355,7 +360,7 @@ button.vacant .who {
 }
 
 /* 座位在左，邀请按钮在右 */
-@media (min-width: 601px) {
+@media (min-width: 37.5625em) {
   .panel {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -368,18 +373,18 @@ button.vacant .who {
   }
 }
 /* 按钮占了右边，座位窄一点，五人团才排得进一行 */
-@media (min-width: 861px) {
+@media (min-width: 53.8125em) {
   .members:not(:nth-last-child(2)) {
     grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
   }
 }
-@media (min-width: 601px) and (max-width: 720px) {
+@media (min-width: 37.5625em) and (max-width: 45em) {
   .foot {
     grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .panel {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;

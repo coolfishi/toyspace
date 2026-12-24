@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { refundLeftFirst, remainText, soonestFirst, teamReply, teamView } from '@/teamStatus'
+import { refundLeftFirst, remainText, soonestFirst, teamInvite, teamReply, teamView } from '@/teamStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const team = (status: number, lock: number, paid: number, minutes: number) => ({
@@ -58,4 +58,17 @@ it('回买家的话：还差几人、几点截止、钱怎么退，看这笔付�
   expect(teamReply(team(0, 0, 0, -5), NOW)).toContain('已经原路退款')
   expect(teamReply(team(0, 1, 0, -5), NOW, 0)).toContain('不会扣钱')
   expect(teamReply(team(1, 5, 5, -5), NOW, 1)).toBe('你的团已经凑齐 5 人，拼团成功，等待发货。')
+})
+
+describe('跟在回话后面的邀请链接', () => {
+  const link = (t: ReturnType<typeof team>, goods?: string) => teamInvite({ ...t, team_id: '82345601' }, NOW, goods, 'https://shop.test')
+  it('还有空位才给，和商城的邀请地址一样', () => {
+    expect(link(team(0, 3, 2, 60), 'JJ-01')).toBe('https://shop.test/products/JJ-01?team=82345601')
+  })
+  it('占满了、到期了、已成团、不知道是哪件商品的，都不给', () => {
+    expect(link(team(0, 5, 3, 60), 'JJ-01')).toBe('')
+    expect(link(team(0, 3, 2, 0), 'JJ-01')).toBe('')
+    expect(link(team(1, 5, 5, 60), 'JJ-01')).toBe('')
+    expect(link(team(0, 3, 2, 60))).toBe('')
+  })
 })

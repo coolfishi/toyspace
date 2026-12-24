@@ -257,16 +257,7 @@ time {
     opacity: 0.45;
   }
 }
-/* 平板上字号调得很大：不写拼团还是单买，名称和时间才放得下 */
-@media (min-width: 721px) and (max-width: 38em) {
-  .orders .line {
-    grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  }
-  .orders .line > .kind {
-    display: none;
-  }
-}
-@media (min-width: 721px) {
+@media (min-width: 45.0625em) {
   .orders {
     grid-area: orders;
   }

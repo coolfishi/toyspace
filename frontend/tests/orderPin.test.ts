@@ -21,3 +21,14 @@ it('付完款留在原处；没有待付款时顺序不变', () => {
   expect(pinnedFirst(after, [])).toBe(after)
   expect(nextPins([], after, 0, NOW)).toEqual([])
 })
+
+it('等人的排在待付款后面、别的前面，先到期的在前；成团、到期的不提', () => {
+  const inTeam = (id: string, mins: number, state: 'open' | 'done' = 'open') =>
+    ({ ...order(id, 50, 'PAY_SUCCESS'), team: { teamId: id, state, targetCount: 3, lockCount: 1, completeCount: 1, validEndTime: NOW + mins * 60_000, members: [] } }) as Order
+  const list = [inTeam('a', 1200), inTeam('b', 60, 'done'), inTeam('c', 12), order('d', 5), inTeam('e', -1)]
+  const pins = nextPins([], list, 30, NOW)
+  expect(pins).toEqual(['d', 'c', 'a'])
+  // 成团了留在原处；新来的待付款插到前面
+  const later = [order('f', 1), ...list.map((o) => (o.orderId === 'c' ? inTeam('c', 12, 'done') : o))]
+  expect(nextPins(pins, later, 30, NOW)).toEqual(['f', 'd', 'c', 'a'])
+})

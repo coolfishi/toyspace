@@ -85,16 +85,18 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     const timeout = e instanceof DOMException && e.name === 'TimeoutError'
     // 连接断在半路和超时一样，服务器可能已经收到了
     if (writes && !offline) throw new AdminError(unsureText, 0, true)
-    throw new AdminError(timeout ? '请求超时，请重试。' : '无法连接服务，请检查网络。', 0)
+    throw new AdminError(timeout ? '等了很久没有回应。连着 Wi-Fi 也可能上不了网，可以换个网络再试。' : '无法连接服务，请检查网络。', 0)
   } finally {
     if (writes) forgetAll()
   }
   let payload: { code?: string; info?: string; data?: T } = {}
+  let page = false
   try {
     payload = await res.json()
   } catch (e) {
     // 回信传到一半断了
     if (writes && !(e instanceof SyntaxError)) throw new AdminError(unsureText, 0, true)
+    page = res.ok && e instanceof SyntaxError
   }
   if (res.status === 401 && path !== '/login') {
     clearToken()
@@ -103,6 +105,8 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
     throw new AdminError('登录已失效，请重新登录。', 401)
   }
   if ([502, 504].includes(res.status) && writes) throw new AdminError(unsureText, 504, true)
+  // 收到的是网页：多半是公共 Wi-Fi 的认证页
+  if (page) throw new AdminError('没有连到商城服务。用公共 Wi-Fi 的话，先完成它的登录认证再试。', 0)
   if (!res.ok || payload.code !== '0000') throw new AdminError(payload.info || failText(res.status), res.status)
   return payload.data as T
 }

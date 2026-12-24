@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupPrice, priceDoubt, priceRows, rowsDoubt } from '../src/price'
+import { byConcern, groupPrice, priceDoubt, priceRows, rowsDoubt } from '../src/price'
 
 describe('拼团价预览', () => {
   it('直减，最低 1 分钱', () => {
@@ -56,5 +56,17 @@ describe('改优惠会影响哪些商品', () => {
     expect(rowsDoubt(priceRows(skus, cut('30'), cut('50')))).toContain('“小挂件”减完优惠')
     expect(rowsDoubt(priceRows(skus, cut('50'), cut('50')))).toBe('')
     expect(rowsDoubt(priceRows(skus, cut('30'), cut('28')))).toBe('')
+  })
+  it('好几件不对就说有几件；列表把不对的排前面，没变的放最后', () => {
+    const many = [{ goods_id: 'A', goods_name: '甲', original_price: 199 }, { goods_id: 'B', goods_name: '乙', original_price: 40 }, { goods_id: 'C', goods_name: '丙', original_price: 45 }]
+    expect(rowsDoubt(priceRows(many, cut('30'), cut('50')))).toBe('有 2 件商品减完优惠，拼团价只剩 ¥0.01')
+    expect(byConcern(priceRows(many, cut('30'), cut('50'))).map((r) => r.id)).toEqual(['B', 'C', 'A'])
+    const full = (n: string) => ({ market_plan: 'MJ', market_expr: `100,${n}` })
+    expect(byConcern(priceRows([many[1], many[0]], full('30'), full('35'))).map((r) => r.id)).toEqual(['A', 'B'])
+  })
+  it('规则还没填好时不说不对；名字太长只留开头', () => {
+    const one = [{ goods_id: 'A', goods_name: '咒术回战五条悟高专时期特别版附赠替换表情零件', original_price: 40 }]
+    expect(rowsDoubt(priceRows(one, cut('30'), null))).toBe('')
+    expect(rowsDoubt(priceRows(one, cut('30'), cut('50')))).toContain('附赠…”减完优惠')
   })
 })

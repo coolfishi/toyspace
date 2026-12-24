@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActiveTeam, Team } from '@/types'
-import { fillSlots, foldTeams, mergeTeams, pickTeams, rankTeams } from '@/utils/teamList'
+import { addPublicTeams, fillSlots, foldTeams, mergeTeams, nextBest, pickTeams, rankTeams } from '@/utils/teamList'
 
 const NOW = 1_800_000_000_000
 const H = 3_600_000
@@ -42,6 +42,48 @@ describe('刷新正在拼团的列表', () => {
     const old = [team('A', { validEndTime: NOW - 1 }), team('B')]
     expect(ids(mergeTeams(old, [team('B')], null, null, NOW))).toBe('B')
     expect(ids(mergeTeams(old, [team('B')], null, 'A', NOW))).toBe('AB')
+  })
+})
+
+describe('没赶上时换一个', () => {
+  const list = [
+    team('A', { lockCount: 2 }),
+    team('B', { lockCount: 2, validEndTime: NOW + 60_000 }),
+    team('C', { lockCount: 2, isMine: true }),
+    team('D', { lockCount: 3 }),
+    team('E', { lockCount: 2, validEndTime: NOW + 2 * H }),
+    team('F'),
+  ]
+  it('没赶上的、来不及付款的、自己的、满员的都不推荐', () => {
+    expect(nextBest(list, new Set(['A']), null, NOW)?.teamId).toBe('E')
+    expect(nextBest(list, new Set(['A', 'E']), null, NOW)?.teamId).toBe('F')
+    expect(nextBest(list, new Set(['A', 'E', 'F']), null, NOW)).toBeUndefined()
+  })
+  it('正在推荐的还能加入就不换', () => {
+    expect(nextBest(list, new Set(['A']), 'F', NOW)?.teamId).toBe('F')
+  })
+})
+
+describe('自己的团', () => {
+  const mine = team('M', { isMine: true, lockCount: 1 })
+  it('公开列表里有就只换人数，还是自己的；没有就是满员了，不从列表里消失', () => {
+    expect(mergeTeams([mine], [], { teams: [team('M', { lockCount: 2 })], complete: true }, null, NOW)[0]).toMatchObject({ isMine: true, lockCount: 2 })
+    expect(mergeTeams([mine], [], { teams: [], complete: true }, null, NOW)[0]).toMatchObject({ isMine: true, lockCount: 3 })
+    expect(mergeTeams([mine], [], null, null, NOW)).toEqual([mine])
+  })
+  it('到期的去掉', () => {
+    expect(mergeTeams([{ ...mine, validEndTime: NOW - 1 }], [], null, null, NOW)).toEqual([])
+  })
+})
+
+describe('登录后补全别人的团', () => {
+  const open = [team('A'), team('B', { lockCount: 2 }), team('C'), team('D', { ownerLabel: 'oM****me' })]
+  it('接口没给的补上，已经有的不重复', () => {
+    expect(ids(addPublicTeams([team('A')], open, new Set(), 'oX****xx'))).toBe('ABCD')
+  })
+  it('订单里参加过的标成自己的；像是自己开的不补', () => {
+    const next = addPublicTeams([team('A')], open, new Set(['A', 'C']), 'oM****me')
+    expect(next.map((t) => t.teamId + (t.isMine ? '*' : ''))).toEqual(['A*', 'B', 'C*'])
   })
 })
 

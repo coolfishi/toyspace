@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 import { useBackClose } from '@/router/backClose'
 import { shielded } from '@/router/doubleTap'
+import { rememberFocus, type FocusBack } from '@/utils/focusBack'
 
 const props = withDefaults(
   defineProps<{
@@ -16,7 +17,7 @@ const emit = defineEmits<{ close: [] }>()
 
 const titleId = useId()
 const panel = ref<HTMLElement | null>(null)
-let restoreTarget: HTMLElement | null = null
+let focusBack: FocusBack | null = null
 
 const focusableSelector =
   'a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -105,7 +106,7 @@ watch(
     if (open) {
       dragY.value = 0
       dragging.value = false
-      restoreTarget = document.activeElement as HTMLElement | null
+      focusBack = rememberFocus()
       document.body.style.overflow = 'hidden'
       await nextTick()
       const preferred = panel.value?.querySelector<HTMLElement>('[data-autofocus]')
@@ -114,12 +115,29 @@ watch(
       if (panel.value) panel.value.scrollTop = 0
     } else {
       document.body.style.overflow = ''
-      // 关闭后焦点回到触发按钮
-      if (restoreTarget && document.contains(restoreTarget)) restoreTarget.focus()
-      restoreTarget = null
+      focusBack?.restore()
+      focusBack = null
     }
   },
   { immediate: true },
+)
+
+// 没办成时按钮恢复可点：焦点回到刚才那个按钮，按一下回车就能再试
+let pressed: HTMLElement | null = null
+watch(
+  () => props.locked,
+  async (working) => {
+    if (working) {
+      const active = document.activeElement
+      pressed = active instanceof HTMLButtonElement && panel.value?.contains(active) ? active : null
+      return
+    }
+    const button = pressed
+    pressed = null
+    await nextTick()
+    if (!props.open || !button?.isConnected) return
+    if (document.activeElement === document.body || document.activeElement === panel.value) button.focus({ preventScroll: true })
+  },
 )
 
 // 提交时按钮被禁用、切换步骤时按钮被换掉，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
@@ -199,7 +217,8 @@ onBeforeUnmount(() => {
 
 .panel {
   position: relative;
-  width: min(460px, 100%);
+  /* 460px，跟着字号放宽 */
+  width: min(28.75rem, 100%);
   max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow: auto;
@@ -221,8 +240,9 @@ onBeforeUnmount(() => {
   margin-bottom: 16px;
 }
 
+/* 小屏上字号调得很大时，标题仍写在一行 */
 .head h2 {
-  font-size: 2rem;
+  font-size: min(2rem, 11.5vw);
 }
 
 .close {
@@ -305,12 +325,32 @@ onBeforeUnmount(() => {
   }
 }
 
+/* 字号调得很大、一屏放不下时，按钮也吸在底部 */
+@media (max-width: 17.4em) and (max-height: 900px) {
+  .panel {
+    padding-bottom: 0;
+  }
+  .actions {
+    gap: 8px;
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: 12px -20px 0;
+    padding: 12px 20px max(14px, env(safe-area-inset-bottom));
+    background: var(--card);
+    box-shadow: 0 -1px 0 var(--line);
+  }
+}
+
 /* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
 @media (min-width: 561px) and (max-height: 500px) {
   .panel {
-    max-width: 600px;
+    max-width: max(600px, 37.5rem);
     width: 100%;
     padding-bottom: 0;
+  }
+  .head h2 {
+    font-size: min(2rem, 38px);
   }
   .actions :deep(.btn) {
     flex: 1 1 auto;

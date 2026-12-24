@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { bindRows } from '@/bindSkus'
+import { bindRows, bulkPick } from '@/bindSkus'
 
 const now = new Date('2026-12-20T00:00:00Z').getTime()
 const act = (id: number, over: object = {}) => ({ activity_id: id, activity_name: `活动${id}`, status: 1, start_time: '2026-12-01T00:00:00Z', end_time: '2027-01-01T00:00:00Z', market_plan: 'ZJ', market_expr: '30', ...over })
@@ -17,4 +17,6 @@ it('给活动选商品：还拼不了的排前面，已经绑着的不列，写�
   ])
   expect(rows[0].doubt).toBe('')
   expect(rows[2].doubt).toContain('只剩')
+  // 全选不勾一分钱的，也不动别的活动正在卖的
+  expect(bulkPick(rows)).toEqual({ sure: ['B', 'C'], held: 1 })
 })

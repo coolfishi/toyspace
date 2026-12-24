@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { isWechat } from '@/utils/wechat'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBackOnline } from '@/composables/useBackOnline'
+import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
@@ -14,6 +15,7 @@ import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
 import { peekIntent, safeRedirect } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
+import { MIN_AWAY_MS, scanBack } from '@/utils/scanBack'
 import { clearLoginScene, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, type LoginScene } from '@/utils/loginScene'
 
 const route = useRoute()
@@ -63,20 +65,44 @@ async function demoLogin() {
 // 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
 const touch = !!window.matchMedia?.('(pointer: coarse)').matches
 const inWechat = isWechat() && touch
+const OPEN = '打开微信'
+/** 手机浏览器：点一下直接切到微信。平板上多半没装，不给 */
+const canOpenWechat = touch && !inWechat && Math.min(window.screen.width, window.screen.height) < 600
 const steps = inWechat
   ? ['长按二维码，选“识别图中二维码”', '回到这个页面，会自动登录']
   : touch
     ? // 手机上没法扫自己的屏幕
-      ['截屏，存下这个二维码', '打开微信“扫一扫”，从相册选这张截图', '回到这里，会自动登录']
+      ['截屏，存下这个二维码', '打开微信，用“扫一扫”从相册选这张截图', '回到这里，会自动登录']
     : ['打开手机微信“扫一扫”', '扫上面的二维码', '网页会自动登录']
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
+/** 几秒还没取到，和别的页面一样说一声 */
+const slow = ref(false)
+let slowTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  qrState,
+  (s) => {
+    slow.value = false
+    clearTimeout(slowTimer)
+    if (s === 'loading' && !isDemo) slowTimer = setTimeout(() => (slow.value = true), 4000)
+  },
+  { immediate: true },
+)
 const scene = ref<LoginScene | null>(null)
 /** 连着两次没连上才说，偶尔一次不打扰 */
 const misses = ref(0)
 const now = useNow()
 // now 一秒一跳，会比刚取到的二维码早一点，封顶免得显示成 6 分钟
 const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil(Math.min(QR_TTL_MS, scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
+/** 手机上要切到微信去扫：切回来还没登录上时说一声，别让人干等 */
+const returnedAt = ref(0)
+let leftAt = 0
+function onVisible() {
+  if (!touch || qrState.value !== 'ready') return
+  if (document.hidden) leftAt = Date.now()
+  else if (leftAt && Date.now() - leftAt >= MIN_AWAY_MS) returnedAt.value = Date.now()
+}
+const back = computed(() => scanBack(returnedAt.value, now.value))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
 
 function newScene() {
@@ -122,6 +148,8 @@ async function loadQr() {
   clearTimeout(expireTimer)
   clearLoginScene()
   scene.value = null
+  returnedAt.value = 0
+  leftAt = 0
   qrState.value = 'loading'
   error.value = ''
   try {
@@ -144,6 +172,7 @@ async function loadQr() {
 useBackOnline(() => {
   if (!isDemo && qrState.value === 'error') loadQr()
 })
+useFreshOnReturn(() => !isDemo && qrState.value === 'error' && loadQr(), RETRY_AWAY_MS)
 
 // 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
 function onQrImageError() {
@@ -159,10 +188,18 @@ const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrS
 onMounted(() => {
   if (isDemo) return
   const saved = readLoginScene()
-  if (saved) wait(saved, true)
-  else loadQr()
+  document.addEventListener('visibilitychange', onVisible)
+  if (saved) {
+    wait(saved, true)
+    // 切去微信时浏览器把页面收走了，回来是重新打开的，一样算切回来
+    if (touch) returnedAt.value = Date.now()
+  } else loadQr()
 })
-onBeforeUnmount(() => clearTimeout(expireTimer))
+onBeforeUnmount(() => {
+  clearTimeout(slowTimer)
+  clearTimeout(expireTimer)
+  document.removeEventListener('visibilitychange', onVisible)
+})
 </script>
 
 <template>
@@ -220,14 +257,19 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
             </div>
           </div>
           <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
-          <p v-if="qrState === 'loading'" class="qr-state calm">正在取二维码</p>
+          <p v-if="qrState === 'loading'" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}</p>
           <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
           <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
+          <p v-else-if="back === 'checking'" class="qr-state calm" role="status">正在确认有没有登录</p>
+          <p v-else-if="back === 'missed'" class="qr-state" role="status">{{ inWechat ? '没登录上？再长按识别一次' : '没登录上？重新截屏再扫一次' }}</p>
           <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
           <div class="qr-tip">
             <ol class="steps">
-              <li v-for="step in steps" :key="step">{{ step }}</li>
+              <li v-for="step in steps" :key="step">
+                <span v-if="canOpenWechat && step.startsWith(OPEN)"><a href="weixin://" class="swap">{{ OPEN }}</a>{{ step.slice(OPEN.length) }}</span>
+                <template v-else>{{ step }}</template>
+              </li>
             </ol>
             <p class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
           </div>
@@ -407,6 +449,11 @@ h1 {
   counter-increment: step;
 }
 
+.steps .swap {
+  margin-left: 0;
+  font-weight: 700;
+}
+
 .steps li::before {
   content: counter(step);
   display: grid;
@@ -417,7 +464,7 @@ h1 {
   background: var(--sticker);
   color: var(--ink);
   font-family: var(--font-num);
-  font-size: 0.8125rem;
+  font-size: min(0.8125rem, 15px);
 }
 
 .other {
@@ -444,7 +491,7 @@ h1 {
   font-size: var(--t-sm);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .card {
     grid-template-columns: 1fr;
   }
@@ -488,7 +535,7 @@ h1 {
   }
 }
 /* 演示登录：矮屏和小平板先压扁照片，再矮就不放，登录按钮始终在第一屏 */
-@media (max-width: 760px) and (max-height: 720px), (min-width: 520px) and (max-width: 760px) {
+@media (max-width: 47.5em) and (max-height: 720px), (min-width: 32.5em) and (max-width: 47.5em) {
   .art:not(.short) {
     aspect-ratio: 16 / 6;
   }
@@ -497,7 +544,7 @@ h1 {
     background-position: center var(--face, 13%);
   }
 }
-@media (max-width: 760px) and (max-height: 640px) and (orientation: portrait) {
+@media (max-width: 47.5em) and (max-height: 640px) and (orientation: portrait) {
   .qr {
     width: 196px;
     height: 196px;
@@ -507,13 +554,13 @@ h1 {
     height: 180px;
   }
 }
-@media (max-width: 760px) and (max-height: 640px) {
+@media (max-width: 47.5em) and (max-height: 640px) {
   .art:not(.short) {
     display: none;
   }
 }
 /* 矮一些的手机不放照片，二维码和步骤都在第一屏 */
-@media (max-width: 760px) and (max-height: 760px) {
+@media (max-width: 47.5em) and (max-height: 760px) {
   .art.short {
     display: none;
   }
@@ -576,7 +623,7 @@ h1 {
 }
 
 /* 横屏手机放不下照片、二维码和步骤三样，只留登录；演示登录没有二维码，宽一些的横屏还放得下照片 */
-@media (max-width: 820px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 51.25em) and (max-height: 500px) and (orientation: landscape) {
   .art:not(.short) {
     display: none;
   }
@@ -584,7 +631,7 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 60em) and (max-height: 500px) and (orientation: landscape) {
   .card.live {
     grid-template-columns: 1fr;
     max-width: 640px;
@@ -616,7 +663,7 @@ h1 {
     left: 12px;
   }
 }
-@media (max-height: 345px) and (max-width: 960px) and (orientation: landscape) {
+@media (max-height: 345px) and (max-width: 60em) and (orientation: landscape) {
   .panel.with-qr {
     min-height: 190px;
   }

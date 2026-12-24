@@ -116,7 +116,7 @@ img {
   }
   img {
     width: 56px;
-    height: 60px;
+    height: clamp(60px, 3.2rem, 100px);
     min-height: 0;
   }
   .cost {
