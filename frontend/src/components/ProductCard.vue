@@ -331,7 +331,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 
 /* 不支持容器查询的旧系统（iOS 16 以前）：手机上的窄卡片用固定字号兜底 */
 @supports not (container-type: inline-size) {
-  @media (max-width: 560px) {
+  @media (max-width: 35em) {
     .box {
       grid-template-columns: minmax(0, 1fr) 8px;
     }

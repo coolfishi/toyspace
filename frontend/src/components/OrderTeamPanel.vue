@@ -335,7 +335,7 @@ button.vacant .who {
 }
 
 /* 放得下时队伍号收到右上角，不单独占一行 */
-@media (min-width: 721px) {
+@media (min-width: 45.0625em) {
   .panel {
     position: relative;
   }
@@ -359,7 +359,7 @@ button.vacant .who {
 }
 
 /* 座位在左，邀请按钮在右 */
-@media (min-width: 601px) {
+@media (min-width: 37.5625em) {
   .panel {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -372,18 +372,18 @@ button.vacant .who {
   }
 }
 /* 按钮占了右边，座位窄一点，五人团才排得进一行 */
-@media (min-width: 861px) {
+@media (min-width: 53.8125em) {
   .members:not(:nth-last-child(2)) {
     grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
   }
 }
-@media (min-width: 601px) and (max-width: 720px) {
+@media (min-width: 37.5625em) and (max-width: 45em) {
   .foot {
     grid-column: 1 / -1;
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .panel {
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;

@@ -491,7 +491,7 @@ h1 {
   font-size: var(--t-sm);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .card {
     grid-template-columns: 1fr;
   }
@@ -535,7 +535,7 @@ h1 {
   }
 }
 /* 演示登录：矮屏和小平板先压扁照片，再矮就不放，登录按钮始终在第一屏 */
-@media (max-width: 760px) and (max-height: 720px), (min-width: 520px) and (max-width: 760px) {
+@media (max-width: 47.5em) and (max-height: 720px), (min-width: 32.5em) and (max-width: 47.5em) {
   .art:not(.short) {
     aspect-ratio: 16 / 6;
   }
@@ -544,7 +544,7 @@ h1 {
     background-position: center var(--face, 13%);
   }
 }
-@media (max-width: 760px) and (max-height: 640px) and (orientation: portrait) {
+@media (max-width: 47.5em) and (max-height: 640px) and (orientation: portrait) {
   .qr {
     width: 196px;
     height: 196px;
@@ -554,13 +554,13 @@ h1 {
     height: 180px;
   }
 }
-@media (max-width: 760px) and (max-height: 640px) {
+@media (max-width: 47.5em) and (max-height: 640px) {
   .art:not(.short) {
     display: none;
   }
 }
 /* 矮一些的手机不放照片，二维码和步骤都在第一屏 */
-@media (max-width: 760px) and (max-height: 760px) {
+@media (max-width: 47.5em) and (max-height: 760px) {
   .art.short {
     display: none;
   }
@@ -623,7 +623,7 @@ h1 {
 }
 
 /* 横屏手机放不下照片、二维码和步骤三样，只留登录；演示登录没有二维码，宽一些的横屏还放得下照片 */
-@media (max-width: 820px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 51.25em) and (max-height: 500px) and (orientation: landscape) {
   .art:not(.short) {
     display: none;
   }
@@ -631,7 +631,7 @@ h1 {
     grid-template-columns: 1fr;
   }
 }
-@media (max-width: 960px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 60em) and (max-height: 500px) and (orientation: landscape) {
   .card.live {
     grid-template-columns: 1fr;
     max-width: 640px;
@@ -663,7 +663,7 @@ h1 {
     left: 12px;
   }
 }
-@media (max-height: 345px) and (max-width: 960px) and (orientation: landscape) {
+@media (max-height: 345px) and (max-width: 60em) and (orientation: landscape) {
   .panel.with-qr {
     min-height: 190px;
   }

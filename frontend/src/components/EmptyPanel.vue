@@ -56,7 +56,7 @@ defineProps<{ title: string; detail: string }>()
   color: var(--graphite);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .none {
     gap: 16px;
     padding: 22px 14px;

@@ -146,7 +146,7 @@ main:focus {
   color: #fff;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .site-footer {
     margin-top: 64px;
   }

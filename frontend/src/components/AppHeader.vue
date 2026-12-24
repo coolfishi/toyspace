@@ -263,7 +263,7 @@ nav {
 }
 
 /* 手机上页面入口放到底部标签栏，顶栏只留品牌、透视和登录 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .wide,
   .page-link {
     display: none;

@@ -607,7 +607,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 }
 
 /* 位置多时排在文字上面 */
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   .plan.seated {
     grid-template-columns: 1fr;
     justify-items: start;
@@ -615,7 +615,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   }
 }
 
-@media (min-width: 481px) and (min-height: 501px) {
+@media (min-width: 30.0625em) and (min-height: 501px) {
   .plan.many {
     grid-template-columns: 1fr;
     justify-items: start;
@@ -886,7 +886,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 }
 
 /* 手机横屏：等付款和付完款时先看清状态，商品信息让位；出错的原因不压在按钮下面 */
-@media (min-width: 561px) and (max-height: 500px) {
+@media (min-width: 35.0625em) and (max-height: 500px) {
   .goods.yields {
     display: none;
   }

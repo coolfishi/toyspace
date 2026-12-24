@@ -57,7 +57,7 @@ svg {
   stroke-linecap: round;
 }
 /* 手机上贴着顶栏成一条细边，不压住标题 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   p {
     width: 100%;
     justify-content: center;

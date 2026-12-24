@@ -239,7 +239,7 @@ const blockedLabel = computed(() => {
 }
 
 /* 小屏手机，以及平板竖屏、手机横屏的窄右栏：谁开的、剩多久放到第二行 */
-@media (max-width: 420px), (min-width: 721px) and (max-width: 860px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
+@media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em), (min-width: 35.0625em) and (max-width: 45em) and (orientation: landscape) {
   .team {
     --stub: 7.25rem;
     grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 12px);

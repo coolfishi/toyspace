@@ -39,7 +39,7 @@ let trail: { y: number; at: number }[] = []
 
 function onDragStart(e: PointerEvent) {
   if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return
-  if (!window.matchMedia('(max-width: 560px)').matches) return
+  if (!window.matchMedia('(max-width: 35em)').matches) return
   ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
   dragging.value = true
   dragStart = e.clientY
@@ -280,7 +280,7 @@ onBeforeUnmount(() => {
   flex: 1 1 160px;
 }
 
-@media (max-width: 560px) {
+@media (max-width: 35em) {
   .overlay {
     align-items: end;
     padding: 0;
@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
 }
 
 /* 手机横屏放不下整个弹窗时，按钮吸在底部，不用先往下翻 */
-@media (min-width: 561px) and (max-height: 500px) {
+@media (min-width: 35.0625em) and (max-height: 500px) {
   .panel {
     max-width: 600px;
     width: 100%;
@@ -349,7 +349,7 @@ onBeforeUnmount(() => {
 }
 
 /* 最矮的横屏：标题和上下边距再收一收，规则那两行不被按钮盖住 */
-@media (min-width: 561px) and (max-height: 350px) {
+@media (min-width: 35.0625em) and (max-height: 350px) {
   .overlay {
     padding-block: 8px;
   }
@@ -389,7 +389,7 @@ onBeforeUnmount(() => {
   transform: translateY(16px);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 35em) {
   .modal-enter-from .panel,
   .modal-leave-to .panel {
     transform: translateY(100%);

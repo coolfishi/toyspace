@@ -54,7 +54,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         // 首页各区块自带上边距，贴着导航停；商品页留一点空
         const header = document.querySelector<HTMLElement>('header.bar')?.offsetHeight ?? 64
         // 电脑上商品页滚下去后，顶栏下面还有一条购买栏（条件和 ProductDetailView 的样式一致）
-        const buyBar = to.name === 'product' && window.matchMedia?.('(min-width: 721px) and (min-height: 561px)').matches ? 68 : 0
+        const buyBar = to.name === 'product' && window.matchMedia?.('(min-width: 45.0625em) and (min-height: 561px)').matches ? 68 : 0
         const top = header + buyBar + (to.path === '/' ? 0 : 20)
         // 直接打开带锚点的地址：字体和队伍数据还没到，先对准，到了再跟着对准
         if (from === START_LOCATION) {

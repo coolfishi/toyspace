@@ -147,7 +147,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
   inset: -8px;
 }
 
-@media (min-width: 761px) {
+@media (min-width: 47.5625em) {
   .toasts {
     top: calc(var(--header-h) + 44px);
     left: auto;
@@ -166,7 +166,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
 }
 
 /* 透视面板占掉右侧时让开 */
-@media (min-width: 1100px) {
+@media (min-width: 68.75em) {
   :global(html.xray-open .toasts) {
     right: max(calc(var(--xray-w) + var(--gutter)), calc((100vw + var(--xray-w) - var(--maxw)) / 2 + var(--gutter)));
   }

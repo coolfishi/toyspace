@@ -111,7 +111,7 @@ onBeforeUnmount(() => window.removeEventListener('online', onOnline))
   gap: 2px;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   .state .btn,
   .state :slotted(.btn) {
     flex: 1 0 100%;

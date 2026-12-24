@@ -250,7 +250,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /* 平板竖屏：左右两栏里图比较窄，按竖幅定高，头顶不被裁掉 */
-@media (min-width: 721px) and (orientation: portrait) {
+@media (min-width: 45.0625em) and (orientation: portrait) {
   .main {
     height: auto;
     min-height: 0;
@@ -260,7 +260,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /* 手机竖屏和横屏；平板保持缩略图竖排 */
-@media (max-width: 720px) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 35em), (max-height: 500px) {
   .gallery {
     grid-template-columns: 1fr;
   }
@@ -331,14 +331,14 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /* 小屏手机：主图矮一点，名字不被底部购买栏盖住 */
-@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+@media (max-width: 30em) and (max-height: 640px) and (orientation: portrait) {
   .main {
     height: clamp(190px, 35vh, 230px);
   }
 }
 
 /* 横屏：主图占满顶栏以下的高度 */
-@media (max-height: 500px) and (min-width: 561px) {
+@media (max-height: 500px) and (min-width: 35.0625em) {
   .main {
     height: clamp(220px, calc(100vh - 150px), 340px);
   }

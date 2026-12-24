@@ -1161,7 +1161,7 @@ h2 {
 }
 
 /* 平板和手机横屏仍是一行三个，只收窄间距；700 以下才两个 */
-@media (max-width: 960px) {
+@media (max-width: 60em) {
   .grid {
     column-gap: 16px;
   }
@@ -1182,7 +1182,7 @@ h2 {
 }
 
 /* 手机横屏保持左右两栏，不走这里 */
-@media (max-width: 860px) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 53.75em) and (orientation: portrait), (max-width: 35em) {
   .hero-grid {
     grid-template-columns: 1fr;
     gap: 0;
@@ -1217,7 +1217,7 @@ h2 {
 }
 
 /* 平板竖屏：标题排成一行，手办留在第一屏 */
-@media (min-width: 600px) and (max-width: 860px) and (orientation: portrait) {
+@media (min-width: 600px) and (max-width: 53.75em) and (orientation: portrait) {
   .hero-copy h1 {
     display: flex;
     justify-content: space-between;
@@ -1230,7 +1230,7 @@ h2 {
 }
 
 /* 小屏手机：标题收一点，盒子能露出来 */
-@media (max-width: 480px) and (max-height: 640px) and (orientation: portrait) {
+@media (max-width: 30em) and (max-height: 640px) and (orientation: portrait) {
   .hero-copy {
     padding-top: 20px;
   }
@@ -1243,7 +1243,7 @@ h2 {
 }
 
 /* 宽屏：盒子放大，略微探出版心，把右上方的空地填起来 */
-@media (min-width: 1360px) {
+@media (min-width: 85em) {
   .hero-grid {
     grid-template-columns: auto minmax(0, 1fr);
     gap: 40px;
@@ -1259,7 +1259,7 @@ h2 {
   }
 }
 
-@media (min-width: 2300px) {
+@media (min-width: 143.75em) {
   .hero-copy h1 {
     font-size: 11.5rem;
   }
@@ -1293,14 +1293,14 @@ h2 {
     margin-top: 34px;
   }
 }
-@media (max-width: 360px), (min-width: 861px) and (max-width: 999px), (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 360px), (min-width: 53.8125em) and (max-width: 62.4375em), (max-height: 500px) and (orientation: landscape) {
   .hero-actions .long {
     display: none;
   }
 }
 
 /* 卡片窄的时候座位格一行放不下，旁边已经写了还差几人 */
-@media (max-width: 480px), (min-width: 721px) and (max-width: 960px) {
+@media (max-width: 30em), (min-width: 45.0625em) and (max-width: 60em) {
   .seats.lots {
     display: none;
   }
@@ -1313,7 +1313,7 @@ h2 {
 }
 
 /* 小平板和手机横屏：两列时图和副券让一点，倒计时放得进一行 */
-@media (min-width: 721px) and (max-width: 819px) {
+@media (min-width: 45.0625em) and (max-width: 51.1875em) {
   .team-card {
     --stub: 6.375rem;
     grid-template-columns: 84px minmax(0, 1fr) var(--stub);
@@ -1323,7 +1323,7 @@ h2 {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .team-strip {
     grid-template-columns: 1fr;
     gap: 12px;
@@ -1344,7 +1344,7 @@ h2 {
   }
 }
 
-@media (max-width: 700px) {
+@media (max-width: 43.75em) {
   .rest.full-3 {
     display: grid;
   }
@@ -1361,7 +1361,7 @@ h2 {
   }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   .grid {
     --shelf-gap: 12px;
     gap: 28px var(--shelf-gap);
@@ -1411,7 +1411,7 @@ h2 {
 }
 
 /* 小笔记本：窗口矮，首屏收紧，让三只盒子和价格都露出来 */
-@media (min-width: 1000px) and (min-height: 501px) and (max-height: 740px) {
+@media (min-width: 62.5em) and (min-height: 501px) and (max-height: 740px) {
   .hero-copy {
     padding-block: 28px;
   }
@@ -1467,7 +1467,7 @@ h2 {
 
 /* 旧系统没有容器查询，主视觉的小盒子单独收一收，贴纸才不压住名字 */
 @supports not (container-type: inline-size) {
-  @media (max-width: 560px) {
+  @media (max-width: 35em) {
     .hero-slot :deep(.was) {
       display: none;
     }
@@ -1489,7 +1489,7 @@ h2 {
 }
 
 /* 大显示器：六件排成一行，不用翻两屏才看完 */
-@media (min-width: 1700px) {
+@media (min-width: 106.25em) {
   .grid {
     --shelf-gap: 20px;
     grid-template-columns: repeat(6, minmax(0, 1fr));

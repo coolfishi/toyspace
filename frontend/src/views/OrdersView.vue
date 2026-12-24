@@ -880,7 +880,7 @@ h1 {
   gap: 4px;
 }
 
-@media (min-width: 360px) and (max-width: 480px) {
+@media (min-width: 360px) and (max-width: 30em) {
   /* 只有“知道了”时放在同一行，不单占一行 */
   .paid.solo {
     flex-wrap: nowrap;
@@ -897,7 +897,7 @@ h1 {
     padding-inline: 4px;
   }
 }
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   /* 邀请朋友是付完款最该做的事，占满一行好点 */
   .paid.asking .paid-acts {
     flex: 1 1 100%;
@@ -998,7 +998,7 @@ h1 {
 }
 
 /* 手机上今年的订单不写年份，订单号放得进同一行 */
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .this-year {
     display: none;
   }
@@ -1165,7 +1165,7 @@ h1 {
   font-size: var(--t-sm);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5em) {
   .order {
     grid-template-columns: 72px minmax(0, 1fr);
     gap: 12px 14px;

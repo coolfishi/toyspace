@@ -919,7 +919,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 /* 宽屏上价格卡里就有同样的座位，这里不重复画；最窄的手机留给文字 */
-@media (min-width: 721px), (max-width: 374px) {
+@media (min-width: 45.0625em), (max-width: 374px) {
   .invite-seats {
     display: none;
   }
@@ -947,7 +947,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
 /* 平板和横屏手机上图片矮、右栏高，左边会空一大块。改成两栏各排各的：
    图片下面直接接设计介绍，队伍下面接盒背说明 */
-@media (min-width: 721px) and (max-width: 1279px), (min-width: 561px) and (max-width: 1279px) and (orientation: landscape) {
+@media (min-width: 45.0625em) and (max-width: 79.9375em), (min-width: 35.0625em) and (max-width: 79.9375em) and (orientation: landscape) {
   .columns {
     --gap: clamp(28px, 4vw, 56px);
     --left: calc((100% - var(--gap)) * 0.535);
@@ -976,7 +976,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 /* 大显示器：照片原图宽 570，盒子不再跟着变宽，多出来的给右栏 */
-@media (min-width: 1700px) {
+@media (min-width: 106.25em) {
   .top {
     grid-template-columns: 760px minmax(0, 1fr);
     gap: 72px;
@@ -1127,7 +1127,7 @@ h1 {
 }
 
 /* 价格旁放不下时，座位排到规则下面；超过 5 人不画 */
-@media (max-width: 480px) {
+@media (max-width: 30em) {
   .price-seats.many {
     position: static;
     margin-top: 12px;
@@ -1135,7 +1135,7 @@ h1 {
 }
 
 /* 小屏横屏的右栏同样很窄 */
-@media (max-width: 360px), (min-width: 561px) and (max-width: 720px) and (orientation: landscape) {
+@media (max-width: 360px), (min-width: 35.0625em) and (max-width: 45em) and (orientation: landscape) {
   .price-seats {
     position: static;
     margin-top: 12px;
@@ -1302,7 +1302,7 @@ h1 {
   gap: 32px clamp(28px, 4vw, 56px);
 }
 
-@media (min-width: 1700px) {
+@media (min-width: 106.25em) {
   .about {
     grid-template-columns: 760px minmax(0, 1fr);
     column-gap: 72px;
@@ -1427,7 +1427,7 @@ h1 {
 }
 
 /* 横屏手机太矮，不再多占一条 */
-@media (min-width: 721px) and (min-height: 561px) {
+@media (min-width: 45.0625em) and (min-height: 561px) {
   .buy-bar {
     position: fixed;
     z-index: 40;
@@ -1455,7 +1455,7 @@ h1 {
 }
 
 /* 透视面板占掉右侧时让开 */
-@media (min-width: 1100px) {
+@media (min-width: 68.75em) {
   :global(html.xray-open .buy-bar) {
     right: var(--xray-w);
     /* 固定定位的百分比按整个窗口算，要减去面板 */
@@ -1514,7 +1514,7 @@ h1 {
 }
 
 /* 手机竖屏排成一栏；横屏保持左右两栏，不走这里 */
-@media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 35em) {
   .top,
   .about {
     grid-template-columns: minmax(0, 1fr);
@@ -1524,7 +1524,7 @@ h1 {
   }
 }
 
-@media (max-width: 720px) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 35em), (max-height: 500px) {
   /* 作品名在上面的导航里、系列名在盒子色条上，紧挨着，不再写第二遍 */
   .kicker {
     display: none;
@@ -1555,7 +1555,7 @@ h1 {
 }
 
 /* 手机横屏：名字、价格和购买按钮要一起留在第一屏。顶栏能回首页，不再写位置 */
-@media (max-height: 500px) and (min-width: 561px) and (orientation: landscape) {
+@media (max-height: 500px) and (min-width: 35.0625em) and (orientation: landscape) {
   .crumbs {
     display: none;
   }
@@ -1605,7 +1605,7 @@ h1 {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   /* 底部购买栏已经有同一个按钮 */
   .buy .actions:not(.invited),
   .actions .join,
@@ -1673,14 +1673,14 @@ h1 {
   }
 }
 
-@media (max-width: 720px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 45em) and (max-height: 500px) and (orientation: landscape) {
   .buy-bar {
     padding-block: 7px max(9px, env(safe-area-inset-bottom));
   }
 }
 
 /* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
-@media (max-width: 17em), (min-width: 721px) and (max-width: 38em) {
+@media (max-width: 17em) {
   .price-seats {
     display: none;
   }

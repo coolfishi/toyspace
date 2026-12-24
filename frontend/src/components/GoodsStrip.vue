@@ -110,7 +110,7 @@ img {
 }
 
 /* 手机横屏：弹窗矮，商品条压扁，给下面的人数和时限让位 */
-@media (min-width: 561px) and (max-height: 500px) {
+@media (min-width: 35.0625em) and (max-height: 500px) {
   .strip {
     min-height: 60px;
   }
