@@ -70,6 +70,12 @@ const hasMore = ref(seen?.hasMore ?? false)
 const pins = ref(nextPins([], orders.value, appConfig.payTimeoutMinutes))
 const filter = ref<OrderFilter>(seen?.filter ?? 'all')
 const filterLabel = computed(() => orderFilters.find((f) => f.id === filter.value)!.label)
+/** 要动手的两类写上几笔；更早的还没取完时，拼团中的可能不止这些 */
+const todoCount = computed(() => {
+  const count = (f: OrderFilter) => orders.value.filter((o) => inFilter(o, f, clock.value)).length
+  const team = count('team')
+  return { pay: count('pay') || '', team: team ? `${team}${hasMore.value ? '+' : ''}` : '' } as Partial<Record<OrderFilter, string | number>>
+})
 const canFilter = computed(() => orders.value.length >= FILTER_FROM || hasMore.value || filter.value !== 'all')
 const listed = computed(() => pinnedFirst(orders.value, pins.value).filter((o) => inFilter(o, filter.value, clock.value)))
 const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')
@@ -671,7 +677,9 @@ onMounted(async () => {
 
     <template v-else>
       <div v-if="canFilter" class="chips" role="group" aria-label="按状态筛选订单">
-        <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">{{ f.label }}</button>
+        <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">
+          {{ f.label }}<span v-if="todoCount[f.id]" class="num">{{ todoCount[f.id] }}</span>
+        </button>
       </div>
       <p v-if="!listed.length && !hasMore" class="nothing" role="status">
         没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="filter = 'all'">看全部订单</button>
@@ -717,7 +725,8 @@ onMounted(async () => {
               <button
                 v-if="canPay(o)"
                 type="button"
-                class="btn btn-primary btn-small"
+                class="btn btn-small"
+                :class="payLeft(o)?.minutes === 0 ? 'btn-secondary pay' : 'btn-primary pay'"
                 :disabled="!!paying"
                 :aria-busy="paying === o.orderId"
                 @click="payOrder(o)"
@@ -900,6 +909,13 @@ h1 {
   white-space: nowrap;
   cursor: pointer;
   transition: transform 0.12s;
+}
+
+.chip .num {
+  margin-left: 5px;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  opacity: 0.8;
 }
 
 .chip:active {
@@ -1126,7 +1142,7 @@ h1 {
 }
 
 /* 去付款是主按钮，放在最右 */
-.acts .btn-primary {
+.acts .pay {
   order: 1;
 }
 
@@ -1185,9 +1201,25 @@ h1 {
 @media (max-width: 37.5em) {
   /* 五个状态排满一行，拇指好点；最窄的屏幕也放得下 */
   .chip {
+    position: relative;
     flex: 1 1 auto;
     height: max(44px, 2.75rem);
     padding: 0 6px;
+  }
+  /* 五个按钮刚好一排：笔数贴在角上，不占宽度 */
+  .chip .num {
+    position: absolute;
+    top: -9px;
+    right: -5px;
+    min-width: 20px;
+    margin: 0;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--sticker);
+    color: var(--ink);
+    font-size: min(0.8125rem, 16px);
+    line-height: 20px;
+    opacity: 1;
   }
   .order {
     grid-template-columns: 72px minmax(0, 1fr);
@@ -1291,6 +1323,12 @@ h1 {
   }
   .head {
     margin-bottom: 12px;
+  }
+}
+/* 字号调大后一排放不下五个：上三下二，不让“退款”自己占一整行 */
+@media (max-width: 17.4em) {
+  .chip {
+    flex-basis: 25%;
   }
 }
 </style>
