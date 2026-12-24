@@ -8,7 +8,7 @@ import BindSkus from '@/components/BindSkus.vue'
 import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
-import { activityErrors, discountErrors, exprError, meantRate, previewGap, useFormCheck } from '@/formCheck'
+import { activityErrors, discountErrors, exprError, meantRate, namedTarget, previewGap, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -193,8 +193,15 @@ const suggested = computed(() => {
   return d && !activityErrors(act).target ? `${act.target} 人团${describe(d.market_plan, d.market_expr).replace(/ /g, '')}` : ''
 })
 
+/** 用了建议的名称以后再改人数、换优惠，名称跟着变；自己动过就不再管 */
+let used = ''
+watch(suggested, (name) => {
+  if (used && name && act.activityName === used) act.activityName = used = name
+})
+const nameGap = computed(() => namedTarget(act.activityName, act.target))
+
 function useSuggested() {
-  act.activityName = suggested.value
+  act.activityName = used = suggested.value
   // 按钮用完就收起，焦点放回名称那一格；触屏上不弹键盘
   if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#act-form [name=activityName]')?.focus()
 }
@@ -211,6 +218,7 @@ function bindTo(a: Activity, fresh = false) {
 }
 
 function newActivity() {
+  used = ''
   newAct.reset()
   actEditing.value = null
   const end = new Date()
@@ -231,6 +239,7 @@ function newActivity() {
 }
 
 function editActivity(a: Activity) {
+  used = ''
   actEditing.value = a.activity_id
   Object.assign(act, {
     activityName: a.activity_name,
@@ -283,7 +292,32 @@ const disOpen = ref(false)
 const disEditing = ref<string | null>(null)
 const disError = ref('')
 const dis = reactive({ discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
-const { errors: disErr, dirty: disDirty, onChange: disChange, pass: disPass, markDirty: disMark } = useFormCheck(dis, disOpen, () => discountErrors(dis))
+const { errors: disErr, dirty: disDirty, onChange: disChange, pass: disPass, markDirty: disMark } = useFormCheck(dis, disOpen, () => {
+  const e = discountErrors(dis)
+  // 新建时名称可以不填，存的时候按规则起
+  if (!disEditing.value) delete e.discountName
+  return e
+})
+const autoName = computed(() => (exprError(dis.marketPlan, dis.marketExpr) ? '' : describe(dis.marketPlan, dis.marketExpr)))
+
+/** 填活动填到一半去建优惠：建完或放弃都回到那张表，填过的还在 */
+const fromAct = ref(false)
+let actTouched = false
+function discountForAct() {
+  actTouched = actDirty.value
+  actOpen.value = false
+  newDiscount()
+  fromAct.value = true
+}
+function backToAct() {
+  fromAct.value = false
+  actOpen.value = true
+  if (actTouched) actMark()
+}
+function closeDiscount() {
+  disOpen.value = false
+  if (fromAct.value) backToAct()
+}
 /** 满减分两格填，存的时候还是“满多少,减多少” */
 const mjPart = (i: 0 | 1) =>
   computed({
@@ -327,6 +361,7 @@ function useRate() {
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
+  fromAct.value = false
   newDis.reset()
   disEditing.value = null
   Object.assign(dis, { discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
@@ -335,6 +370,7 @@ function newDiscount() {
 }
 
 function editDiscount(d: Discount) {
+  fromAct.value = false
   disEditing.value = d.discount_id
   Object.assign(dis, { discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
   disError.value = ''
@@ -348,15 +384,29 @@ async function saveDiscount(ev: Event) {
   if (!disPass(ev.target as Element)) return
   busy.value = true
   disError.value = ''
+  if (!disEditing.value && !dis.discountName.trim()) dis.discountName = autoName.value
+  const known = new Set(discounts.value.map((d) => d.discount_id))
   try {
     if (disEditing.value) await api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis })
     else await newDis.run(dis.discountName, discounts.value.map((d) => d.discount_id), () => api('/discounts', { method: 'POST', body: dis }))
     const moved = disRows.value.filter((x) => x.now !== x.was).length
+    if (fromAct.value) {
+      await load()
+      const made = discounts.value.find((d) => !known.has(d.discount_id) && d.discount_name.trim() === dis.discountName.trim())
+      if (made) {
+        act.discountId = made.discount_id
+        actTouched = true
+      }
+      toast(made ? '优惠已创建，已给这个活动选上' : '优惠已创建')
+      closeDiscount()
+      return
+    }
     toast(!disEditing.value ? '优惠已创建' : moved ? `优惠已保存，${moved} 件商品的拼团价已经变了` : '优惠已保存')
     disOpen.value = false
     await load()
   } catch (e) {
     keepDraft('discount', e, disEditing.value, dis)
+    if (fromAct.value) keepDraft('activity', e, actEditing.value, act)
     disError.value = disEditing.value ? editError(e) : (e as Error).message
   } finally {
     busy.value = false
@@ -394,9 +444,14 @@ useDrafts(load, () => {
   if (a) {
     actEditing.value = a.id as number | null
     Object.assign(act, a.form)
-    actOpen.value = true
-    actMark()
-  } else if (d) {
+    // 正从活动里新建优惠：先接着填优惠，填完再回到活动
+    if (d) fromAct.value = actTouched = true
+    else {
+      actOpen.value = true
+      actMark()
+    }
+  }
+  if (d) {
     disEditing.value = d.id as string | null
     Object.assign(dis, d.form)
     disOpen.value = true
@@ -651,12 +706,14 @@ useDrafts(load, () => {
           <span>活动名称</span>
           <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
           <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
+          <small v-else-if="nameGap" class="doubt" role="status">名称里写的是 {{ nameGap }} 人团，成团人数填的是 {{ act.target }}。</small>
         </label>
         <div v-if="!actEditing && suggested && !act.activityName.trim()" class="extend">
           <button type="button" class="suggest" @click="useSuggested">用“{{ suggested }}”</button>
         </div>
         </div>
-        <label class="field full-sm c6">
+        <div class="full-sm c6 with-new">
+        <label class="field">
           <span>优惠规则</span>
           <select v-model="act.discountId" name="discountId" :aria-invalid="!!actErr.discountId" class="input" required>
             <option v-for="d in discounts" :key="d.discount_id" :value="d.discount_id">{{ ruleLabel(d) }}</option>
@@ -665,10 +722,13 @@ useDrafts(load, () => {
           <small v-else-if="actDoubt" class="doubt" role="status">{{ actDoubt }}，看看是不是选错了。</small>
           <small v-else-if="actRows.length">{{ actRows.length }} 件商品的拼团价会跟着变，见下面。</small>
         </label>
+          <button type="button" class="btn btn-link new-dis" :disabled="busy" @click="discountForAct">新建优惠</button>
+        </div>
         <label class="field c3">
           <span>成团人数</span>
           <input v-model.number="act.target" name="target" inputmode="numeric" :aria-invalid="!!actErr.target" class="input" type="number" min="1" max="20" required />
           <small v-if="actErr.target" class="bad">{{ actErr.target }}</small>
+          <small v-else-if="Number(act.target) === 1" class="doubt" role="status">1 人付款就成团。</small>
         </label>
         <label class="field c3">
           <span>每人参与次数</span>
@@ -734,12 +794,13 @@ useDrafts(load, () => {
 
   <BindSkus :activity="binding" :activities="activities" :fresh="justMade" @close="binding = null" @bound="load" />
 
-  <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" :dirty="disDirty" form @close="disOpen = false">
+  <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" :dirty="disDirty" form @close="closeDiscount">
     <form id="dis-form" class="stack pair-land" novalidate @submit.prevent="saveDiscount" @change="disChange">
       <label class="field">
         <span>优惠名称</span>
-        <input v-model="dis.discountName" name="discountName" autocomplete="off" :aria-invalid="!!disErr.discountName" class="input" maxlength="64" required />
+        <input v-model="dis.discountName" name="discountName" autocomplete="off" :aria-invalid="!!disErr.discountName" class="input" maxlength="64" :placeholder="autoName" :required="!!disEditing" />
         <small v-if="disErr.discountName" class="bad">{{ disErr.discountName }}</small>
+        <small v-else-if="!disEditing">不填就按下面的规则起名。</small>
       </label>
       <label class="field">
         <span>优惠方式</span>
@@ -783,8 +844,8 @@ useDrafts(load, () => {
     </form>
     <template #actions="{ close }">
       <button v-if="phone && disRemovable" type="button" class="btn btn-danger aside" :disabled="busy" @click="askDelete">删除</button>
-      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
-      <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
+      <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">{{ fromAct ? '返回' : '取消' }}</button>
+      <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : fromAct ? '存并选用' : '保存' }}</button>
     </template>
   </AdminModal>
 
@@ -828,6 +889,18 @@ useDrafts(load, () => {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+}
+/* 在“优惠规则”这几个字的右边，不多占一行 */
+.with-new {
+  position: relative;
+}
+.new-dis {
+  position: absolute;
+  /* 点得到的地方往上放大，字还是和标签对齐 */
+  top: -18px;
+  right: 0;
+  height: calc(1.25rem + 24px);
+  padding: 12px 0 0 12px;
 }
 .extend button:active {
   transform: translateY(1px);
