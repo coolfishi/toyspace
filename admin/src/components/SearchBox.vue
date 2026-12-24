@@ -18,9 +18,9 @@ function done() {
 }
 defineExpose({ done })
 
-/** 原来的内容选中，直接打字就换掉 */
+/** 原来的内容选中，直接打字就换掉；弹窗开着时不抢焦点 */
 function onKey(e: KeyboardEvent) {
-  if (!isSearchKey(e)) return
+  if (!isSearchKey(e) || document.querySelector('[role="dialog"]')) return
   e.preventDefault()
   field.value?.focus()
   field.value?.select()

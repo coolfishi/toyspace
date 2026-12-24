@@ -1,11 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { isMac, isSearchKey, searchKeyLabel } from '@/searchKey'
 
-const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', { key: 'k', ...init })
-
-afterEach(() => {
-  document.body.innerHTML = ''
-})
+const none = { key: 'k', ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, isComposing: false }
+const key = (init: Partial<typeof none>) => ({ ...none, ...init })
 
 describe('跳到搜索框的快捷键', () => {
   it('Windows 用 Ctrl K，苹果用 ⌘ K', () => {
@@ -21,9 +18,5 @@ describe('跳到搜索框的快捷键', () => {
     expect(isSearchKey(key({ key: 'K', ctrlKey: true }), false)).toBe(true)
     expect(isSearchKey(key({}), false)).toBe(false)
     expect(isSearchKey(key({ ctrlKey: true, shiftKey: true }), false)).toBe(false)
-  })
-  it('弹窗开着时不抢焦点', () => {
-    document.body.innerHTML = '<div role="dialog"></div>'
-    expect(isSearchKey(key({ ctrlKey: true }), false)).toBe(false)
   })
 })

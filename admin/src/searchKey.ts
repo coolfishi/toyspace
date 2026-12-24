@@ -3,9 +3,10 @@ export const isMac = (platform = navigator.platform) => /^(Mac|iP)/.test(platfor
 
 export const searchKeyLabel = (mac = isMac()) => (mac ? '⌘ K' : 'Ctrl K')
 
-/** 弹窗开着时不抢焦点；多按了 Shift、Alt 的是别的快捷键 */
-export function isSearchKey(e: KeyboardEvent, mac = isMac()): boolean {
+type Keys = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'isComposing'>
+
+/** 多按了 Shift、Alt 的是别的快捷键 */
+export function isSearchKey(e: Keys, mac = isMac()): boolean {
   if (e.key.toLowerCase() !== 'k' || e.shiftKey || e.altKey || e.isComposing) return false
-  if (mac ? !e.metaKey || e.ctrlKey : !e.ctrlKey || e.metaKey) return false
-  return !document.querySelector('[role="dialog"]')
+  return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
 }
