@@ -23,6 +23,12 @@ export function nextPins(pins: string[], orders: Order[], limit: number, now = s
   return unpaid.length || waiting.length ? [...unpaid, ...pins, ...waiting] : pins
 }
 
+/** 这次才出现的订单：只有它们会被提到最前，已经摆出来的不挪 */
+export function unseen(list: Order[], before: Order[]): Order[] {
+  const shown = new Set(before.map((o) => o.orderId))
+  return list.filter((o) => !shown.has(o.orderId))
+}
+
 /** 只改显示顺序；其余的照旧按下单时间排 */
 export function pinnedFirst(orders: Order[], pins: string[]): Order[] {
   const top = pins.flatMap((id) => orders.find((o) => o.orderId === id) ?? [])

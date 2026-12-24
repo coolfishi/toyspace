@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Order } from '@/types'
-import { nextPins, pinnedFirst } from '@/utils/orderPin'
+import { nextPins, pinnedFirst, unseen } from '@/utils/orderPin'
 
 const NOW = 1_800_000_000_000
 const order = (orderId: string, ago: number, status: Order['status'] = 'PAY_WAIT'): Order => ({ orderId, productName: 'x', payAmount: 169, orderTime: NOW - ago * 60_000, status })
@@ -31,4 +31,15 @@ it('等人的排在待付款后面、别的前面，先到期的在前；成团�
   // 成团了留在原处；新来的待付款插到前面
   const later = [order('f', 1), ...list.map((o) => (o.orderId === 'c' ? inTeam('c', 12, 'done') : o))]
   expect(nextPins(pins, later, 30, NOW)).toEqual(['f', 'd', 'c', 'a'])
+})
+
+it('翻页翻出来的留在下面，刷新时也不往上提；新下的单照样提', () => {
+  const first = [order('a', 5), order('b', 60, 'CLOSE')]
+  const pins = nextPins([], unseen(first, []), 30, NOW)
+  // c 是往下翻出来的
+  const more = [...first, order('c', 20)]
+  const kept = nextPins(pins, unseen(more, more), 30, NOW)
+  expect(ids(pinnedFirst(more, kept))).toBe('abc')
+  const later = [order('n', 1), ...more]
+  expect(ids(pinnedFirst(later, nextPins(kept, unseen(later, more), 30, NOW)))).toBe('nabc')
 })

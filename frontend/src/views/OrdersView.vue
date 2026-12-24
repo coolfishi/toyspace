@@ -34,7 +34,7 @@ import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
 import { inFilter, orderFilters, type OrderFilter } from '@/utils/orderFilter'
-import { nextPins, pinnedFirst } from '@/utils/orderPin'
+import { nextPins, pinnedFirst, unseen } from '@/utils/orderPin'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { isRefundSlow, nextRefundSeen, readRefundSeen, saveRefundSeen } from '@/utils/refundWatch'
@@ -60,6 +60,8 @@ interface SeenOrders {
   orders: Order[]
   lastId: string | null
   hasMore: boolean
+  /** 哪几笔提到了最前：返回时照原样摆，不然位置对了、看到的却是另一笔 */
+  pins: string[]
   toggled: Set<string>
   filter: OrderFilter
 }
@@ -68,7 +70,7 @@ const orders = ref<Order[]>(seen?.orders ?? [])
 const lastId = ref<string | null>(seen?.lastId ?? null)
 const hasMore = ref(seen?.hasMore ?? false)
 /** 提到最前面的待付款、等人的订单；只影响显示，加载和刷新仍按 orders 的顺序 */
-const pins = ref(nextPins([], orders.value, appConfig.payTimeoutMinutes))
+const pins = ref(seen?.pins ?? [])
 const filter = ref<OrderFilter>(seen?.filter ?? 'all')
 const filterLabel = computed(() => orderFilters.find((f) => f.id === filter.value)!.label)
 /** 要动手的两类写上几笔；更早的还没取完时，拼团中的可能不止这些 */
@@ -158,11 +160,11 @@ const ticker = setInterval(() => {
   if (closing && !document.hidden && !loadingMore.value && state.value === 'ready') refreshLoaded().catch(() => undefined)
 }, 15_000)
 onBeforeUnmount(() => clearInterval(ticker))
-watch(orders, (list) => {
+watch(orders, (list, before) => {
   // 刚收到回信，手机时间不准的这时才对准
   tick.value = clock.value = serverNow()
-  // 翻页翻出来的不提，正看着的内容不会往下跳
-  if (!loadingMore.value) pins.value = nextPins(pins.value, list, appConfig.payTimeoutMinutes, tick.value)
+  // 翻页翻出来的、已经摆在下面的都不提，正看着的内容不会往下跳
+  if (!loadingMore.value) pins.value = nextPins(pins.value, unseen(list, before), appConfig.payTimeoutMinutes, tick.value)
 }, { flush: 'sync' })
 
 // 等到结果的订单（成团、没凑齐退款、退款到账）：离开期间变的，回来也要说一声
@@ -379,7 +381,7 @@ const owner = session.user?.userId
 onBeforeUnmount(() => {
   // 换了账号的，不把上一个人的订单记到新账号名下
   if (state.value !== 'ready' || !session.user || session.user.userId !== owner) return
-  remember('orders', { orders: orders.value, lastId: lastId.value, hasMore: hasMore.value, toggled: toggled.value, filter: filter.value } satisfies SeenOrders)
+  remember('orders', { orders: orders.value, lastId: lastId.value, hasMore: hasMore.value, pins: pins.value, toggled: toggled.value, filter: filter.value } satisfies SeenOrders)
 })
 
 useBackOnline(() => {
