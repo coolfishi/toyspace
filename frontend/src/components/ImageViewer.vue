@@ -123,10 +123,10 @@ function onUp(e: PointerEvent) {
   else dragY.value = 0
 }
 
-function go(step: number) {
+const go = (step: number) => goTo(current.value + step)
+function goTo(next: number) {
   const el = track.value
-  const next = current.value + step
-  if (!el || next < 0 || next >= props.images.length) return
+  if (!el || next < 0 || next >= props.images.length || next === current.value) return
   const smooth = !reducedMotion()
   jumping = true
   current.value = next
@@ -149,14 +149,31 @@ function onScroll() {
   }, 80)
 }
 
+/** 放大后方向键先用来挪照片，挪到边了、或没放大时左右翻页 */
+const ARROWS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'ArrowRight') go(1)
-  else if (e.key === 'ArrowLeft') go(-1)
-  else if (e.ctrlKey || e.metaKey) return
+  // Alt + 方向键是浏览器的前进后退，Ctrl 加减是缩放网页
+  if (!shown.value || e.altKey || e.ctrlKey || e.metaKey) return
+  const arrow = ARROWS[e.key]
+  if (arrow) {
+    const moved = zoomed.value && photo.pan(...arrow)
+    if (!moved && arrow[0]) go(arrow[0])
+    else if (!zoomed.value) return
+  } else if (e.key === 'Home') goTo(0)
+  else if (e.key === 'End') goTo(props.images.length - 1)
   else if (e.key === '+' || e.key === '=') photo.step(1.5)
   else if (e.key === '-') photo.step(1 / 1.5)
   else return
   e.preventDefault()
+}
+// 点过的按钮没了（重新加载）焦点会掉到页面上，按键也要管用：在整个窗口上听
+onMounted(() => window.addEventListener('keydown', onKeydown))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+
+/** Esc：放大着就先还原，和点空白处一样 */
+function onEsc() {
+  if (zoomed.value) photo.reset()
+  else close()
 }
 </script>
 
@@ -169,9 +186,8 @@ function onKeydown(e: KeyboardEvent) {
       :class="{ closing, dragging, zoomed }"
       :style="{ '--drag': `${dragY}px`, '--away': Math.min(1, dragY / 320) }"
       aria-label="商品大图"
-      @cancel.prevent="close"
+      @cancel.prevent="onEsc"
       @close="onClosed"
-      @keydown="onKeydown"
     >
       <div
         ref="track"
@@ -217,13 +233,14 @@ function onKeydown(e: KeyboardEvent) {
       <button type="button" class="ctl close" autofocus aria-label="关闭大图" @click="close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
-      <button type="button" class="ctl zoom" :aria-label="zoomed ? '还原照片' : '放大照片'" :disabled="failed.has(images[current]?.src)" @click="photo.toggle()">
+      <button type="button" class="ctl zoom" :aria-label="zoomed ? '还原照片' : '放大照片'" :aria-disabled="failed.has(images[current]?.src)" @click="failed.has(images[current]?.src) || photo.toggle()">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 16l5 5M10.5 18a7.5 7.5 0 1 0 0-15 7.5 7.5 0 0 0 0 15M7.5 10.5h6" /><path v-if="!zoomed" d="M10.5 7.5v6" /></svg>
       </button>
-      <button type="button" class="ctl prev" aria-label="上一张" :disabled="current === 0" @click="go(-1)">
+      <!-- 到头了只标成不可用、不真的禁用：禁用会丢焦点，方向键跟着失灵 -->
+      <button type="button" class="ctl prev" aria-label="上一张" :aria-disabled="current === 0" @click="go(-1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
       </button>
-      <button type="button" class="ctl next" aria-label="下一张" :disabled="current === images.length - 1" @click="go(1)">
+      <button type="button" class="ctl next" aria-label="下一张" :aria-disabled="current === images.length - 1" @click="go(1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
       </button>
     </dialog>
@@ -395,7 +412,7 @@ function onKeydown(e: KeyboardEvent) {
   outline-offset: 2px;
 }
 
-.ctl:disabled {
+.ctl[aria-disabled='true'] {
   opacity: 0.3;
   cursor: default;
 }
