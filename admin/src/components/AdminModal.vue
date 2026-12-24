@@ -105,6 +105,24 @@ onUpdated(() => {
   shownError = text
 })
 
+// 没办成时按钮恢复可点：焦点回到刚才那个按钮，按一下回车就能再试
+let pressed: HTMLElement | null = null
+watch(
+  () => props.busy,
+  async (working) => {
+    if (working) {
+      const active = document.activeElement
+      pressed = active instanceof HTMLButtonElement && panel.value?.contains(active) ? active : null
+      return
+    }
+    const button = pressed
+    pressed = null
+    await nextTick()
+    if (!props.open || !button?.isConnected) return
+    if (document.activeElement === document.body || document.activeElement === panel.value) button.focus({ preventScroll: true })
+  },
+)
+
 // 提交时按钮被禁用，焦点会掉出弹窗，Esc 和 Tab 就失灵了；收回来
 onUpdated(() => {
   requestAnimationFrame(() => {
