@@ -268,14 +268,14 @@ async function payOrder(o: Order) {
     savePendingPayment(pending)
     if (payWindow && !payWindow.closed) {
       submitPayForm(res.form, PAY_WINDOW)
-      pendingPay.value = pending
-      // 从下面的订单点的：等待提示在屏幕外，滚出来，付完切回来第一眼就看到
-      await nextTick()
-      pendingBox.value?.scrollIntoView({ block: 'nearest' })
     } else {
-      // 弹窗被拦截：当前页跳转支付，付款后支付宝会跳回订单页
+      // 弹窗被拦截：当前页跳转支付，付款后支付宝会跳回订单页；按返回时手机可能原样恢复这一页，等待提示也要在
       submitPayForm(res.form)
     }
+    pendingPay.value = pending
+    // 从下面的订单点的：等待提示在屏幕外，滚出来，付完切回来第一眼就看到
+    await nextTick()
+    pendingBox.value?.scrollIntoView({ block: 'nearest' })
   } catch (e) {
     payWindow?.close()
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()

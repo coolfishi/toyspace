@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { serverNow } from '@/utils/serverClock'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { useSlow } from '@/composables/useSlow'
@@ -168,9 +168,36 @@ const result = computed(() => {
 /** 下单时没等到回信，后来查到订单其实下好了：支付页还没打开过 */
 const found = ref(false)
 
+/**
+ * 没有新窗口、当前页直接跳去支付：支付宝打开慢时这个弹窗还看得见，按返回时手机也可能原样恢复它。
+ * 订单已经下好了，不能还停在“确认”；回来或一直没跳走，就去查结果。
+ */
+const leaving = ref(false)
+let leaveTimer: ReturnType<typeof setTimeout> | undefined
+function leave() {
+  leaving.value = true
+  clearTimeout(leaveTimer)
+  leaveTimer = setTimeout(stayed, 10_000)
+}
+function stayed() {
+  clearTimeout(leaveTimer)
+  if (!leaving.value) return
+  leaving.value = false
+  if (props.open && phase.value === 'waiting') void checkNow()
+}
+const onPageShow = (e: PageTransitionEvent) => {
+  if (e.persisted) stayed()
+}
+window.addEventListener('pageshow', onPageShow)
+onScopeDispose(() => {
+  clearTimeout(leaveTimer)
+  window.removeEventListener('pageshow', onPageShow)
+})
+
 /** 刚去付款时说要做什么；查过没查到，先说结果 */
 const waitingLine = computed(() => {
   if (checking.value && asking.value) return '正在查询订单…'
+  if (leaving.value) return '正在打开支付页…'
   if (found.value) return '订单已经下好了'
   if (cannotCheck.value) return '暂时查不到付款结果'
   if (notYet.value) return '还没收到付款结果'
@@ -197,6 +224,7 @@ watch(
       busy.value = false
       error.value = ''
       found.value = false
+      leaving.value = false
       finder.stop()
       order.value = null
       paidOrder.value = null
@@ -308,6 +336,9 @@ async function confirm() {
       } else {
         // 弹窗被拦截：当前页跳转支付，回来后在订单页确认结果
         savePendingPayment({ productId: props.product.id, since: res.startedAt, orderId: res.orderId })
+        phase.value = 'waiting'
+        poller.start()
+        leave()
         submitPayForm(res.form)
       }
     }
@@ -332,6 +363,7 @@ async function reopenPay() {
     if (payWindow && !payWindow.closed) submitPayForm(res.form, PAY_WINDOW)
     else {
       savePendingPayment({ productId: props.product.id, since: payStartedAt.value, orderId: payOrderId.value })
+      leave()
       submitPayForm(res.form)
     }
   } catch (e) {
@@ -533,10 +565,11 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template v-else-if="phase === 'waiting'">
       <p class="checking" aria-live="polite">
-        <span v-if="!found" class="spinner" aria-hidden="true" />
+        <span v-if="!found || leaving" class="spinner" aria-hidden="true" />
         <span>
           {{ waitingLine }}
-          <small v-if="found">刚才网络不好，没打开支付页。点“去付款”接着付，不会重复下单。</small>
+          <small v-if="leaving">订单已经下好了，付完回到这里会自动更新。</small>
+          <small v-else-if="found">刚才网络不好，没打开支付页。点“去付款”接着付，不会重复下单。</small>
           <small v-else-if="cannotCheck">没连上服务器，网络恢复后会自动再查，不用重复付款。</small>
           <small v-else-if="notYet">付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
           <small v-else>付好后这里会自动更新。</small>
