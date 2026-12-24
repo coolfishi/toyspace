@@ -18,6 +18,7 @@ import { notifyNote, notifyStatus, resendMode, undelivered } from '@/notifyStatu
 import { usePhone, useTablet } from '@/media'
 import { resendOne, sendNotify, settle } from '@/resend'
 import { resendAll, tallyText } from '@/resendAll'
+import { followOpen } from '@/revealRow'
 import { toast } from '@/toast'
 import { useTodoCounts } from '@/todoCounts'
 
@@ -63,6 +64,10 @@ const options = computed(() => [
 /** 正在重发的几条：可以同时发，各记各的 */
 const retrying = ref(new Set<number>())
 const shown = ref<number | null>(null)
+function toggle(id: number, e: Event) {
+  shown.value = shown.value === id ? null : id
+  if (shown.value) void followOpen(e)
+}
 const resendText = (t: Task) => {
   const queue = resendMode(t) === 'queue'
   if (retrying.value.has(t.id)) return queue ? '排队中' : '发送中'
@@ -201,17 +206,18 @@ useQueryChange(() => {
         <h2 class="feed-day">{{ g.day }}</h2>
         <ul>
           <li v-for="{ row: t, time } in g.items" :key="t.id" :class="{ bad: t.notify_status === 3 }">
-            <button type="button" class="feed-row foldable" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
+            <button type="button" class="feed-row foldable" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">
               <strong class="feed-title">{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '通知' }}</strong>
               <Badge class="feed-end" :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" />
-              <span class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，发送 {{ t.notify_count }} 次</span>
+              <!-- 送达了的不用再看怎么发的，收成两行；点开还有 -->
+              <span v-if="t.notify_status !== 1" class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，发送 {{ t.notify_count }} 次</span>
               <span class="feed-meta num"><time>{{ time }}</time>队伍 {{ t.team_id }}</span>
             </button>
             <div v-if="shown === t.id || t.notify_status > 1" class="feed-detail" :class="{ slim: shown !== t.id }">
               <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders v-if="shown !== t.id" :task="t" /></p>
               <template v-if="shown === t.id">
                 <NotifyParams :json="t.parameter_json" />
-                <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}</p>
+                <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}<template v-if="t.notify_status === 1">，{{ t.notify_type }} 发送 {{ t.notify_count }} 次</template></p>
               </template>
               <div v-if="shown === t.id || resendMode(t)" class="feed-actions">
                 <RouterLink v-if="shown === t.id" :to="{ path: '/teams', query: { keyword: t.team_id } }" class="btn btn-soft">查看队伍</RouterLink>
@@ -258,7 +264,7 @@ useQueryChange(() => {
                 <button v-if="resendMode(t)" type="button" class="btn btn-link" :disabled="!!batch || retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
                   {{ resendText(t) }}
                 </button>
-                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
+                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">
                   {{ shown === t.id ? '收起' : '参数' }}
                 </button>
               </td>
@@ -315,7 +321,7 @@ useQueryChange(() => {
                 >
                   {{ resendText(t) }}
                 </button>
-                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">参数</button>
+                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">参数</button>
               </td>
             </tr>
             <tr v-if="shown === t.id" class="detail">

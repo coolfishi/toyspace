@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { followOpen } from '@/revealRow'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
@@ -107,13 +108,15 @@ function search() {
   load()
 }
 
-async function toggle(teamId: string) {
+async function toggle(teamId: string, e?: Event) {
   if (expanded.value === teamId) {
     expanded.value = null
     return
   }
   expanded.value = teamId
-  if (!members.value[teamId]) await loadMembers(teamId)
+  const loaded = members.value[teamId] ? undefined : loadMembers(teamId)
+  if (e) void followOpen(e, loaded)
+  await loaded
 }
 
 async function loadMembers(teamId: string) {
@@ -130,6 +133,8 @@ const now = ref(Date.now())
 const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
 onBeforeUnmount(() => window.clearInterval(ticker))
 const view = (t: Team) => teamView(t, now.value)
+/** 不用再管的：成团了、退完了 */
+const settled = (t: Team) => !view(t).remain && !view(t).alert
 /** 占了名额没付款的，只在还能付的时候才算数 */
 const progressText = (t: Team) => `${t.complete_count} 人付款，${view(t).remain ? `${t.lock_count} 人占了名额，` : ''}要 ${t.target_count} 人`
 
@@ -215,10 +220,11 @@ useQueryChange(() => {
     <div v-if="phone" class="feed" :aria-busy="loading">
       <ul>
         <li v-for="t in data.list" :key="t.team_id">
-          <button type="button" class="feed-row foldable" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+          <button type="button" class="feed-row foldable" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id, $event)">
             <strong class="feed-title">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</strong>
             <Badge class="feed-end" :tone="view(t).tone" :label="view(t).label" />
-            <span class="feed-line">
+            <!-- 还在拼的、钱没退完的才画进度；了结的收成两行，要处理的更显眼 -->
+            <span v-if="!settled(t)" class="feed-line">
               <span class="progress" role="img" :aria-label="progressText(t)">
                 <span v-if="view(t).remain" class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                 <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
@@ -226,7 +232,8 @@ useQueryChange(() => {
               <span aria-hidden="true"><b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款</span>
               <span v-if="view(t).note" class="note" :class="{ alert: view(t).alert }">{{ view(t).note }}</span>
             </span>
-            <span class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
+            <span v-if="settled(t)" class="feed-meta num">{{ t.team_id }}<span>{{ view(t).note || `${t.complete_count}/${t.target_count} 人付款` }}</span><span>{{ fmtShortTime(t.valid_end_time).split(' ')[0] }} 截止</span></span>
+            <span v-else class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
           </button>
           <div v-if="expanded === t.team_id" class="feed-detail">
             <TeamDetail :team="t" :now="now" :rows="members[t.team_id]" :order="data.via?.orderId" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
@@ -249,7 +256,7 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
-            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id, $event))">
               <td class="name">
                 <b>{{ t.activity_name ?? '—' }}</b> <span class="muted num">#{{ t.activity_id }}</span>
                 <small class="num"><CopyId :value="t.team_id" name="队伍号" /></small>
@@ -270,7 +277,7 @@ useQueryChange(() => {
                 <small>{{ fmtShortTime(t.valid_end_time) }} 截止</small>
               </td>
               <td>
-                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id, $event)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
                 </button>
               </td>
@@ -300,7 +307,7 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
-            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id, $event))">
               <td class="num"><CopyId :value="t.team_id" name="队伍号" /></td>
               <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
               <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
@@ -322,7 +329,7 @@ useQueryChange(() => {
                 <span v-else class="muted">{{ fmtShortTime(t.valid_end_time) }}</span>
               </td>
               <td>
-                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id, $event)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
                 </button>
               </td>
