@@ -28,8 +28,10 @@ import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from
 import { code39 } from '@/utils/code39'
 import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } from '@/utils/format'
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
+import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId } from '@/utils/invite'
-import { foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
+import { readAwaited } from '@/utils/orderNews'
+import { addPublicTeams, foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ goodsId: string }>()
@@ -94,9 +96,10 @@ async function loadMarket() {
   }
   state.value = 'loading'
   try {
+    const around = lookAround()
     const info = await api.getMarket(props.goodsId, session.user)
     const intent = takeIntent(props.goodsId)
-    market.value = await withTeams(info, [wantedId.value, intent?.teamId])
+    market.value = await withTeams(info, [wantedId.value, intent?.teamId], around)
     state.value = 'ready'
     resumeIntent(intent)
   } catch (e) {
@@ -124,7 +127,8 @@ const outdated = ref(false)
 async function updateSeen(id: string) {
   outdated.value = false
   try {
-    const info = await withTeams(await api.getMarket(id, session.user), [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null])
+    const around = lookAround()
+    const info = await withTeams(await api.getMarket(id, session.user), [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null], around)
     if (id === props.goodsId) market.value = info
   } catch (e) {
     if (id !== props.goodsId) return
@@ -215,16 +219,32 @@ function invitedFirst<T extends Team>(teams: T[]): T[] {
   return [...teams].sort((a, b) => Number(b.teamId === wantedId.value) - Number(a.teamId === wantedId.value))
 }
 
-/** 接口每次只随机给几个别人的团，指定要看的团可能不在里面，从公开列表补上 */
-async function withTeams(info: MarketInfo, ids: (string | null | undefined)[]): Promise<MarketInfo> {
+/** 和查价同时去查：公开的团，还有自己正在等的团（有订单在等时才查） */
+function lookAround() {
+  // 演示数据本来就给全了
+  if (!isLive || !session.user) return null
+  const open = api.listActiveTeams(PUBLIC_LIMIT).catch(() => null)
+  const joined = Object.keys(readAwaited()).length
+    ? api.listOrders(session.user, null, 20).then((page) => new Set(page.orders.flatMap((o) => (o.team && !['CLOSE', 'WAIT_REFUND'].includes(o.status) ? o.team.teamId : []))), () => null)
+    : Promise.resolve(new Set<string>())
+  return { open, both: Promise.all([open, joined]) }
+}
+/** 价格已经到了，最多再等这么久，补不全就先只显示接口给的 */
+const EXTRA_WAIT_MS = 800
+
+/** 接口每次只随机给两个别人的团，用公开列表补全；指定要看的团一定要等到 */
+async function withTeams(info: MarketInfo, ids: (string | null | undefined)[], around: ReturnType<typeof lookAround>): Promise<MarketInfo> {
+  const here = (t: ActiveTeam) => t.productId === info.productId && t.activityId === info.activityId
+  const got = around && (await Promise.race([around.both, new Promise<null>((r) => setTimeout(() => r(null), EXTRA_WAIT_MS))]))
+  if (got?.[0] && got[1] && session.user) {
+    info = { ...info, teams: addPublicTeams(info.teams, got[0].filter(here), got[1], maskUserId(session.user.userId)) }
+  }
   const missing = ids.filter((id) => id && !info.teams.some((t) => t.teamId === id))
   let extra: Team[] = []
   if (missing.length) {
     try {
-      const all = (await api.listActiveTeams(PUBLIC_LIMIT)) ?? []
-      extra = all.filter(
-        (t) => missing.includes(t.teamId) && t.productId === info.productId && t.activityId === info.activityId,
-      )
+      const all = (await (around ? around.open : api.listActiveTeams(PUBLIC_LIMIT))) ?? []
+      extra = all.filter((t) => missing.includes(t.teamId) && here(t))
     } catch {
       /* 补不上就只显示接口给的 */
     }

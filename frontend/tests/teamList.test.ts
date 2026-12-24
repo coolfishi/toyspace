@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ActiveTeam, Team } from '@/types'
-import { fillSlots, foldTeams, mergeTeams, pickTeams, rankTeams } from '@/utils/teamList'
+import { addPublicTeams, fillSlots, foldTeams, mergeTeams, pickTeams, rankTeams } from '@/utils/teamList'
 
 const NOW = 1_800_000_000_000
 const H = 3_600_000
@@ -54,6 +54,17 @@ describe('自己的团', () => {
   })
   it('到期的去掉', () => {
     expect(mergeTeams([{ ...mine, validEndTime: NOW - 1 }], [], null, null, NOW)).toEqual([])
+  })
+})
+
+describe('登录后补全别人的团', () => {
+  const open = [team('A'), team('B', { lockCount: 2 }), team('C'), team('D', { ownerLabel: 'oM****me' })]
+  it('接口没给的补上，已经有的不重复', () => {
+    expect(ids(addPublicTeams([team('A')], open, new Set(), 'oX****xx'))).toBe('ABCD')
+  })
+  it('订单里参加过的标成自己的；像是自己开的不补', () => {
+    const next = addPublicTeams([team('A')], open, new Set(['A', 'C']), 'oM****me')
+    expect(next.map((t) => t.teamId + (t.isMine ? '*' : ''))).toEqual(['A*', 'B', 'C*'])
   })
 })
 

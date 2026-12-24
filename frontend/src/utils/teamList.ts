@@ -38,6 +38,16 @@ export function mergeTeams(
 }
 
 /**
+ * 登录后接口只随机给两个别人的团，差一人就成的可能不在里面，用公开列表补全。
+ * 自己参加的团（joined，来自订单）标成自己的；看着像自己开的（团长名和自己打码后一样）不补，免得花钱加入自己的团。
+ */
+export function addPublicTeams(teams: Team[], open: Team[], joined: ReadonlySet<string>, myLabel: string): Team[] {
+  const own = (t: Team) => (joined.has(t.teamId) ? { ...t, isMine: true } : t)
+  const shown = new Set(teams.map((t) => t.teamId))
+  return [...teams.map(own), ...open.filter((t) => !shown.has(t.teamId) && (joined.has(t.teamId) || t.ownerLabel !== myLabel)).map(own)]
+}
+
+/**
  * 首页固定几个位置：还在的团不换位置，新来的顶替走掉的，正要点的那张不会变成别的团。
  * pinned 是鼠标或键盘焦点停着的那个，没到期就先不换走。
  */
