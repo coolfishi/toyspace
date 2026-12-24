@@ -37,7 +37,8 @@ import { payOutcome } from '@/utils/payOutcome'
 import { isRefundSlow, nextRefundSeen, readRefundSeen, saveRefundSeen } from '@/utils/refundWatch'
 import { clearPendingPayment, readPendingPayment, savePendingPayment } from '@/utils/pendingPayment'
 
-const PAGE_SIZE = 5
+/** 第一次多拿些：后台查几笔都是同样的两条查询，没付的、等人的才能从这里面提到最前 */
+const PAGE_SIZE = 20
 /** 往下翻时一次多拿几笔 */
 const MORE_SIZE = 10
 /** 商城一次最多给这么多 */
