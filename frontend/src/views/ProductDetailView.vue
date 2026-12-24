@@ -588,9 +588,9 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
       <div class="info">
       <section ref="buySection" class="buy" aria-labelledby="product-name">
-        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span></p>
+        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span><span v-if="linePrefix" class="line-name num" aria-hidden="true">{{ linePrefix }}</span></p>
         <h1 id="product-name">
-          <span v-if="linePrefix" class="line-name num">{{ linePrefix }}</span>
+          <span v-if="linePrefix" class="visually-hidden">{{ linePrefix }}</span>
           {{ characterName(product) }}
         </h1>
         <p class="tagline"><span v-for="part in product.tagline.match(/[^，]+，?/g)" :key="part">{{ part }}</span></p>
@@ -616,7 +616,6 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <span class="visually-hidden">正在加载价格</span>
           <SlowNote />
           <div class="price-box" aria-hidden="true"><i class="g-price" /><i class="g-sub" /><i class="g-rule" /></div>
-          <p class="stats" aria-hidden="true"><i class="g-stats" /></p>
           <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
         </div>
 
@@ -661,11 +660,6 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <!-- 开团后自己占一个位置，其余等朋友来 -->
             <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="inviteTeam ? inviteTeam.lockCount : 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
-          <p class="stats">
-            <template v-if="market.stats.teamCount">已开团 {{ groupDigits(market.stats.teamCount) }} 个，参团 {{ groupDigits(market.stats.userCount) }} 人</template>
-            <template v-else>来当这件手办的第一个团长。</template>
-            <span v-if="!isLive" class="demo-tag">演示数据</span>
-          </p>
           <div class="actions" :class="{ invited: inviteTeam }">
             <button v-if="inviteTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
               加入朋友的团 ¥{{ formatPrice(market.payPrice) }}
@@ -687,6 +681,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </section>
 
       <section id="teams" ref="teamsSection" class="team-block" aria-labelledby="teams-title">
+          <div class="team-head">
           <h2 id="teams-title">
             正在拼团
             <XrayNote
@@ -694,6 +689,11 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
               text="参团时拼团服务用 Redis 原子自增抢占队伍名额，超过目标人数直接失败，避免高并发下超卖；退单后通过恢复键把名额补回来。"
             />
           </h2>
+          <p v-if="state === 'ready' && market?.stats.teamCount" class="stats">
+            已开团 {{ groupDigits(market.stats.teamCount) }} 个，参团 {{ groupDigits(market.stats.userCount) }} 人
+            <span v-if="!isLive" class="demo-tag">演示数据</span>
+          </p>
+          </div>
           <!-- 从首页点进来会直接滚到这里，提示就放在这里 -->
           <p v-if="inviteState === 'gone' && !invitedId" class="pick-gone" role="status">你选的团可能已经满员或结束了，看看别的团，或者自己发起一个。</p>
           <template v-if="state === 'ready' && market">
@@ -1100,9 +1100,8 @@ h1 {
 }
 
 .line-name {
-  display: block;
   font-family: var(--font-line);
-  margin-bottom: 6px;
+  line-height: 1.2;
   font-size: 1.25rem;
   letter-spacing: 0.05em;
   color: var(--graphite);
@@ -1216,14 +1215,6 @@ h1 {
   margin-block: 20px 6px;
 }
 
-.ghost .g-stats {
-  display: inline-block;
-  width: 130px;
-  height: 14px;
-  vertical-align: middle;
-  background: var(--plinth-deep);
-}
-
 .ghost .g-btn {
   height: 48px;
   border-radius: 12px;
@@ -1274,14 +1265,25 @@ h1 {
   font-size: var(--t-sm);
 }
 
+.team-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 14px;
+}
+
 .stats {
-  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
   font-size: var(--t-sm);
   color: var(--graphite);
 }
 
 .demo-tag {
-  margin-left: 6px;
   padding: 1px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1411,7 +1413,6 @@ h1 {
 }
 
 .team-block h2 {
-  margin-bottom: 14px;
   font-size: 1.625rem;
 }
 
@@ -1579,13 +1580,6 @@ h1 {
   h1 {
     margin-top: 0;
   }
-  .line-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 
 /* 横屏高度紧，价格尽量进第一屏 */
@@ -1642,10 +1636,6 @@ h1 {
   .ghost {
     display: flex;
     flex-direction: column;
-  }
-  .stats {
-    order: 1;
-    margin-top: 10px;
   }
   .actions {
     margin-top: 12px;
