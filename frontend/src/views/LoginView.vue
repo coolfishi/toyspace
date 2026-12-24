@@ -64,13 +64,20 @@ async function demoLogin() {
 // 真实模式：微信扫码。在手机微信里打开时可以直接长按识别
 const touch = !!window.matchMedia?.('(pointer: coarse)').matches
 const inWechat = isWechat() && touch
+const steps = inWechat
+  ? ['长按二维码，选“识别图中二维码”', '回到这个页面，会自动登录']
+  : touch
+    ? // 手机上没法扫自己的屏幕
+      ['截屏，存下这个二维码', '打开微信“扫一扫”，从相册选这张截图', '回到这里，会自动登录']
+    : ['打开手机微信“扫一扫”', '扫上面的二维码', '网页会自动登录']
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
 const scene = ref<LoginScene | null>(null)
 /** 连着两次没连上才说，偶尔一次不打扰 */
 const misses = ref(0)
 const now = useNow()
-const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil((scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
+// now 一秒一跳，会比刚取到的二维码早一点，封顶免得显示成 6 分钟
+const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil(Math.min(QR_TTL_MS, scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
 /** 手机上要切到微信去扫：切回来还没登录上时说一声，别让人干等 */
 const returnedAt = ref(0)
 let leftAt = 0
@@ -180,7 +187,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="container login">
     <div class="card" :class="{ live: !isDemo }">
-      <div class="art" :class="{ short: !isDemo }" aria-hidden="true">
+      <div class="art" :class="{ short: !isDemo, slim: !isDemo && inWechat }" aria-hidden="true">
         <img :src="asset(`art/${artId}-3.webp`)" :style="{ '--face': facePosition[artId], backgroundImage: artPreview(`${artId}-3`) }" alt="" width="550" height="800" />
       </div>
 
@@ -240,17 +247,10 @@ onBeforeUnmount(() => {
           <p v-else-if="back === 'missed'" class="qr-state" role="status">{{ inWechat ? '没登录上？再长按识别一次' : '没登录上？重新截屏再扫一次' }}</p>
           <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
           <div class="qr-tip">
-            <p v-if="inWechat">长按二维码，选“识别图中二维码”，再回到这个页面就登录好了。第一次要先关注公众号。</p>
-            <!-- 手机上没法扫自己的屏幕 -->
-            <template v-else-if="touch">
-              <ol class="steps">
-                <li>截屏，存下这个二维码</li>
-                <li>打开微信“扫一扫”，从相册选这张截图</li>
-                <li>回到这里，会自动登录</li>
-              </ol>
-              <p class="other">第一次要先关注公众号。用另一台手机扫也行。</p>
-            </template>
-            <p v-else>用微信扫码，登录会自动完成。第一次要先关注公众号。</p>
+            <ol class="steps">
+              <li v-for="step in steps" :key="step">{{ step }}</li>
+            </ol>
+            <p class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
           </div>
         </div>
 
@@ -365,11 +365,19 @@ h1 {
 }
 
 .qr-tip {
+  padding: 14px 16px;
+  border-radius: var(--r-plinth);
+  background: var(--violet-mist);
   font-size: var(--t-sm);
   color: var(--graphite);
 }
 
+/* 状态做成小标签，颜色跟着状态走 */
 .qr-state {
+  justify-self: start;
+  padding: 3px 12px;
+  border-radius: 999px;
+  background: var(--warn-bg);
   color: var(--warn);
   font-size: var(--t-sm);
   font-weight: 700;
@@ -377,8 +385,8 @@ h1 {
 }
 
 .qr-state.calm {
-  color: var(--graphite);
-  font-weight: 400;
+  background: var(--ok-bg);
+  color: var(--ok);
 }
 
 .swap {
@@ -469,6 +477,10 @@ h1 {
   .art.short {
     aspect-ratio: 16 / 6;
   }
+  /* 微信里顶部多一条换浏览器的提醒，照片再压扁些 */
+  .art.short.slim {
+    aspect-ratio: 16 / 4.4;
+  }
   .art img {
     object-position: center calc(var(--face, 12%) * 0.7);
     background-position: center calc(var(--face, 12%) * 0.7);
@@ -483,12 +495,17 @@ h1 {
   .method {
     margin-top: 20px;
   }
-  .qr {
+  .qr,
+  .qr-state {
     justify-self: center;
   }
-  .qr-tip,
-  .qr-state {
-    text-align: center;
+  .method.with-qr {
+    gap: 12px;
+  }
+  /* 手机上不加底色，步骤才能完整留在第一屏 */
+  .qr-tip {
+    padding: 0;
+    background: none;
   }
 }
 /* 演示登录：矮屏和小平板先压扁照片，再矮就不放，登录按钮始终在第一屏 */
@@ -569,9 +586,13 @@ h1 {
     width: 180px;
     height: 180px;
   }
-  .qr-tip,
   .qr-state {
-    text-align: left;
+    justify-self: start;
+  }
+  /* 横屏太矮，说明不加底色，省下留白 */
+  .qr-tip {
+    padding: 0;
+    background: none;
   }
 }
 
@@ -603,7 +624,9 @@ h1 {
     display: block;
   }
   .panel.with-qr .qr-state {
-    margin-bottom: 4px;
+    width: fit-content;
+    margin-bottom: 6px;
+    padding-block: 0;
   }
   .panel.with-qr .other {
     margin-top: 4px;
