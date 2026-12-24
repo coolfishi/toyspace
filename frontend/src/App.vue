@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import WechatTip from '@/components/WechatTip.vue'
+import { useOtherTabs } from '@/composables/useOtherTabs'
 import { isWechat } from '@/utils/wechat'
 import { nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -38,6 +39,8 @@ watch(
   { flush: 'post' },
 )
 
+const accountRound = useOtherTabs()
+
 const reload = () => window.location.reload()
 
 const isLive = appConfig.mode === 'live'
@@ -54,7 +57,7 @@ const showWechatTip = isLive && isWechat()
     <div v-if="firstPageFailed" class="container failed">
       <StateBlock kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。" action-label="重新加载" @action="reload" />
     </div>
-    <RouterView />
+    <RouterView :key="accountRound" />
   </main>
   <footer class="site-footer">
     <div class="container foot">

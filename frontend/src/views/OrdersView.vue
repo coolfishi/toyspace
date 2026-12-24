@@ -375,8 +375,10 @@ async function refreshSeen() {
     toast.show('没能更新，显示的是刚才的订单。', 'error')
   }
 }
+const owner = session.user?.userId
 onBeforeUnmount(() => {
-  if (state.value !== 'ready' || !session.user) return
+  // 换了账号的，不把上一个人的订单记到新账号名下
+  if (state.value !== 'ready' || !session.user || session.user.userId !== owner) return
   remember('orders', { orders: orders.value, lastId: lastId.value, hasMore: hasMore.value, toggled: toggled.value, filter: filter.value } satisfies SeenOrders)
 })
 
