@@ -890,6 +890,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       :user="session.user"
       @close="onCheckoutClose"
       @changed="onCheckoutChanged"
+      @placed="loadMyOrders(true)"
       @stale="refreshMarket"
       @open-own="openOwnTeam"
       @join-other="joinOtherTeam"

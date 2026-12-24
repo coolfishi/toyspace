@@ -11,6 +11,7 @@ import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, Team, User } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice, teamEnded } from '@/utils/format'
+import { isLostOrder } from '@/utils/lostOrder'
 import { nextAwaited, readAwaited, saveAwaited } from '@/utils/orderNews'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
@@ -33,7 +34,7 @@ const props = defineProps<{
   /** 去登录的工夫已经满员或结束的团 */
   missedTeam?: string | null
 }>()
-const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
+const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
 
@@ -163,9 +164,13 @@ const result = computed(() => {
   return payOutcome(paidOrder.value, expired.value ? Infinity : 0, cancelled.value)
 })
 
+/** 下单时没等到回信，后来查到订单其实下好了：支付页还没打开过 */
+const found = ref(false)
+
 /** 刚去付款时说要做什么；查过没查到，先说结果 */
 const waitingLine = computed(() => {
   if (checking.value && asking.value) return '正在查询订单…'
+  if (found.value) return '订单已经下好了'
   if (cannotCheck.value) return '暂时查不到付款结果'
   if (notYet.value) return '还没收到付款结果'
   return '请在新打开的页面付款'
@@ -173,7 +178,7 @@ const waitingLine = computed(() => {
 
 const title = computed(() => {
   if (phase.value === 'cashier') return '模拟收银台'
-  if (phase.value === 'waiting') return '等待付款'
+  if (phase.value === 'waiting') return found.value ? '还没付款' : '等待付款'
   if (phase.value === 'result') return result.value?.title ?? '付款结果'
   return copy.value.title
 })
@@ -190,6 +195,8 @@ watch(
       groupDown.value = false
       busy.value = false
       error.value = ''
+      found.value = false
+      finder.stop()
       order.value = null
       paidOrder.value = null
       cancelled.value = false
@@ -222,12 +229,56 @@ function handleCheckoutError(e: unknown) {
     const pay = isApiError(e) && e.code === 'PAY_UNAVAILABLE'
     groupDown.value = !pay && props.request?.type !== 'single'
     error.value = `${pay ? '支付服务' : '服务'}暂时出了故障，这次没有扣款。请稍后再试${groupDown.value ? '，或者先按原价单独购买' : ''}。`
-  } else if (isUnsure(e)) error.value = '没有等到下单结果。网络好了再点一次，不会重复下单。'
+  } else if (isUnsure(e)) {
+    error.value = '没有等到下单结果，这次没有扣款。网络好了再点一次，不会重复下单。'
+    lookForOrder()
+  }
   else handleError(e)
+}
+
+/** 没等到回信的那次下单 */
+let lost: { req: PurchaseRequest; productId: string; since: number } | null = null
+let sentAt = 0
+/** 服务器可能已经下好了单，只是回信丢了：替买家去订单里找，关掉弹窗也接着找 */
+const finder = usePolling(
+  async () => {
+    const wanted = lost
+    if (!wanted || busy.value) return false
+    const o = await api.findRecentOrder(props.user, wanted.productId, wanted.since)
+    // 等的工夫又点了一次，或者换了商品，以新的为准
+    if (wanted !== lost || busy.value) return false
+    if (!isLostOrder(o, wanted.req)) return false
+    lost = null
+    saveAwaited({ ...readAwaited(), [o.orderId]: 'PAY_WAIT' })
+    if (props.open && phase.value === 'confirm') {
+      payStartedAt.value = wanted.since
+      payOrderId.value = o.orderId
+      unpaidOrder.value = o
+      notYet.value = false
+      cannotCheck.value = false
+      error.value = ''
+      found.value = true
+      phase.value = 'waiting'
+      poller.start()
+    }
+    emit('placed')
+    return true
+  },
+  4000,
+  60_000,
+)
+function lookForOrder() {
+  if (api.mode !== 'live' || !props.request) return
+  lost = { req: props.request, productId: props.product.id, since: sentAt }
+  finder.start()
 }
 
 async function confirm() {
   if (!props.request || busy.value) return
+  finder.stop()
+  lost = null
+  found.value = false
+  sentAt = Date.now()
   busy.value = true
   error.value = ''
   groupDown.value = false
@@ -276,6 +327,7 @@ async function reopenPay() {
   try {
     const res = await api.repay(props.user, payOrderId.value)
     if (res.kind !== 'redirect') return
+    found.value = false
     if (payWindow && !payWindow.closed) submitPayForm(res.form, PAY_WINDOW)
     else {
       savePendingPayment({ productId: props.product.id, since: payStartedAt.value, orderId: payOrderId.value })
@@ -315,16 +367,16 @@ async function settle(action: 'confirm' | 'cancel') {
 async function checkPayment(): Promise<boolean> {
   checking.value = true
   try {
-    const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
+    const latest = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
     // 等结果时已经点了“重新下单”，这次查到的不算
     if (phase.value !== 'waiting') return true
     cannotCheck.value = false
-    unpaidOrder.value = found
-    if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
+    unpaidOrder.value = latest
+    if (latest && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(latest.status)) {
       error.value = ''
-      paidOrder.value = found
+      paidOrder.value = latest
       phase.value = 'result'
-      if (unsettled(found)) teamWatcher.start()
+      if (unsettled(latest)) teamWatcher.start()
       emit('changed')
       return true
     }
@@ -362,6 +414,7 @@ function orderAgain() {
   order.value = null
   paidOrder.value = null
   payOrderId.value = undefined
+  found.value = false
   cancelled.value = false
   refusedTeam.value = null
   phase.value = 'confirm'
@@ -376,12 +429,12 @@ function unsettled(o: Order) {
 const teamWatcher = usePolling(
   async () => {
     if (document.hidden) return false
-    const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
-    if (!found || phase.value !== 'result') return false
+    const latest = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
+    if (!latest || phase.value !== 'result') return false
     const before = paidOrder.value
-    paidOrder.value = found
-    if (before?.status !== found.status || before?.team?.completeCount !== found.team?.completeCount) emit('changed')
-    return !unsettled(found)
+    paidOrder.value = latest
+    if (before?.status !== latest.status || before?.team?.completeCount !== latest.team?.completeCount) emit('changed')
+    return !unsettled(latest)
   },
   8000,
   30 * 60_000,
@@ -479,16 +532,17 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template v-else-if="phase === 'waiting'">
       <p class="checking" aria-live="polite">
-        <span class="spinner" aria-hidden="true" />
+        <span v-if="!found" class="spinner" aria-hidden="true" />
         <span>
           {{ waitingLine }}
-          <small v-if="cannotCheck">没连上服务器，网络恢复后会自动再查，不用重复付款。</small>
+          <small v-if="found">刚才网络不好，没打开支付页。点“去付款”接着付，不会重复下单。</small>
+          <small v-else-if="cannotCheck">没连上服务器，网络恢复后会自动再查，不用重复付款。</small>
           <small v-else-if="notYet">付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
           <small v-else>付好后这里会自动更新。</small>
           <small v-if="payLeft" class="deadline" :class="{ soon: payLeft.soon }">{{ payLeft.text }}</small>
         </span>
       </p>
-      <details class="help" @toggle="revealInDialog($event.target as HTMLElement)">
+      <details v-if="!found" class="help" @toggle="revealInDialog($event.target as HTMLElement)">
         <summary>不想现在付，或支付页打不开？</summary>
         <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；{{ appConfig.payTimeoutMinutes }} 分钟内没付，订单会自动关闭。</p>
         <p>支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
@@ -555,11 +609,11 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </template>
       <template v-else-if="phase === 'waiting'">
         <button type="button" class="btn btn-secondary" @click="emit('close')">稍后再付</button>
-        <button v-if="payOrderId" type="button" class="btn btn-secondary" :disabled="busy" :aria-busy="busy" @click="reopenPay">
+        <button v-if="payOrderId" type="button" class="btn" :class="found ? 'btn-primary' : 'btn-secondary'" :disabled="busy" :aria-busy="busy" :data-autofocus="found ? '' : undefined" @click="reopenPay">
           <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在打开' : '重新打开支付页' }}
+          {{ busy ? '正在打开' : found ? `去付款 ¥${formatPrice(amount)}` : '重新打开支付页' }}
         </button>
-        <button type="button" class="btn btn-primary" :aria-busy="asking" data-autofocus @click="checkNow">
+        <button v-if="!found" type="button" class="btn btn-primary" :aria-busy="asking" data-autofocus @click="checkNow">
           <span v-if="asking" class="spinner" aria-hidden="true" />
           {{ asking ? '正在查询' : '我已付款，查询结果' }}
         </button>
