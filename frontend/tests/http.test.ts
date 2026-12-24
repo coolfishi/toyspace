@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, errorMessage, request, isUnsure } from '@/services/http'
+import { ApiError, errorMessage, request, isUnsure, isServerDown } from '@/services/http'
 
 function mockFetch(impl: (url: string, init: RequestInit) => Promise<Response>) {
   const fn = vi.fn(impl)
@@ -39,12 +39,20 @@ describe('request', () => {
   })
 
   it('拼团服务写给开发看的说明不原样给买家', async () => {
-    for (const [code, info] of [['0001', '未知失败'], ['0004', '更新记录为0'], ['E0105', '更新记录为0']]) {
+    for (const [code, info] of [['0001', '未知失败'], ['0004', '更新记录为0'], ['E0105', '更新记录为0'], ['HTTP_500', '拼团服务不可用（500）']]) {
       mockFetch(async () => json({ code, info }))
       await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ code, message: '系统没有处理成功，请稍后再试。' })
     }
     mockFetch(async () => json({ code: 'E0005', info: '拼团组队失败，记录更新为0' }))
     await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ message: expect.stringContaining('满员') })
+  })
+
+  it('服务自己的故障和活动、买家的问题分得开，文案不带内部代码', () => {
+    for (const [kind, code] of [['http', '500'], ['business', '0001'], ['business', 'HTTP_502'], ['business', 'PAY_UNAVAILABLE']] as const)
+      expect(isServerDown(new ApiError(kind, 'x', code))).toBe(true)
+    for (const [kind, code] of [['business', 'E0103'], ['business', 'TEAM_ENDED'], ['network', undefined], ['timeout', undefined]] as const)
+      expect(isServerDown(new ApiError(kind, 'x', code))).toBe(false)
+    expect(errorMessage(new ApiError('http', 'HTTP 500', '500'))).not.toMatch(/\d/)
   })
 
   it('限流码 0006 与 HTTP 429 归为 rate_limit', async () => {

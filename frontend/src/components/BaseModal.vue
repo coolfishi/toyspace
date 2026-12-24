@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 import { useBackClose } from '@/router/backClose'
+import { shielded } from '@/router/doubleTap'
 
 const props = withDefaults(
   defineProps<{
@@ -99,7 +100,8 @@ function onKeydown(e: KeyboardEvent) {
 
 watch(
   () => props.open,
-  async (open) => {
+  async (open, was) => {
+    if (open !== !!was) shielded()
     if (open) {
       dragY.value = 0
       dragging.value = false
@@ -132,6 +134,7 @@ onUpdated(() => {
 watch(
   () => props.title,
   async () => {
+    if (props.open) shielded()
     await nextTick()
     if (panel.value) panel.value.scrollTop = 0
   },

@@ -1,7 +1,10 @@
 import { nextTick } from 'vue'
 import { createRouter, createWebHistory, START_LOCATION, type RouterHistory } from 'vue-router'
+import { findProduct, guessProduct } from '@/data/products'
 import { useSessionStore } from '@/stores/session'
 import { setupBackClose } from './backClose'
+import { setupDoubleTap } from './doubleTap'
+import { setupFocusReturn } from './focusReturn'
 import { holdScroll, takeReloadScroll } from './reloadScroll'
 
 export function createAppRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
@@ -14,7 +17,14 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         name: 'product',
         component: () => import('@/views/ProductDetailView.vue'),
         props: true,
+        beforeEnter: (to) => {
+          const id = String(to.params.goodsId)
+          const meant = findProduct(id) ? undefined : guessProduct(id)
+          if (meant) return { name: 'product', params: { goodsId: meant.id }, query: to.query, hash: to.hash, replace: true }
+        },
       },
+      // 链接只剩前半截：去货架上挑
+      { path: '/products', redirect: { path: '/', hash: '#shelf' } },
       { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: '登录' } },
       {
         path: '/orders',
@@ -60,6 +70,8 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
   })
 
   setupBackClose(router, history)
+  setupFocusReturn(router)
+  setupDoubleTap(router)
 
   router.beforeEach((to) => {
     const session = useSessionStore()

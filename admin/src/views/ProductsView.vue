@@ -109,11 +109,17 @@ watch(
 onBeforeUnmount(() => clearTimeout(typing))
 const hidden = computed(() => !!typedId.value && !skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)).goodsId && unlisted.has(typedId.value))
 
+const activityOf = (s: Sku) => activities.value.find((x) => x.activity_id === s.activity_id)
+
 const confirmDelete = ref<Sku | null>(null)
 const deleteError = ref('')
 /** 有过拼团订单的永远删不掉，再点也没用，换成能停卖的办法 */
 const keepsOrders = computed(() => deleteError.value.includes('拼团订单'))
 watch(confirmDelete, () => (deleteError.value = ''))
+/** 删的只是价格和活动，商城的图片和介绍在前端配置里：那边还有，货架上就还摆着 */
+const onShelf = computed(() => !!confirmDelete.value && !unlisted.has(confirmDelete.value.goods_id))
+/** 买家现在买得到它：想停卖不一定要删 */
+const selling = computed(() => onShelf.value && !!confirmDelete.value && hasPrice(activityOf(confirmDelete.value)))
 /** 解绑活动后买家看不到价格，等于停卖 */
 function unbind() {
   const s = confirmDelete.value
@@ -125,7 +131,6 @@ function unbind() {
 const phone = usePhone()
 const tablet = useTablet()
 
-const activityOf = (s: Sku) => activities.value.find((x) => x.activity_id === s.activity_id)
 /** 现在拼不了：写明原因 */
 const blocked = (s: Sku) => whyNoTeam(activityOf(s), now.value)
 /** 列表里直接写出拼团价，不用点进去算；现在不能拼就不写 */
@@ -211,7 +216,7 @@ async function remove() {
   deleteError.value = ''
   try {
     await api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' })
-    toast('商品已删除')
+    toast(onShelf.value ? '商品已删除，商城货架上还会摆着' : '商品已删除')
     confirmDelete.value = null
     await reload()
   } catch (e) {
@@ -235,7 +240,8 @@ useDrafts(load, () => {
 <template>
   <div class="toolbar">
     <p class="muted intro">这里管价格和拼团活动。图片和介绍在前端商品配置里，两边的商品 ID 要一致。</p>
-    <button type="button" class="btn btn-primary" @click="create">新增商品</button>
+    <!-- 一件都没有时，按钮在下面的提示里 -->
+    <button v-if="rows.length || loading || error" type="button" class="btn btn-primary" @click="create">新增商品</button>
   </div>
 
   <p v-if="trouble && !error" class="trouble" role="status"><b>{{ trouble }}</b><span>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</span></p>
@@ -244,7 +250,9 @@ useDrafts(load, () => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="!rows.length" title="还没有商品" detail="点右上角“新增商品”，放上第一件。" />
+  <StateNote v-else-if="!rows.length" title="还没有商品" detail="放上第一件，商城里才有东西可买。">
+    <button type="button" class="btn btn-primary" @click="create">新增商品</button>
+  </StateNote>
   <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
   <div v-else-if="phone" class="feed">
     <ul>
@@ -387,7 +395,14 @@ useDrafts(load, () => {
   </AdminModal>
 
   <AdminModal :open="!!confirmDelete" title="删除商品？" :busy="busy" @close="confirmDelete = null">
-    <p v-if="!keepsOrders">删除“{{ confirmDelete?.goods_name }}”后，买家就买不了它了，不能恢复。有过拼团订单的商品不能删除。</p>
+    <div v-if="!keepsOrders" class="facts">
+      <p>
+        删除“{{ confirmDelete?.goods_name }}”{{ !onShelf ? '不影响买家，商城里本来就看不到它。' : selling ? '后，买家就买不了它了。' : '不影响买家，它现在就买不了。' }}删了不能恢复；有过拼团订单的删不掉。
+      </p>
+      <p v-if="onShelf">商城货架上<b>还会摆着它</b>，点进去写着“现在买不了”。要一起撤下，得从前端商品配置里拿掉。</p>
+      <p v-if="selling">只是暂时不卖，把活动解绑就行，以后绑上还能接着卖。</p>
+      <button v-if="selling" type="button" class="btn btn-secondary" :disabled="busy" @click="unbind">改为解绑活动</button>
+    </div>
     <p v-else class="error-line" role="alert">
       “{{ confirmDelete?.goods_name }}”有过拼团订单，不能删除。{{ confirmDelete?.activity_id ? '想停卖的话，把活动解绑就行：买家看不到价格，买不了，还没凑齐的团也加不进新人。' : '它没绑活动，买家现在已经买不了。' }}
     </p>
@@ -401,6 +416,16 @@ useDrafts(load, () => {
 </template>
 
 <style scoped>
+/* 删除前要知道的几件事，一件一段 */
+.facts {
+  display: grid;
+  gap: 10px;
+}
+
+.facts .btn {
+  justify-self: start;
+}
+
 .preview s {
   color: var(--graphite);
 }

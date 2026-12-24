@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
 import { useBackClose } from '@/router/backClose'
+import { shielded } from '@/router/doubleTap'
 
 const props = defineProps<{ open: boolean; title: string; busy?: boolean; wide?: boolean; form?: boolean; /** 填过还没保存：误点外面、按 Esc 时先问一句 */ dirty?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -75,6 +76,7 @@ watch(
   () => props.open,
   async (open) => {
     asking.value = false
+    shielded()
     if (open) {
       restore = document.activeElement as HTMLElement | null
       await nextTick()

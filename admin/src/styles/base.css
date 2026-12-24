@@ -28,7 +28,8 @@
   --font-figure: 'Anton', 'Impact', 'Arial Narrow', sans-serif;
   --font-display: 'Bricolage Grotesque Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-body: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
-  --sidebar: 220px;
+  /* 字号调大时菜单跟着变宽，名称不折行 */
+  --sidebar: clamp(220px, 13.5rem, max(220px, 20vw));
   color-scheme: light;
 }
 
@@ -673,7 +674,8 @@ td.goods .goods-thumb {
   }
 }
 
-@media (max-width: 720px) {
+/* 用手指点的都按 44px 高来：不只窄屏，平板和横过来的手机也是 */
+@media (max-width: 720px), (pointer: coarse) {
   .input,
   select.input,
   textarea.input {
@@ -687,6 +689,9 @@ td.goods .goods-thumb {
   .btn:not(.btn-link) {
     height: max(44px, 2.25rem);
   }
+}
+
+@media (max-width: 720px) {
   .grid-2 {
     grid-template-columns: 1fr;
   }
@@ -983,6 +988,8 @@ b.feed-end {
 .feed-sub,
 .feed-line {
   min-width: 0;
+  /* 一长串没有空格的英文名也要能折行 */
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
 }
 
@@ -1222,7 +1229,7 @@ small {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px 14px;
   }
-  .pair-land > :not(.field) {
+  .pair-land > :not(.field):not(.cell) {
     grid-column: 1 / -1;
   }
 }

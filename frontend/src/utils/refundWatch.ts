@@ -1,5 +1,6 @@
 import { appConfig } from '@/config/env'
 import type { Order } from '@/types'
+import { teamEnded } from './format'
 
 /** 订单号 → 第一次看到“退款处理中”的时间 */
 export type RefundSeen = Record<string, number>
@@ -39,6 +40,8 @@ export function nextRefundSeen(before: RefundSeen, orders: Order[], now = Date.n
  * 自己申请的从第一次看到算。只会算短，不会把刚开始的说成慢
  */
 export function isRefundSlow(o: Order, seen: RefundSeen, now = Date.now()): boolean {
+  // 到期了却一直没开始退
+  if (o.status === 'PAY_SUCCESS' && o.team && teamEnded(o, now)) return now - o.team.validEndTime > SLOW_MS
   if (o.status !== 'WAIT_REFUND') return false
   const expired = o.closeReason?.includes('到期') && o.team ? o.team.validEndTime : Infinity
   return now - Math.min(expired, seen[o.orderId] ?? Infinity) > SLOW_MS

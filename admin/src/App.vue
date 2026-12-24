@@ -121,7 +121,7 @@ watch(
 // 窗口矮或字号大时侧栏要滚动，保证当前页的菜单项完整露出来
 const nav = ref<HTMLElement | null>(null)
 watch(
-  [() => route.path, nav, navOpen],
+  [() => route.path, nav, navOpen, () => navTodo.refunds, () => navTodo.notifies],
   () => nav.value?.querySelector('.current')?.scrollIntoView({ block: 'nearest' }),
   { flush: 'post' },
 )
@@ -355,7 +355,7 @@ nav {
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
-  line-height: 20px;
+  line-height: max(20px, 1.4em);
   text-align: center;
 }
 
@@ -420,6 +420,13 @@ nav {
   .fresh:hover {
     background: rgba(22, 26, 58, 0.07);
     color: var(--ink);
+  }
+}
+@media (pointer: coarse) {
+  .fresh {
+    min-height: 44px;
+    /* 按钮晚一步出现，不把标题那一行撑高 */
+    margin-block: -4px;
   }
 }
 .fresh svg {
@@ -748,7 +755,7 @@ nav {
     justify-items: center;
     align-content: center;
     gap: 2px;
-    height: 58px;
+    height: max(58px, calc(0.975rem + 42px));
     padding: 0;
     border: 0;
     background: none;
@@ -777,8 +784,8 @@ nav {
     right: -5px;
     min-width: 18px;
     padding: 0 5px;
-    font-size: 0.6875rem;
-    line-height: 18px;
+    font-size: min(0.6875rem, 15px);
+    line-height: max(18px, 1.3em);
     box-shadow: 0 0 0 2px var(--panel);
   }
   .tab svg {
@@ -918,6 +925,13 @@ nav {
   }
   .progress::before {
     width: 100%;
+  }
+}
+
+/* 小手机又把字号调到两倍：顶栏只留标题和刷新图标，不折行 */
+@media (max-width: 11em) {
+  .fresh .when {
+    display: none;
   }
 }
 </style>

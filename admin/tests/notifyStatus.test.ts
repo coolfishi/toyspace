@@ -32,6 +32,11 @@ describe('通知任务要不要人处理', () => {
     expect(notifyNote(task(3, 'MQ', 6, 'trade_paid2refund'))?.effect).toContain('名额')
     expect(notifyNote(task(0))?.effect).toBe('')
     expect(notifyNote(task(1))).toBeNull()
+    const three = { ...task(3), parameter_json: '{"outTradeNoList":["100000000001","100000000002","100000000003"]}' }
+    expect(notifyNote(three)?.effect).toBe('队伍已成团，3 笔订单还停在“支付完成”')
+    // 同一笔订单不重复数；退单的不算在内
+    const at = { create_time: '2026-12-22T10:00:00Z' }
+    expect(undelivered([{ ...three, ...at }, { ...three, ...at }, { ...task(3, 'MQ', 6, 'trade_paid2refund'), ...at }])?.stuck).toBe(3)
   })
 })
 
@@ -39,6 +44,7 @@ describe('一串没送达的合起来看', () => {
   const t = (notify_type: string, create_time: string) => ({ notify_type, create_time, notify_status: 3, notify_count: 6, notify_category: 'trade_settlement' })
   it('都发给同一处时说清楚，同一天只写一次日期', () => {
     expect(undelivered([t('HTTP', '2026-12-22T11:05:00+08:00'), t('HTTP', '2026-12-22T10:20:00+08:00')])).toEqual({
+      stuck: 0,
       where: '都是发给商城的',
       when: '12-22 10:20 到 11:05 之间产生',
       check: '先确认商城服务正常，再重发',

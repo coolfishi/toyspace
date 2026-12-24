@@ -36,6 +36,9 @@ onBeforeUnmount(() => clearTimeout(timer))
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  /* 字号很大、一行放不下时，编号换到下一行 */
+  flex-wrap: wrap;
+  max-width: 100%;
   white-space: nowrap;
 }
 

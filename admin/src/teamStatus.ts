@@ -1,4 +1,5 @@
 import type { Tone } from '@/orderStatus'
+import { STUCK_MS } from '@/trace/timeline'
 
 export interface TeamLike {
   target_count: number
@@ -63,4 +64,27 @@ export function teamView(t: TeamLike, now: number) {
     return { ...base, tone: 'warn' as Tone, note: `${t.complete_count} 人等退款`, alert: true, remain: '', soon: false }
   }
   return { ...base, note: '', alert: false, remain: '', soon: false }
+}
+
+/** 回给买家的一句话：还差几人、什么时候截止、钱怎么退。own 是这个买家自己那笔的状态（0 没付、1 付了、2 退了） */
+export function teamReply(t: TeamLike, now: number, own?: number): string {
+  if (own === 2) return '这笔已经退单了，付过的钱会原路退回。'
+  const d = new Date(t.valid_end_time)
+  const p = (n: number) => String(n).padStart(2, '0')
+  const at = `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())}`
+  const over = d.getTime() <= now
+  if (Number(t.status) === 0 && !over) {
+    const need = Math.max(0, t.target_count - t.complete_count)
+    // 占了名额没付款的，不把买家自己算进去
+    const holding = Math.max(0, t.lock_count - t.complete_count - (own === 0 ? 1 : 0))
+    const held = holding ? `（其中 ${holding} 人占了名额还没付款）` : ''
+    const paid = t.complete_count ? `已有 ${t.complete_count} 人付款，${own === 0 ? '算上你' : ''}还差 ${need} 人` : `还没有人付款，要 ${need} 人付款才成团`
+    return `${own === 0 ? '你这笔还没付款，付了款才算数。' : ''}你的团 ${t.target_count} 人成团，${paid}${held}，${at} 截止。到时没凑齐会自动退款，钱原路退回。`
+  }
+  if (own === 0) return `你的团 ${at} 已经截止，这笔没有付款，不会扣钱。`
+  if (Number(t.status) === 0 && t.complete_count && now - d.getTime() > STUCK_MS)
+    return `你的团到 ${at} 没有凑齐 ${t.target_count} 人，自动退款比平时慢。可以打开“我的订单”，在这笔订单上点“申请退单”，钱会原路退回。`
+  if (Number(t.status) === 0) return `你的团到 ${at} 没有凑齐 ${t.target_count} 人，${t.complete_count ? '系统会自动退款，钱原路退回' : '付过的钱已经原路退款'}。`
+  if (Number(t.status) === 1 || Number(t.status) === 3) return `你的团已经凑齐 ${t.target_count} 人，拼团成功，等待发货。`
+  return '你的团没有拼成，付过的钱会原路退回。'
 }

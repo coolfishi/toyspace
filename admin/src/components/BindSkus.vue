@@ -1,0 +1,223 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { api, fmtMoney } from '@/api'
+import AdminModal from '@/components/AdminModal.vue'
+import GoodsThumb from '@/components/GoodsThumb.vue'
+import StateNote from '@/components/StateNote.vue'
+import { bindRows, type BindActivity, type BindSku } from '@/bindSkus'
+import { priceRefused } from '@/formCheck'
+import { editError } from '@/safeSave'
+import { toast } from '@/toast'
+
+/** 一次给活动选好几件商品，不用去“商品”页一件一件改 */
+const props = defineProps<{ activity: BindActivity | null; activities: BindActivity[]; /** 刚建好就接着选 */ fresh?: boolean }>()
+const emit = defineEmits<{ close: []; /** 至少绑上了一件 */ bound: [] }>()
+
+const skus = ref<BindSku[] | null>(null)
+const failed = ref('')
+const picked = ref<string[]>([])
+const busy = ref(false)
+const error = ref('')
+let changed = false
+
+async function load() {
+  const id = props.activity?.activity_id
+  failed.value = ''
+  skus.value = null
+  try {
+    const list = await api<BindSku[]>('/skus')
+    if (props.activity?.activity_id === id) skus.value = list
+  } catch (e) {
+    if (props.activity?.activity_id === id) failed.value = e instanceof Error ? e.message : '商品没有加载出来'
+  }
+}
+watch(
+  () => props.activity,
+  (a) => {
+    if (!a) return
+    picked.value = []
+    error.value = ''
+    changed = false
+    void load()
+  },
+)
+
+const rows = computed(() => (props.activity && skus.value ? bindRows(skus.value, props.activities, props.activity, Date.now()) : []))
+const already = computed(() => (skus.value ?? []).length - rows.value.length)
+const idle = computed(() => rows.value.filter((r) => !r.from).map((r) => r.sku.goods_id))
+const allIdle = computed(() => idle.value.every((id) => picked.value.includes(id)))
+const toggleIdle = () => (picked.value = allIdle.value ? picked.value.filter((id) => !idle.value.includes(id)) : [...new Set([...picked.value, ...idle.value])])
+/** 从别的活动换过来的 */
+const moving = computed(() => rows.value.filter((r) => r.from && picked.value.includes(r.sku.goods_id)))
+
+function close() {
+  emit('close')
+  if (changed) emit('bound')
+}
+
+async function save() {
+  if (busy.value || !props.activity || !picked.value.length) return
+  busy.value = true
+  error.value = ''
+  const id = props.activity.activity_id
+  let done = 0
+  // 一件一件存：中途断了，存好的算数，没存的还勾着
+  for (const { sku } of rows.value.filter((r) => picked.value.includes(r.sku.goods_id))) {
+    const originalPrice = Number(sku.original_price)
+    try {
+      await api(`/skus/${encodeURIComponent(sku.goods_id)}`, { method: 'PUT', body: { goodsId: sku.goods_id, goodsName: sku.goods_name, originalPrice, activityId: id } })
+    } catch (e) {
+      busy.value = false
+      error.value = `${done ? `前 ${done} 件已经绑好。` : ''}“${sku.goods_name}”没有绑上：${priceRefused(originalPrice, editError(e))}`
+      return
+    }
+    done++
+    changed = true
+    sku.activity_id = id
+    picked.value = picked.value.filter((x) => x !== sku.goods_id)
+  }
+  busy.value = false
+  toast(`${done} 件商品已经用上“${props.activity.activity_name}”`)
+  close()
+}
+</script>
+
+<template>
+  <AdminModal :open="!!activity" title="给哪些商品用？" :busy="busy" :dirty="picked.length > 0" form @close="close">
+    <form id="bind-form" @submit.prevent="save">
+      <p class="lead">{{ fresh ? `“${activity?.activity_name}”建好了，绑上商品买家才看得到。` : `选好的商品会用上“${activity?.activity_name}”。` }}<template v-if="already">已经绑着 {{ already }} 件。</template></p>
+      <StateNote v-if="failed" kind="error" title="商品没有加载出来" :detail="failed">
+        <button type="button" class="btn btn-primary" @click="load">重新加载</button>
+      </StateNote>
+      <div v-else-if="!skus" class="wait" role="status"><span class="visually-hidden">正在加载商品</span><i v-for="n in 3" :key="n" /></div>
+      <p v-else-if="!rows.length" class="muted">{{ skus.length ? '所有商品都已经用着这个活动。' : '还没有商品，先去“商品”页新增一件。' }}</p>
+      <template v-else>
+        <button v-if="idle.length > 1" type="button" class="all" :aria-pressed="allIdle" :disabled="busy" @click="toggleIdle">{{ allIdle ? '不选这' : '全选还不能拼团的' }} {{ idle.length }} 件</button>
+        <ul>
+          <li v-for="r in rows" :key="r.sku.goods_id">
+            <label class="pick">
+              <input v-model="picked" type="checkbox" :value="r.sku.goods_id" :disabled="busy" />
+              <GoodsThumb :id="r.sku.goods_id" />
+              <span class="what">
+                <b>{{ r.sku.goods_name }}</b>
+                <small :class="{ warn: !r.from }">{{ r.state }}</small>
+                <small v-if="r.doubt" class="warn">{{ r.doubt }}</small>
+              </span>
+              <span class="cost num"><s>{{ fmtMoney(r.sku.original_price) }}</s><b>{{ r.price === null ? '—' : fmtMoney(r.price) }}</b></span>
+            </label>
+          </li>
+        </ul>
+        <p v-if="moving.length" class="moving" role="status">有 {{ moving.length }} 件是从别的活动换过来的：拼团价会跟着变，原来还没凑齐的团加不进新人，到期会退款。</p>
+      </template>
+      <p v-if="error" class="error-line" role="alert">{{ error }}</p>
+    </form>
+    <template #actions="{ close: leave }">
+      <button type="button" class="btn btn-secondary" :disabled="busy" @click="leave">{{ skus && !rows.length ? '关闭' : fresh ? '以后再选' : '取消' }}</button>
+      <button v-if="rows.length" type="submit" form="bind-form" class="btn btn-primary" :disabled="busy || !picked.length" :aria-busy="busy">{{ busy ? '正在保存' : picked.length ? `绑上 ${picked.length} 件` : '绑上商品' }}</button>
+    </template>
+  </AdminModal>
+</template>
+
+<style scoped>
+.lead {
+  margin: 0 0 12px;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li + li {
+  border-top: 1px solid var(--line);
+}
+
+.pick {
+  display: grid;
+  grid-template-columns: 22px auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.pick input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--violet);
+}
+
+.what,
+.cost {
+  display: grid;
+  gap: 2px;
+}
+
+.what b {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.what small {
+  color: var(--graphite);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.what .warn {
+  color: var(--warn);
+  font-weight: 700;
+}
+
+.cost {
+  justify-items: end;
+}
+
+.cost s {
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+
+.cost b {
+  color: var(--violet);
+}
+
+.all {
+  min-height: 44px;
+  margin-bottom: 4px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--violet-mist);
+  color: var(--violet);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.moving {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: 0.875rem;
+}
+
+.error-line {
+  margin-top: 12px;
+}
+
+.wait i {
+  display: block;
+  height: 48px;
+  margin: 8px 0;
+  border-radius: 8px;
+  background: var(--plinth);
+}
+</style>

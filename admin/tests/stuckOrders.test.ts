@@ -3,7 +3,7 @@ import { findStuck } from '@/stuckOrders'
 
 const NOW = new Date('2026-12-22T12:00:00+08:00')
 const at = (h: string) => `2026-12-22T${h}:00+08:00`
-const order = (id: string, team: string | null, p = {}) => ({ order_id: id, status: 'PAY_SUCCESS', market_type: team ? 1 : 0, team_id: team, settle_status: 1, pay_time: at('08:00'), ...p })
+const order = (id: string, team: string | null, p = {}) => ({ order_id: id, status: 'PAY_SUCCESS', market_type: team ? 1 : 0, team_id: team, settle_status: 1, pay_amount: '169.00', pay_time: at('08:00'), ...p })
 const team = (id: string, status: number, end = at('20:00')) => ({ team_id: id, status, target_count: 3, complete_count: 1, valid_end_time: end })
 const page = (list: unknown[], total = list.length) => ({ total, page: 1, pageSize: 100, list })
 
@@ -26,8 +26,12 @@ describe('概览：付了款却卡住的订单', () => {
       [order('1', null), order('2', '11'), order('3', '12'), order('4', '13'), order('5', '14', { settle_status: 0 })],
       [team('11', 0), team('12', 1), team('13', 0, at('09:00')), team('14', 0)],
     )
-    expect(await findStuck(s.get, NOW)).toEqual({ ids: ['3', '4', '5'], partial: false })
+    expect(await findStuck(s.get, NOW)).toEqual({ overdue: { ids: ['4'], amount: 169, since: at('09:00') }, other: ['3', '5'], partial: false })
     expect(s.asked.filter((p) => p.includes('keyword'))).toHaveLength(1)
+  })
+  it('到期没退的合计金额，时间取等得最久的那笔', async () => {
+    const s = server([order('1', '11'), order('2', '12'), order('3', '12')], [team('11', 0, at('10:00')), team('12', 0, at('07:30'))])
+    expect((await findStuck(s.get, NOW)).overdue).toEqual({ ids: ['1', '2', '3'], amount: 507, since: at('07:30') })
   })
   it('没查全时说明', async () => {
     expect((await findStuck(server([order('1', null)], [], 500).get, NOW)).partial).toBe(true)

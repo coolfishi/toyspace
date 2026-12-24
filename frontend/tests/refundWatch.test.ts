@@ -25,6 +25,13 @@ describe('退款是不是慢了', () => {
     expect(isRefundSlow(order('1', 'WAIT_REFUND', { closeReason: '拼团到期未成团，已自动退款', team }), {}, NOW)).toBe(true)
     expect(isRefundSlow(order('1', 'WAIT_REFUND', { team }), {}, NOW)).toBe(false)
   })
+  it('到期了一直没开始退，也算慢；还在拼的不算', () => {
+    const team = (min: number, state: string) => ({ state, validEndTime: NOW + min * MIN }) as Order['team']
+    expect(isRefundSlow(order('1', 'PAY_SUCCESS', { team: team(-2, 'open') }), {}, NOW)).toBe(false)
+    expect(isRefundSlow(order('1', 'PAY_SUCCESS', { team: team(-31, 'open') }), {}, NOW)).toBe(true)
+    expect(isRefundSlow(order('1', 'PAY_SUCCESS', { team: team(-31, 'done') }), {}, NOW)).toBe(false)
+    expect(isRefundSlow(order('1', 'PAY_SUCCESS', { team: team(5, 'open') }), {}, NOW)).toBe(false)
+  })
   it('存坏了当没有', () => {
     saveRefundSeen({ '1': 5 })
     expect(readRefundSeen()).toEqual({ '1': 5 })

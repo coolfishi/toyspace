@@ -25,9 +25,9 @@ export function inviteText(name: string, team?: InviteTeam | null): string {
   return `一起拼「${name}」，${price}${team.targetCount} 人成团，还差 ${left} 人，${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())} 截止。`
 }
 
-/** 地址栏里的队伍号；格式不对就当没有 */
+/** 地址栏里的队伍号；连着聊天里后面的话一起复制的，只取前面的号；格式不对就当没有 */
 export function invitedTeamId(raw: unknown): string | null {
-  return typeof raw === 'string' && /^[\w-]{1,32}$/.test(raw) ? raw : null
+  return typeof raw === 'string' ? (/^([\w-]{1,32})(?:$|[\s，。！？、；：）」】])/.exec(raw)?.[1] ?? null) : null
 }
 
 /** 复制文字；剪贴板接口用不了时（非 https、部分内置浏览器）退回老办法 */

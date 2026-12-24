@@ -434,7 +434,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 .until {
-  white-space: nowrap;
+  display: inline-block;
 }
 
 .now {
@@ -538,6 +538,8 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 .timeline {
+  /* 时间那一列跟着字号变宽，字调大了不会压到序号上 */
+  --when: max(108px, 6.75rem);
   position: relative;
   display: grid;
   gap: 4px;
@@ -554,14 +556,14 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   position: relative;
   display: grid;
   /* 时间在左、节点居中、内容在右，不用横跨整屏去对 */
-  padding: 10px 0 14px 164px;
+  padding: 10px 0 14px calc(var(--when) + 56px);
   counter-increment: step;
 }
 
 .timeline li::before {
   content: counter(step);
   position: absolute;
-  left: 120px;
+  left: calc(var(--when) + 12px);
   top: 8px;
   display: grid;
   place-items: center;
@@ -571,13 +573,14 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   background: var(--ok);
   color: #fff;
   font-weight: 700;
-  font-size: 0.8125rem;
+  font-size: min(0.8125rem, 18px);
+  line-height: 1;
 }
 
 .timeline li:not(:last-child)::after {
   content: '';
   position: absolute;
-  left: 133px;
+  left: calc(var(--when) + 25px);
   top: 38px;
   bottom: -6px;
   width: 2px;
@@ -624,7 +627,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   position: absolute;
   top: 12px;
   left: 0;
-  width: 108px;
+  width: var(--when);
   color: var(--graphite);
   font-size: 0.8125rem;
   text-align: right;
@@ -683,13 +686,13 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   .now {
     flex: 1 0 100%;
   }
-  .reply {
-    grid-template-columns: minmax(0, 1fr);
+  /* 窄栏里按钮和小标题同一行，话占满整行 */
+  .reply p {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .reply .btn {
-    grid-row: auto;
-    grid-column: 1;
-    margin-top: 8px;
+    grid-row: 1;
   }
   .timeline {
     margin-top: 0;
@@ -697,13 +700,13 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 @media (max-width: 600px) {
-  .reply {
-    grid-template-columns: minmax(0, 1fr);
+  /* 窄栏里按钮和小标题同一行，话占满整行 */
+  .reply p {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .reply .btn {
-    grid-row: auto;
-    grid-column: 1;
-    margin-top: 8px;
+    grid-row: 1;
   }
   .moves .btn:not(.see) {
     flex: 1;
@@ -739,6 +742,13 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   .gap {
     display: inline;
     margin-left: 8px;
+  }
+}
+
+/* 小手机又把字号调到两倍：小图让开，订单号放得下 */
+@media (max-width: 11em) {
+  .summary .goods-thumb {
+    display: none;
   }
 }
 </style>

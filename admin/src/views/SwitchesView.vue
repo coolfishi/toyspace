@@ -361,13 +361,14 @@ code {
 }
 .presets {
   display: flex;
+  flex-wrap: wrap;
   grid-column: 1 / 4;
   gap: 6px;
 }
 .presets button {
   position: relative;
   min-width: 48px;
-  height: 30px;
+  height: max(30px, 1.9rem);
   padding: 0 8px;
   border: 0;
   border-radius: 8px;
@@ -423,10 +424,10 @@ code {
   outline: none;
 }
 .slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px var(--sticker);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--violet);
 }
 .slider:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px var(--sticker);
+  box-shadow: 0 0 0 2px var(--panel), 0 0 0 5px var(--violet);
 }
 .percent {
   min-width: 3.2em;
@@ -472,6 +473,16 @@ code {
   width: 3em;
   font-size: 0.8125rem;
 }
+/* 平板、横屏手机也是用手点的 */
+@media (pointer: coarse) {
+  .nudge {
+    width: 44px;
+    height: 44px;
+  }
+  .presets button {
+    height: 44px;
+  }
+}
 @media (max-width: 700px) {
   .list li {
     flex-wrap: wrap;
@@ -496,9 +507,9 @@ code {
     height: 44px;
   }
   .presets button {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
+    flex: 1 1 20%;
+    min-width: min-content;
+    height: max(44px, 1.9rem);
     padding: 0 4px;
   }
   .unsaved .btn-link {

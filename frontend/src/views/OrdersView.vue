@@ -17,7 +17,7 @@ import StateBlock from '@/components/StateBlock.vue'
 import { usePolling } from '@/composables/usePolling'
 import { appConfig } from '@/config/env'
 import { findProduct, products } from '@/data/products'
-import { api, errorMessage, isApiError } from '@/services'
+import { api, errorMessage, isApiError, isServerDown } from '@/services'
 import { isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
@@ -188,11 +188,14 @@ const payLeft = (o: Order) => (unpayable.value.has(o.orderId) ? null : payDeadli
 const canPay = (o: Order) => isUnpaid(o) && !isConfirming(o) && !teamEnded(o, clock.value) && !unpayable.value.has(o.orderId)
 function noteOf(o: Order) {
   if (isUnpaid(o) && !teamEnded(o, clock.value)) return unpayable.value.get(o.orderId) ?? payLeft(o)?.text ?? orderStatusView(o, clock.value).note
-  if (refundSlow(o)) return '退款比平时慢，还在继续处理'
+  // 还没开始退的，买家自己申请就能马上退
+  if (refundSlow(o)) return o.status === 'PAY_SUCCESS' ? '自动退款比平时慢，可以点“申请退单”' : '退款比平时慢，还在继续处理'
   const note = orderStatusView(o, clock.value).note
   // 演示站没有真的付过钱
   return isRefunded(o) && appConfig.mode === 'live' ? `${note?.replace(/，已原路退回$/, '')}，支付宝账单里可查` : note
 }
+/** 没凑齐、正在退的：不用等钱到账，可以再开一团 */
+const expiredRefund = (o: Order) => o.status === 'WAIT_REFUND' && !!o.closeReason?.includes('到期')
 /** 窄屏上按钮或拼团面板已经说清楚的说明不重复；付款时限要一直看得到 */
 function isSpare(o: Order) {
   if (isUnpaid(o)) return !teamEnded(o, clock.value) && !payLeft(o) && !unpayable.value.has(o.orderId)
@@ -248,6 +251,10 @@ async function payOrder(o: Order) {
     // 没连上：马上说，不等刷新列表。支付页没打开，钱没有动过
     if (isApiError(e) && (e.kind === 'network' || e.kind === 'timeout')) {
       toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error')
+      return
+    }
+    if (isServerDown(e)) {
+      toast.show('服务暂时出了故障，支付页没打开，这次没有扣款。请稍后再点“去付款”。', 'error')
       return
     }
     await onPayRefused(o, e)
@@ -507,7 +514,8 @@ async function doRefund() {
       return onUnauthorized()
     }
     const unsure = isUnsure(e)
-    if (unsure || (isApiError(e) && e.kind === 'http')) {
+    const failed = isApiError(e) && e.code === 'REFUND_FAILED'
+    if (unsure || failed || (isApiError(e) && (e.kind === 'http' || e.code === 'REFUND_REFUSED'))) {
       // 没等到结果不等于没受理：看一眼订单现在的状态
       rechecking.value = true
       const checked = await refreshLoaded().then(() => true, () => false)
@@ -523,7 +531,9 @@ async function doRefund() {
         return
       }
     }
-    refundError.value = errorMessage(e)
+    // 没凑齐的，买家不点系统也在一遍遍地退
+    const auto = failed && !canceling(target) && teamEnded(target, clock.value) && target.status === 'PAY_SUCCESS'
+    refundError.value = auto ? '退单这次没有成功，订单没有变。系统会继续自动退款，你也可以过几分钟再试，不会重复退款。' : errorMessage(e)
   } finally {
     refunding.value = false
     rechecking.value = false
@@ -537,7 +547,7 @@ const refundTeamNote = computed(() => {
   const o = refundTarget.value
   if (!o?.team) return ''
   if (o.status === 'DEAL_DONE' || o.team.state === 'done') return '已经成团，你退单不影响其他人。'
-  if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : '拼团到期没凑齐，不申请也会自动退款。'
+  if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : refundSlow(o) ? '拼团到期没凑齐，自动退款还没开始，申请后马上处理。' : '拼团到期没凑齐，不申请也会自动退款。'
   return '你的拼团名额会让出来，要再参加得重新下单。'
 })
 
@@ -711,7 +721,7 @@ onMounted(async () => {
               >
                 {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
               </button>
-              <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+              <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
                 重新下单
               </RouterLink>
             </div>
@@ -781,7 +791,7 @@ onMounted(async () => {
         </button>
         <button type="button" class="btn btn-primary" :disabled="refunding" :aria-busy="refunding" @click="doRefund">
           <span v-if="refunding" class="spinner" aria-hidden="true" />
-          {{ rechecking ? '正在核对' : refunding ? '正在提交' : refundIsCancel ? '取消订单' : '确认退单' }}
+          {{ rechecking ? '正在核对' : refunding ? '正在提交' : refundError ? '再试一次' : refundIsCancel ? '取消订单' : '确认退单' }}
         </button>
       </template>
     </BaseModal>
@@ -1195,6 +1205,24 @@ h1 {
   }
   .slim .team {
     margin-top: 12px;
+  }
+}
+
+/* 字号调得很大：状态不再占住右上角，名字用整行，不会一个字一个字往下掉 */
+@media (max-width: 17em) {
+  .order {
+    grid-template-columns: 52px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .thumb {
+    width: 52px;
+    height: 66px;
+  }
+  .badge {
+    position: static;
+  }
+  .name {
+    padding-right: 0;
   }
 }
 

@@ -10,7 +10,8 @@ import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
 import { activityAlerts, type ActivityLike } from '@/activityStatus'
 import { buyerImpact } from '@/switches'
-import { findStuck } from '@/stuckOrders'
+import { findStuck, type Stuck } from '@/stuckOrders'
+import { about } from '@/orderWait'
 import { usePhone } from '@/media'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
@@ -32,12 +33,10 @@ const data = ref<Overview | null>(null)
 const plan = ref<ReturnType<typeof activityAlerts> | null>(null)
 
 /** 付了款却卡住的订单：另外查，不拖慢上面的数字；没查到就留着上次的 */
-const stuck = ref<Awaited<ReturnType<typeof findStuck>> | null>(null)
+const stuck = ref<Stuck | null>(null)
 const checkStuck = () => findStuck(api).then((r) => (stuck.value = r)).catch(() => undefined)
-/** 只有一笔就直接看它的链路，多笔去列表里找标红的 */
-const stuckTo = computed(() =>
-  stuck.value?.ids.length === 1 ? { path: '/trace', query: { orderId: stuck.value.ids[0] } } : { path: '/orders', query: { status: 'PAY_SUCCESS' } },
-)
+/** 只有一笔就直接看它的链路，多笔去列表里找标出来的 */
+const oneOr = (ids: string[], path: string, status: string) => (ids.length === 1 ? { path: '/trace', query: { orderId: ids[0] } } : { path, query: { status } })
 
 /** 商品买不了的，页面顶上已经整条提醒时，这里不再重复 */
 const todos = computed<Todo[]>(() => {
@@ -47,12 +46,17 @@ const todos = computed<Todo[]>(() => {
     { key: 'refund', label: '退款处理中的订单', count: d.pendingRefunds, to: { path: '/orders', query: { status: 'WAIT_REFUND' } } },
     { key: 'notify', label: '发送失败的通知', count: d.failedNotifies, to: { path: '/notify', query: { status: '3' } } },
   ]
-  if (stuck.value?.ids.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: stuck.value.partial ? '只查了最近的' : undefined, count: stuck.value.ids.length, to: stuckTo.value })
+  const s = stuck.value
+  // 队伍列表的“已超时”把还没退完的排在最前
+  if (s?.overdue.ids.length)
+    list.unshift({ key: 'overdue', label: '到期没退款的订单', note: `${s.overdue.ids.length > 1 ? '最久' : ''}过了 ${about(s.overdue.since, new Date())}，${s.overdue.ids.length > 1 ? '共 ' : ''}${fmtMoney(s.overdue.amount)}`, count: s.overdue.ids.length, to: oneOr(s.overdue.ids, '/teams', 'timeout') })
+  if (s?.other.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: s.partial ? '只查了最近的' : undefined, count: s.other.length, to: oneOr(s.other, '/orders', 'PAY_SUCCESS') })
   const p = plan.value
   if (p?.dead && !p.none) list.push({ key: 'dead', label: '买家买不了的商品', note: '没有开着的活动', count: p.dead, to: '/products' })
   if (p?.singleOnly && !p.none) list.push({ key: 'single', label: '只能单独买的商品', note: '活动已结束', count: p.singleOnly, to: '/products' })
   if (p?.soon) list.push({ key: 'soon', label: '快到期的活动', note: `最早还剩 ${p.left}`, count: p.soon, soon: true, to: '/activities' })
-  return list
+  // 有事的排前面，0 的沉到底
+  return [...list.filter((x) => x.count), ...list.filter((x) => !x.count)]
 })
 
 const recent = ref<InstanceType<typeof OverviewRecent> | null>(null)
@@ -152,7 +156,7 @@ onMounted(load)
       <RouterLink to="/products">去新增商品</RouterLink>
     </div>
     <div v-else-if="plan?.none" class="alert warn" role="note">
-      现在没有生效中的活动，{{ plan.dead >= data.skuCount ? '商城里什么都买不了' : plan.dead ? `有 ${plan.dead} 件商品买不了，其余的只能单独买` : '买家只能单独购买' }}{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
+      现在没有生效中的活动，{{ plan.dead >= data.skuCount ? '商城里什么都买不了' : plan.dead ? `有 ${fmtCount(plan.dead)} 件商品买不了，其余的只能单独买` : '买家只能单独购买' }}{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
       <RouterLink to="/activities">去拼团活动看看</RouterLink>
     </div>
 
@@ -281,6 +285,9 @@ onMounted(load)
 .label {
   font-size: 0.8125rem;
   font-weight: 700;
+}
+.figure.go .label {
+  padding-right: 16px;
 }
 .value {
   margin-top: 4px;
@@ -472,6 +479,22 @@ code {
       'today todo teams'
       'orders orders setup';
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+/* 浏览器字号调大时（em 按用户设的字号算，默认字号到不了这里）：先从三栏退到两栏，再退到一栏，金额不被旁边的卡片盖住 */
+@media (min-width: 1261px) and (max-width: 55em) {
+  .columns {
+    grid-template-areas:
+      'today todo'
+      'teams setup'
+      'orders orders';
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+@media (min-width: 721px) and (max-width: 38em) {
+  .columns {
+    grid-template-areas: 'today' 'todo' 'teams' 'setup' 'orders';
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 720px) {

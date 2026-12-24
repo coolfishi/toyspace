@@ -2,6 +2,7 @@
  * 订单全链路：把商城库的订单、拼团库的队伍与成员、通知任务拼成一条时间线。
  * 纯函数，只依赖传入的数据，便于测试。
  */
+import { fmtMoney } from '@/api'
 import { refundReason } from '@/orderStatus'
 
 export interface TraceOrder {
@@ -182,7 +183,7 @@ export function buildTimeline(
   steps.push({
     key: 'create',
     title: '下单',
-    detail: `${order.product_name}，${isGroup ? '拼团' : '单独购买'}，实付 ¥${Number(order.pay_amount).toFixed(2)}`,
+    detail: `${order.product_name}，${isGroup ? '拼团' : '单独购买'}，实付 ${fmtMoney(order.pay_amount)}`,
     at: order.order_time,
     source: '商城库',
     tone: 'ok',

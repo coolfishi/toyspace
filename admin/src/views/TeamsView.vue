@@ -10,11 +10,14 @@ import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
-import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
+import TeamDetail from '@/components/TeamDetail.vue'
+import { type Member } from '@/components/TeamMembers.vue'
+import { emptyDetail } from '@/emptyText'
 import FilterChips from '@/components/FilterChips.vue'
 import { onRow } from '@/rowClick'
 import { usePhone, useTablet } from '@/media'
 import { isRefundLeft, MAX_PAGE, refundLeftFirst, soonestFirst, teamStatus, teamView } from '@/teamStatus'
+import { pickTeamKeyword } from '@/trace/advice'
 
 interface Team {
   team_id: string
@@ -34,7 +37,15 @@ const status = ref(queryText(route.query.status))
 const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
-const data = ref<Page<Team> | null>(null)
+/** 按订单号查的：是哪笔订单；没有对应的队伍时 why 写明原因 */
+interface Via {
+  orderId: string
+  why?: string
+  /** 订单在，只是没有队伍：可以去看它的链路 */
+  found?: boolean
+}
+type Teams = Page<Team> & { via?: Via }
+const data = ref<Teams | null>(null)
 const phone = usePhone()
 const tablet = useTablet()
 // 要留意的靠前：手机上只露得出前几个
@@ -43,15 +54,30 @@ const options = [{ value: '', label: '全部' }, ...STATUS_ORDER.map((value) => 
 const expanded = ref<string | null>(null)
 /** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
 const shownStatus = ref('')
+/** 这份结果搜的是什么；正在改输入框时，说明先不变 */
+const shownKeyword = ref('')
 const members = ref<Record<string, Member[]>>({})
 const memberError = ref<Record<string, string>>({})
 
+const isOrderId = (k: string) => /^\d{12}$/.test(k)
+/** 买家报来的多半是订单号：先查订单，再查它在哪个队伍 */
+async function byOrder(orderId: string): Promise<Teams> {
+  const { list } = await api<Page<{ order_id: string; market_type: number; team_id: string | null }>>(`/orders?keyword=${orderId}&pageSize=1`)
+  const none = { page: 1, pageSize: 20, total: 0, list: [] }
+  const o = list.find((x) => x.order_id === orderId)
+  if (!o) return { ...none, via: { orderId, why: '没有这笔订单，核对一下号码。' } }
+  if (!o.team_id) return { ...none, via: { orderId, found: true, why: Number(o.market_type) === 1 ? '这笔拼团单还没有进到队伍里。' : '这笔是单独买的，没有拼团队伍。' } }
+  const teams = await api<Page<Team>>(`/teams?keyword=${encodeURIComponent(o.team_id)}&pageSize=5`)
+  return { ...teams, via: { orderId, found: true, why: teams.list.length ? undefined : `没有查到它的队伍 ${o.team_id}。` } }
+}
+
 const { loading, error, load: fetchList } = useLoader(
-  () => api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: String(['0', 'timeout'].includes(status.value) ? MAX_PAGE : 20), status: status.value, keyword: keyword.value.trim() })}`),
+  (): Promise<Teams> => isOrderId(keyword.value.trim()) ? byOrder(keyword.value.trim()) : api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: String(['0', 'timeout'].includes(status.value) ? MAX_PAGE : 20), status: status.value, keyword: keyword.value.trim() })}`),
   (d) => {
     const list = status.value === '0' ? soonestFirst(d.list) : status.value === 'timeout' ? refundLeftFirst(d.list, Date.now()) : d.list
     data.value = { ...d, list }
     shownStatus.value = status.value
+    shownKeyword.value = keyword.value.trim()
     // 成员是按队伍单独查的，列表换新了也重新查展开的那一个
     const open = expanded.value
     members.value = open && members.value[open] ? { [open]: members.value[open] } : {}
@@ -70,7 +96,11 @@ const box = ref<InstanceType<typeof SearchBox> | null>(null)
 /** 点“查询”或键盘上的搜索：收起手机键盘，露出结果 */
 function submit() {
   box.value?.done()
-  search()
+  keyword.value = pickTeamKeyword(keyword.value)
+  // 查的是某一笔订单，不管队伍现在是哪种状态都要找得到
+  if (isOrderId(keyword.value)) status.value = ''
+  page.value = 1
+  loadFromQuery()
 }
 function search() {
   page.value = 1
@@ -100,11 +130,16 @@ const now = ref(Date.now())
 const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
 onBeforeUnmount(() => window.clearInterval(ticker))
 const view = (t: Team) => teamView(t, now.value)
-const isOver = (t: Team) => view(t).label === teamStatus.timeout.label
 
 const soonCount = computed(() => data.value?.list.filter((t) => view(t).soon).length ?? 0)
 const refundLeft = computed(() => data.value?.list.filter((t) => isRefundLeft(t, now.value)).length ?? 0)
 const partial = computed(() => !!data.value && data.value.total > data.value.list.length)
+
+/** 搜的东西可能在别的状态里 */
+function searchAll() {
+  status.value = ''
+  submit()
+}
 
 /** 清掉筛选条件，回到全部 */
 function reset() {
@@ -114,11 +149,11 @@ function reset() {
   load()
 }
 
-/** 从订单或通知点队伍号过来：只有一个队伍时直接展开成员 */
+/** 按队伍号、订单号查，或从订单、通知点队伍号过来：直接展开成员 */
 async function loadFromQuery() {
   await load()
   const only = data.value?.list.length === 1 ? data.value.list[0].team_id : null
-  if (only && only === queryText(route.query.keyword) && expanded.value !== only) toggle(only)
+  if (only && (only === keyword.value.trim() || data.value?.via) && expanded.value !== only) toggle(only)
 }
 
 onMounted(loadFromQuery)
@@ -136,7 +171,7 @@ useQueryChange(() => {
     <FilterChips v-model="status" :options="options" label="队伍状态" @change="search" />
     <span class="spacer" />
     <div class="find">
-      <SearchBox ref="box" v-model="keyword" placeholder="队伍 ID 或活动 ID" label="搜索队伍" digits @clear="search" />
+      <SearchBox ref="box" v-model="keyword" placeholder="订单、队伍、活动" label="搜索队伍" digits @clear="search" />
       <button type="submit" class="btn btn-secondary">查询</button>
     </div>
   </form>
@@ -145,8 +180,13 @@ useQueryChange(() => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的拼团队伍' : '还没有拼团队伍'" :detail="status || keyword ? undefined : '有人发起拼团后，会出现在这里。'">
-    <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  <StateNote v-else-if="data?.via?.why" title="没有对应的队伍" :detail="data.via.why">
+    <RouterLink v-if="data.via.found" :to="{ path: '/trace', query: { orderId: data.via.orderId } }" class="btn btn-primary">看这笔订单</RouterLink>
+    <button type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  </StateNote>
+  <StateNote v-else-if="data && !data.list.length" :title="shownStatus || shownKeyword ? '没有符合条件的拼团队伍' : '还没有拼团队伍'" :detail="shownStatus || shownKeyword ? emptyDetail('teams', shownKeyword, (shownStatus && options.find((x) => x.value === shownStatus)?.label) || '') : '有人发起拼团后，会出现在这里。'">
+    <button v-if="shownStatus && shownKeyword" type="button" class="btn btn-primary" @click="searchAll">在全部状态里搜</button>
+    <button v-if="shownStatus || shownKeyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
     <p v-if="shownStatus === '0' && data.list.length > 1" class="order-note">
@@ -156,6 +196,7 @@ useQueryChange(() => {
       <template v-if="refundLeft"><b class="wait">{{ partial ? '这一页里有 ' : '' }}{{ refundLeft }} 个队伍的钱还没退完</b>{{ data.list.length > refundLeft ? '，排在最前面' : '' }}</template>
       <template v-else>{{ partial ? '这一页里的' : '' }}付过的钱都退完了</template>
     </p>
+    <p v-if="data.via" class="order-note">订单 <span class="num">{{ data.via.orderId }}</span> 在这个队伍里</p>
     <!-- 手机：一队一行，点开看成员 -->
     <div v-if="phone" class="feed" :aria-busy="loading">
       <ul>
@@ -174,7 +215,7 @@ useQueryChange(() => {
             <span class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
           </button>
           <div v-if="expanded === t.team_id" class="feed-detail">
-            <TeamMembers :rows="members[t.team_id]" :over="isOver(t)" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+            <TeamDetail :team="t" :now="now" :rows="members[t.team_id]" :order="data.via?.orderId" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
           </div>
         </li>
       </ul>
@@ -222,7 +263,7 @@ useQueryChange(() => {
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="6">
-                <TeamMembers :rows="members[t.team_id]" :over="isOver(t)" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+                <TeamDetail :team="t" :now="now" :rows="members[t.team_id]" :order="data.via?.orderId" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
               </td>
             </tr>
           </template>
@@ -274,7 +315,7 @@ useQueryChange(() => {
             </tr>
             <tr v-if="expanded === t.team_id" class="detail">
               <td colspan="8">
-                <TeamMembers :rows="members[t.team_id]" :over="isOver(t)" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
+                <TeamDetail :team="t" :now="now" :rows="members[t.team_id]" :order="data.via?.orderId" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
               </td>
             </tr>
           </template>

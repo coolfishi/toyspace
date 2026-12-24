@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adviceFor, pickKeyword, pickOrderId } from '../src/trace/advice'
+import { adviceFor, pickKeyword, pickOrderId, pickTeamKeyword } from '../src/trace/advice'
 import type { TraceNotify, TraceOrder, TraceTeam } from '../src/trace/timeline'
 
 const NOW = new Date('2026-09-28T12:00:00+08:00')
@@ -40,7 +40,10 @@ describe('要不要处理、怎么回买家', () => {
   })
   it('到期没退款：刚到期先等，超过半小时要查', () => {
     expect(adviceFor(order(), team({ valid_end_time: t('11:55') }), [], NOW).todo).toBe(false)
-    expect(adviceFor(order(), team({ valid_end_time: t('11:20') }), [], NOW).todo).toBe(true)
+    const late = adviceFor(order(), team({ valid_end_time: t('11:20') }), [], NOW)
+    expect(late.todo).toBe(true)
+    expect(late.act).toContain('点“申请退单”')
+    expect(late.reply).toContain('点“申请退单”，¥169.00 会原路退回')
   })
   it('已退款：写明原因、时间和金额；名额没放出来另外提醒', () => {
     const o = order({ status: 'CLOSE', refund_time: t('11:00'), close_reason: '拼团到期未成团，已自动退款' })
@@ -68,4 +71,10 @@ it('订单列表的搜索词：一整句话只留订单号，编号原样', () =
   expect(pickKeyword(' 82345671 ')).toBe('82345671')
   expect(pickKeyword('oUser-100000000001')).toBe('oUser-100000000001')
   expect(pickKeyword('怎么还没发货')).toBe('怎么还没发货')
+})
+
+it('队伍搜索：一整句话里认得出订单号和队伍号', () => {
+  expect(pickTeamKeyword('订单号 1000 0000 0001 怎么还没成团')).toBe('100000000001')
+  expect(pickTeamKeyword('队伍号 82345671，还差几个人？')).toBe('82345671')
+  expect(pickTeamKeyword(' 100 ')).toBe('100')
 })

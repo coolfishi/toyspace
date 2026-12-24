@@ -3,6 +3,7 @@
  * 只说后台确实会做的事；拿不准的写清去哪里看。
  */
 import { resendMode } from '@/notifyStatus'
+import { fmtMoney } from '@/api'
 import { refundReason } from '@/orderStatus'
 import { callbackLost, relatedNotifies, STUCK_MS, waitingSince, type TraceNotify, type TraceOrder, type TraceTeam } from './timeline'
 
@@ -25,7 +26,7 @@ function day(v: string) {
 }
 
 export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date()): Advice {
-  const money = `¥${Number(order.pay_amount).toFixed(2)}`
+  const money = fmtMoney(order.pay_amount)
   const group = Number(order.market_type) === 1
   const end = team ? new Date(team.valid_end_time).getTime() : NaN
   const over = end <= now.getTime()
@@ -113,9 +114,12 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
   if (over || team.status === 2) {
     const stuck = now.getTime() - end > STUCK_MS
     return {
-      act: stuck ? '到期超过 30 分钟还没退款，请检查商城后台服务是否正常。' : '先不用处理，系统会自动退款，一般几分钟内开始。',
+      // 买家自己申请走的是另一条路，不等定时任务
+      act: stuck ? `${team.complete_count > 1 ? `队里 ${team.complete_count} 人都还没退。` : ''}可以先让买家在“我的订单”里点“申请退单”，不用等自动退款；再让技术检查商城后台的定时任务。` : '先不用处理，系统会自动退款，一般几分钟内开始。',
       todo: stuck,
-      reply: `您好，这个拼团到期没有凑齐，${money} 会原路退回您的付款账户。`,
+      reply: stuck
+        ? `您好，这个拼团到期没有凑齐，自动退款比平时慢。您可以打开“我的订单”，在这笔订单上点“申请退单”，${money} 会原路退回您的付款账户。`
+        : `您好，这个拼团到期没有凑齐，${money} 会原路退回您的付款账户。`,
     }
   }
   return {
@@ -139,4 +143,11 @@ export function pickOrderId(text: string): string {
   if (one) return one
   const digits = text.replace(/\D/g, '')
   return digits.length === 12 ? digits : text.trim()
+}
+
+/** 队伍列表的搜索词：一整句话里先找订单号，再找 8 位的队伍号 */
+export function pickTeamKeyword(text: string): string {
+  const t = pickKeyword(text)
+  if (/^[\w-]*$/.test(t)) return t
+  return t.split(/\D+/).find((x) => x.length === 8) ?? t
 }

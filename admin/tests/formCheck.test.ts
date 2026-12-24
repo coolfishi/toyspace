@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityErrors, discountErrors, exprError, priceRefused, skuErrors } from '../src/formCheck'
+import { activityErrors, discountErrors, exprError, meantRate, previewGap, priceRefused, skuErrors } from '../src/formCheck'
 
 const act = { activityName: '两人团', discountId: '1', takeLimitCount: 1, target: 2, validTime: 60, startTime: '2026-12-01T10:00', endTime: '2026-12-02T10:00' }
 
@@ -36,5 +36,21 @@ describe('后台误判小数位数的价格', () => {
     expect(priceRefused(69.9, '商品价格最多两位小数。')).toBe('你没有填错，是后台暂时存不了 ¥69.90 这个数。可以先用 ¥69.89 或 ¥69.91。')
     expect(priceRefused(69.9, '商品 ID 已存在。')).toBe('商品 ID 已存在。')
     expect(skuErrors({ goodsId: 'A', goodsName: 'a', originalPrice: 1_000_000 })).toEqual({ originalPrice: '最多 999999.99' })
+  })
+})
+
+describe('填错时帮一把', () => {
+  it('按平时说法填的折扣换成小数，看不出来的不猜', () => {
+    for (const [said, rate] of [['8', '0.8'], ['8.5', '0.85'], ['85', '0.85'], ['80', '0.8'], ['8折', '0.8'], [' 9 折', '0.9']]) {
+      expect(meantRate(said)).toBe(rate)
+      expect(exprError('ZK', rate)).toBeUndefined()
+    }
+    for (const no of ['', '0', '100', '8.55', 'abc', '-8']) expect(meantRate(no)).toBeNull()
+  })
+  it('摘要只说哪几格没填对，不拿错的去算', () => {
+    const ok = { activityName: '', discountId: '', takeLimitCount: 1, target: 3, validTime: 60, startTime: '2027-01-01T00:00', endTime: '2027-02-01T00:00' }
+    expect(previewGap(ok)).toBe('')
+    expect(previewGap({ ...ok, validTime: 99999 })).toBe('拼团时长填对后，这里会写出活动怎么进行。')
+    expect(previewGap({ ...ok, takeLimitCount: 0, validTime: '', endTime: '2026-01-01T00:00' })).toBe('每人参与次数、拼团时长和结束时间填对后，这里会写出活动怎么进行。')
   })
 })

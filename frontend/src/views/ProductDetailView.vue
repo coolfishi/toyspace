@@ -13,6 +13,7 @@ import StateBlock from '@/components/StateBlock.vue'
 import NotFoundView from './NotFoundView.vue'
 import SizeCompare from '@/components/SizeCompare.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
+import SlowNote from '@/components/SlowNote.vue'
 import TeamItem from '@/components/TeamItem.vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
@@ -25,7 +26,7 @@ import { useToastStore } from '@/stores/toast'
 import { recall, remember, rememberPrice } from '@/utils/pageCache'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
-import { endsSoon, characterName, formatCountdown, formatPrice } from '@/utils/format'
+import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } from '@/utils/format'
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import { foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
@@ -437,7 +438,7 @@ useFreshOnReturn(() => {
 watch(
   () => product.value?.name,
   (name) => {
-    if (name) document.title = `${name} | 玩集 TOYSPACE`
+    document.title = `${name ?? '没有这件商品'} | 玩集 TOYSPACE`
   },
   { immediate: true },
 )
@@ -470,7 +471,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 </script>
 
 <template>
-  <NotFoundView v-if="!product" title="没有找到这件商品" />
+  <NotFoundView v-if="!product" missing="product" :invited="!!invitedId" />
 
   <article v-else class="container detail" :class="{ 'has-bar': purchasability.ok }">
     <nav class="crumbs" aria-label="当前位置">
@@ -521,6 +522,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </button>
     </div>
 
+    <div class="columns">
     <div class="top">
       <!-- 左侧做成一个大手办盒：作品色条 + 开窗图集 -->
       <div class="box" :class="product.category">
@@ -559,12 +561,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <!-- 占位和加载后的内容一样高，数据到了下面不会被往下推 -->
         <div v-else-if="state === 'loading' || state === 'idle'" class="ghost" role="status">
           <span class="visually-hidden">正在加载价格</span>
+          <SlowNote />
           <div class="price-box" aria-hidden="true"><i class="g-price" /><i class="g-sub" /><i class="g-rule" /></div>
           <p class="stats" aria-hidden="true"><i class="g-stats" /></p>
           <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
         </div>
 
-        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '拼团活动现在没开，价格也查不到。过几天再来看看。'">
+        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '这件暂时没有在卖，价格也查不到。先看看别的手办吧。'">
           <div class="ways">
             <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
             <button v-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
@@ -606,7 +609,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="inviteTeam ? inviteTeam.lockCount : 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
           <p class="stats">
-            <template v-if="market.stats.teamCount">已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人</template>
+            <template v-if="market.stats.teamCount">已开团 {{ groupDigits(market.stats.teamCount) }} 个，参团 {{ groupDigits(market.stats.userCount) }} 人</template>
             <template v-else>来当这件手办的第一个团长。</template>
             <span v-if="!isLive" class="demo-tag">演示数据</span>
           </p>
@@ -703,6 +706,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         </div>
       </div>
     </section>
+    </div>
 
     <section class="block others" aria-labelledby="others-title">
       <h2 id="others-title">货架上还有</h2>
@@ -914,6 +918,36 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   align-items: start;
 }
 
+/* 平板和横屏手机上图片矮、右栏高，左边会空一大块。改成两栏各排各的：
+   图片下面直接接设计介绍，队伍下面接盒背说明 */
+@media (min-width: 721px) and (max-width: 1279px), (min-width: 561px) and (max-width: 1279px) and (orientation: landscape) {
+  .columns {
+    --gap: clamp(28px, 4vw, 56px);
+    --left: calc((100% - var(--gap)) * 0.535);
+    display: flow-root;
+  }
+  .columns > .top,
+  .columns > .about {
+    display: contents;
+  }
+  .box,
+  .about-body {
+    float: left;
+    clear: left;
+    width: var(--left);
+  }
+  .info,
+  .box-back {
+    float: right;
+    clear: right;
+    width: calc(100% - var(--gap) - var(--left));
+  }
+  .about-body,
+  .box-back {
+    margin-top: 48px;
+  }
+}
+
 /* 大显示器：照片原图宽 570，盒子不再跟着变宽，多出来的给右栏 */
 @media (min-width: 1700px) {
   .top {
@@ -1085,6 +1119,10 @@ h1 {
   margin-bottom: 12px;
 }
 
+.ghost {
+  position: relative;
+}
+
 .ghost i {
   display: block;
   border-radius: 6px;
@@ -1094,14 +1132,9 @@ h1 {
 
 .ghost .g-price {
   width: 150px;
-  height: 41px;
+  /* 跟价格的字号（PriceTag 的 lg）一起变 */
+  height: calc(clamp(2.75rem, 5.4vw, 3.75rem) * 0.92);
   margin-block: 6px 8px;
-}
-
-@media (min-width: 721px) {
-  .ghost .g-price {
-    height: 55px;
-  }
 }
 
 .ghost .g-sub {
@@ -1453,11 +1486,9 @@ h1 {
   margin-left: 0;
 }
 
-/* 手机横屏保持左右两栏，不走这里 */
+/* 手机竖屏排成一栏；横屏保持左右两栏，不走这里 */
 @media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
-  .top {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .top,
   .about {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1622,9 +1653,16 @@ h1 {
 }
 
 /* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
-@media (max-width: 17em) {
+@media (max-width: 17em), (min-width: 721px) and (max-width: 38em) {
   .price-seats {
     display: none;
+  }
+}
+
+@media (max-width: 11em) {
+  .buy-bar .btn {
+    padding: 0 4px;
+    font-size: min(var(--t-sm), 20px);
   }
 }
 </style>

@@ -12,7 +12,7 @@ describe('付了款的拼团单在等什么', () => {
   })
   it('卡住的三种都要提醒', () => {
     expect(orderWait(order, team({ status: 1, complete_count: 3 }), NOW)).toMatchObject({ alert: true, text: expect.stringContaining('还没更新') })
-    expect(orderWait(order, team({ valid_end_time: at('09:48') }), NOW)).toEqual({ text: '到期 2 小时，还没退款', alert: true })
+    expect(orderWait(order, team({ valid_end_time: at('09:48') }), NOW)).toEqual({ text: '到期 2 小时，还没退款', alert: true, overdue: true })
     expect(orderWait({ ...order, settle_status: 0 }, undefined, NOW)).toEqual({ text: '付款 3 小时，没计入拼团', alert: true })
   })
   it('刚到期、刚付款的先不提醒', () => {

@@ -1,4 +1,5 @@
 import { fmtShortTime } from '@/api'
+import { notifyOrders } from '@/notifyParams'
 import type { Tone } from '@/orderStatus'
 
 export interface NotifyLike {
@@ -6,6 +7,7 @@ export interface NotifyLike {
   notify_count: number
   notify_type: string | null
   notify_category: string | null
+  parameter_json?: string | null
 }
 
 export const notifyStatus: Record<number, { label: string; tone: Tone }> = {
@@ -33,8 +35,9 @@ export function resendMode(t: NotifyLike): 'now' | 'queue' | null {
 export function notifyNote(t: NotifyLike): { effect: string; next: string } | null {
   if (t.notify_status === 1) return null
   let effect = ''
+  const count = notifyOrders(t.parameter_json).length
   if (t.notify_status > 1) {
-    if (t.notify_category === 'trade_settlement' && t.notify_type === 'HTTP') effect = '队伍已成团，订单还停在“支付完成”'
+    if (t.notify_category === 'trade_settlement' && t.notify_type === 'HTTP') effect = `队伍已成团，${count > 1 ? `${count} 笔` : ''}订单还停在“支付完成”`
     else if (t.notify_category === 'trade_unpaid2refund' || t.notify_category === 'trade_paid2refund') effect = '退出的名额还没放出来'
   }
   let next = '没发出去的，每天 0 点自动补发'
@@ -44,8 +47,9 @@ export function notifyNote(t: NotifyLike): { effect: string; next: string } | nu
 }
 
 /** 一串没送达的合起来看：发给谁的、集中在什么时候、重发前先查什么 */
-export function undelivered(list: (NotifyLike & { create_time: string })[]): { where: string; when: string; check: string } | null {
+export function undelivered(list: (NotifyLike & { create_time: string })[]): { where: string; when: string; check: string; stuck: number } | null {
   if (list.length < 2) return null
+  const settle = list.filter((t) => t.notify_status > 1 && t.notify_category === 'trade_settlement' && t.notify_type === 'HTTP')
   const mq = list.filter((t) => t.notify_type === 'MQ').length
   const http = list.length - mq
   const times = list.map((t) => new Date(t.create_time).getTime()).filter((t) => !Number.isNaN(t))
@@ -56,6 +60,8 @@ export function undelivered(list: (NotifyLike & { create_time: string })[]): { w
   return {
     where: !mq ? '都是发给商城的' : !http ? '都是发给消息队列的' : `${http} 条发给商城，${mq} 条发给消息队列`,
     when: !times.length ? '' : from === to ? `${from} 产生` : `${from} 到 ${fromDay === toDay ? toTime : to} 之间产生`,
+    /** 因此还停在“支付完成”的订单一共几笔 */
+    stuck: new Set(settle.flatMap((t) => notifyOrders(t.parameter_json))).size,
     check: `先确认${!mq ? '商城服务' : !http ? '消息队列' : '商城服务和消息队列'}正常，再重发`,
   }
 }

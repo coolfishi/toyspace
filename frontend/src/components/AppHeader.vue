@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import OfflineNote from '@/components/OfflineNote.vue'
 import { useRouter } from 'vue-router'
 import { appConfig, liveConfigIssues } from '@/config/env'
 import { resetDemoData } from '@/services'
@@ -69,6 +70,7 @@ function resetDemo() {
         <RouterLink v-else to="/login" class="nav-link login" active-class="current">登录</RouterLink>
       </nav>
     </div>
+    <OfflineNote v-if="!isDemo" />
   </header>
 </template>
 
@@ -283,6 +285,14 @@ nav {
   .mode.demo p {
     white-space: nowrap;
     font-size: 0.6875rem;
+  }
+}
+
+/* 小手机又把字号调到两倍：透视只留图标 */
+@media (max-width: 11em) {
+  .xray-toggle {
+    gap: 0;
+    font-size: 0;
   }
 }
 </style>

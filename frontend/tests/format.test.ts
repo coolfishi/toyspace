@@ -6,6 +6,9 @@ describe('formatPrice', () => {
   it('整数不带小数，有角分时两位小数', () => {
     expect(formatPrice(169)).toBe('169')
     expect(formatPrice(99.5)).toBe('99.50')
+    expect(formatPrice(1299)).toBe('1,299')
+    expect(formatPrice(104335.53)).toBe('104,335.53')
+    expect(formatPrice(999.125)).toBe('999.13')
   })
 
   it('去掉小数相减的误差', () => {

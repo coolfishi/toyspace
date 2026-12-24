@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
+import { api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
+import BindSkus from '@/components/BindSkus.vue'
 import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
-import { activityErrors, discountErrors, exprError, useFormCheck } from '@/formCheck'
+import { activityErrors, discountErrors, exprError, meantRate, previewGap, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -43,21 +44,23 @@ interface Discount {
   activity_count: number
 }
 
-const plans: Record<string, { label: string; hint: string; placeholder: string }> = {
-  ZJ: { label: '直减', hint: '在原价上减去固定金额', placeholder: '20' },
-  MJ: { label: '满减', hint: '原价不到门槛的商品不优惠', placeholder: '' },
-  ZK: { label: '折扣', hint: '0 到 1 之间，0.8 表示八折', placeholder: '0.8' },
-  N: { label: 'N 元购', hint: '直接按这个价格成交', placeholder: '9.9' },
+const plans: Record<string, { label: string; ask: string; hint: string; placeholder: string }> = {
+  ZJ: { label: '直减', ask: '减多少（元）', hint: '在原价上减去固定金额', placeholder: '20' },
+  MJ: { label: '满减', ask: '满多少减多少（元）', hint: '原价不到门槛的商品不优惠', placeholder: '' },
+  ZK: { label: '折扣', ask: '打几折', hint: '填小数，0.8 表示八折', placeholder: '0.8' },
+  N: { label: 'N 元购', ask: '拼团价（元）', hint: '直接按这个价格成交', placeholder: '9.9' },
 }
+/** 规则里的金额原样写，只给上千的加逗号 */
+const yuan = (v: string) => v.trim().replace(/^\d+/, (n) => fmtCount(Number(n)))
 function describe(plan: string | null, expr: string | null) {
   if (!plan || !expr) return '—'
-  if (plan === 'ZJ') return `直减 ¥${expr}`
+  if (plan === 'ZJ') return `直减 ¥${yuan(expr)}`
   if (plan === 'MJ') {
     const [x, y] = expr.split(',')
-    return `满 ¥${x} 减 ¥${y}`
+    return `满 ¥${yuan(x)} 减 ¥${yuan(y ?? '')}`
   }
   if (plan === 'ZK') return `${Number((Number(expr) * 10).toFixed(2))} 折`
-  if (plan === 'N') return `${expr} 元购`
+  if (plan === 'N') return `${yuan(expr)} 元购`
   return expr
 }
 
@@ -91,6 +94,8 @@ const actEditing = ref<number | null>(null)
 /** 正在编辑的活动、优惠能不能删：被用过的不能 */
 const actRemovable = computed(() => activities.value.find((a) => a.activity_id === actEditing.value && !a.team_count))
 const disRemovable = computed(() => discounts.value.find((d) => d.discount_id === disEditing.value && !d.activity_count))
+
+const editingActivity = computed(() => activities.value.find((a) => a.activity_id === actEditing.value))
 
 /** 手机上从编辑弹窗里删除：先关掉编辑，再确认 */
 function askDelete() {
@@ -132,8 +137,8 @@ const preview = computed(() => {
   // 不在今年的写上年份；日期不从中间断行
   const day = (v: string) => (v ? v.slice(v.startsWith(`${new Date().getFullYear()}-`) ? 5 : 0, 10).replace(/-/g, '\u2060-\u2060') : '—')
   return {
-    title: `${act.target || '—'} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
-    detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
+    title: `${activityErrors(act).target ? '—' : act.target} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
+    detail: previewGap(act) || `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
 
@@ -173,6 +178,29 @@ watch(conflictBox, (el) => {
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   el?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
 }, { flush: 'post' })
+
+/** 点一下就能用的名称，不用自己想 */
+const suggested = computed(() => {
+  const d = discounts.value.find((x) => x.discount_id === act.discountId)
+  return d && !activityErrors(act).target ? `${act.target} 人团${describe(d.market_plan, d.market_expr).replace(/ /g, '')}` : ''
+})
+
+function useSuggested() {
+  act.activityName = suggested.value
+  // 按钮用完就收起，焦点放回名称那一格；触屏上不弹键盘
+  if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#act-form [name=activityName]')?.focus()
+}
+
+// ---- 给活动选商品 ----
+const binding = ref<Activity | null>(null)
+const justMade = ref(false)
+/** 正在卖的活动才让选：绑上没开的活动，商品反而买不了 */
+const canBind = (a: Activity | undefined) => !!a && activityView(a, now.value).live
+function bindTo(a: Activity, fresh = false) {
+  justMade.value = fresh
+  actOpen.value = false
+  binding.value = a
+}
 
 function newActivity() {
   newAct.reset()
@@ -219,14 +247,21 @@ async function saveActivity(ev: Event) {
   if (!actPass(ev.target as Element)) return
   busy.value = true
   actError.value = ''
+  const known = new Set(activities.value.map((a) => a.activity_id))
   try {
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
     if (actEditing.value) await api(`/activities/${actEditing.value}`, { method: 'PUT', body })
     else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
     const moved = actRows.value.filter((x) => x.now !== x.was).length
-    toast(!actEditing.value ? '活动已创建' : moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
+    const isNew = !actEditing.value
+    if (!isNew) toast(moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
     actOpen.value = false
     await load()
+    // 没绑商品的活动买家看不到：趁热选好
+    const made = isNew ? activities.value.find((a) => !known.has(a.activity_id) && a.activity_name.trim() === act.activityName.trim()) : undefined
+    // 弹窗里会说已经建好，不再另弹提示挡住按钮
+    if (made && canBind(made)) bindTo(made, true)
+    else if (isNew) toast('活动已创建')
   } catch (e) {
     keepDraft('activity', e, actEditing.value, act)
     actError.value = actEditing.value ? editError(e) : (e as Error).message
@@ -275,6 +310,12 @@ const disRows = computed(() => {
   return priceRows(skus.value.filter((s) => s.activity_id !== null && live.has(s.activity_id)), ruleOf(disEditing.value), next)
 })
 const disDoubt = computed(() => rowsDoubt(disRows.value))
+/** 八折填成了 8：给一个按钮直接改对 */
+const rateFix = computed(() => (disErr.value.marketExpr && dis.marketPlan === 'ZK' ? meantRate(dis.marketExpr) : null))
+function useRate() {
+  if (rateFix.value) dis.marketExpr = rateFix.value
+  if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#dis-form [name=marketExpr]')?.focus()
+}
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
@@ -374,7 +415,7 @@ useDrafts(load, () => {
         <span class="spacer" />
         <button type="button" class="btn btn-secondary" disabled>新增优惠</button>
       </div>
-      <Loading :rows="2" />
+      <Loading quiet :rows="2" />
     </section>
   </div>
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
@@ -385,9 +426,11 @@ useDrafts(load, () => {
       <div class="toolbar">
         <h2>活动</h2>
         <span class="spacer" />
-        <button type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
+        <button v-if="activities.length" type="button" class="btn btn-primary" :disabled="!discounts.length" @click="newActivity">新增活动</button>
       </div>
-      <StateNote v-if="!activities.length" title="还没有活动" :detail="discounts.length ? '点右上角“新增活动”，建第一个。' : '先建一条优惠规则，再新增活动。'" />
+      <StateNote v-if="!activities.length" title="还没有活动" :detail="discounts.length ? '绑上商品，买家才能拼团。' : '先在下面建一条优惠规则，再来新增活动。'">
+        <button v-if="discounts.length" type="button" class="btn btn-primary" @click="newActivity">新增活动</button>
+      </StateNote>
       <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
       <div v-else-if="phone" class="feed">
         <ul>
@@ -397,9 +440,10 @@ useDrafts(load, () => {
               <Badge class="feed-end" :tone="activityView(a, now).tone" :label="activityView(a, now).label" />
               <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</span></span>
               <span class="feed-meta num">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}<span v-if="activityView(a, now).when" class="when" :class="{ soon: activityView(a, now).soon }">{{ activityView(a, now).when }}</span></span>
-              <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
+              <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ fmtCount(a.sku_count) }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
             </button>
-            <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" class="act-teams">{{ a.team_count }} 支队伍</RouterLink>
+            <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" class="act-teams">{{ fmtCount(a.team_count) }} 支队伍</RouterLink>
+            <button v-else-if="canBind(a)" type="button" class="act-teams" aria-haspopup="dialog" @click="bindTo(a)">选商品</button>
           </li>
         </ul>
       </div>
@@ -432,10 +476,11 @@ useDrafts(load, () => {
                 <small>至 {{ fmtShortTime(a.end_time) }}</small>
               </td>
               <td>
-                {{ a.sku_count }} 件商品
-                <small><RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{ a.team_count }} 支队伍</RouterLink><template v-else>没有队伍</template></small>
+                {{ fmtCount(a.sku_count) }} 件商品
+                <small><RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{ fmtCount(a.team_count) }} 支队伍</RouterLink><template v-else>没有队伍</template></small>
               </td>
               <td>
+                <button v-if="canBind(a)" type="button" class="btn btn-link" @click="bindTo(a)">选商品</button>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
                 <button
                   type="button"
@@ -478,12 +523,13 @@ useDrafts(load, () => {
                 <span class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</span>
                 <span v-if="aside(a)" class="sub when" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }">{{ aside(a) }}</span>
               </td>
-              <td class="num">{{ a.sku_count }} /
+              <td class="num">{{ fmtCount(a.sku_count) }} /
                 <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{
-                  a.team_count
+                  fmtCount(a.team_count)
                 }}</RouterLink>
                 <template v-else>0</template></td>
               <td>
+                <button v-if="canBind(a)" type="button" class="btn btn-link" @click="bindTo(a)">选商品</button>
                 <button type="button" class="btn btn-link" @click="editActivity(a)">编辑</button>
                 <button
                   type="button"
@@ -505,16 +551,18 @@ useDrafts(load, () => {
       <div class="toolbar">
         <h2>优惠规则</h2>
         <span class="spacer" />
-        <button type="button" class="btn btn-secondary" @click="newDiscount">新增优惠</button>
+        <button v-if="discounts.length" type="button" class="btn btn-secondary" @click="newDiscount">新增优惠</button>
       </div>
-      <StateNote v-if="!discounts.length" title="还没有优惠规则" detail="活动要绑定一条优惠规则才能生效。" />
+      <StateNote v-if="!discounts.length" title="还没有优惠规则" detail="活动要绑定一条优惠规则才能生效。">
+        <button type="button" class="btn btn-primary" @click="newDiscount">新增优惠</button>
+      </StateNote>
       <div v-else-if="phone" class="feed">
         <ul>
           <li v-for="d in discounts" :key="d.discount_id">
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editDiscount(d)">
               <strong class="feed-title">{{ d.discount_name }}</strong>
               <b class="feed-end">{{ describe(d.market_plan, d.market_expr) }}</b>
-              <span class="feed-meta">{{ d.activity_count ? `${d.activity_count} 个活动在用` : '没有活动在用' }}<span v-if="d.discount_desc">{{ d.discount_desc }}</span></span>
+              <span class="feed-meta">{{ d.activity_count ? `${fmtCount(d.activity_count)} 个活动在用` : '没有活动在用' }}<span v-if="d.discount_desc">{{ d.discount_desc }}</span></span>
             </button>
           </li>
         </ul>
@@ -536,7 +584,7 @@ useDrafts(load, () => {
                 <small v-if="d.discount_desc">{{ d.discount_desc }}</small>
               </td>
               <td>{{ describe(d.market_plan, d.market_expr) }}</td>
-              <td>{{ d.activity_count ? `${d.activity_count} 个活动` : '没有活动' }}</td>
+              <td>{{ d.activity_count ? `${fmtCount(d.activity_count)} 个活动` : '没有活动' }}</td>
               <td>
                 <button type="button" class="btn btn-link" @click="editDiscount(d)">编辑</button>
                 <button
@@ -590,11 +638,16 @@ useDrafts(load, () => {
   <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" :dirty="actDirty" wide form @close="actOpen = false">
     <form id="act-form" class="stack" novalidate @submit.prevent="saveActivity" @change="actChange">
       <div class="grid-2 pairs">
-        <label class="field full-sm c6">
+        <div class="full-sm c6">
+        <label class="field">
           <span>活动名称</span>
           <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
           <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
         </label>
+        <div v-if="!actEditing && suggested && !act.activityName.trim()" class="extend">
+          <button type="button" class="suggest" @click="useSuggested">用“{{ suggested }}”</button>
+        </div>
+        </div>
         <label class="field full-sm c6">
           <span>优惠规则</span>
           <select v-model="act.discountId" name="discountId" :aria-invalid="!!actErr.discountId" class="input" required>
@@ -655,6 +708,8 @@ useDrafts(load, () => {
         <span class="seats" :class="{ few: Number(act.target) < 5 }" aria-hidden="true"><i v-for="n in Math.min(Math.max(Number(act.target) || 0, 0), 20)" :key="n" /></span>
         <p><strong>{{ preview.title }}</strong><br />{{ preview.detail }}</p>
       </div>
+      <!-- 改了还没存就先不给走开的路 -->
+      <button v-if="phone && !actDirty && editingActivity && canBind(editingActivity)" type="button" class="btn btn-secondary" @click="bindTo(editingActivity)">再选几件商品</button>
       <PriceImpact v-if="actRows.length" :rows="actRows" />
       <div v-if="conflict" ref="conflictBox" class="conflict" role="status">
         <p>{{ conflict.text }}</p>
@@ -668,6 +723,8 @@ useDrafts(load, () => {
       <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
   </AdminModal>
+
+  <BindSkus :activity="binding" :activities="activities" :fresh="justMade" @close="binding = null" @bound="load" />
 
   <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" :dirty="disDirty" form @close="disOpen = false">
     <form id="dis-form" class="stack pair-land" novalidate @submit.prevent="saveDiscount" @change="disChange">
@@ -683,7 +740,7 @@ useDrafts(load, () => {
         </select>
       </label>
       <div v-if="dis.marketPlan === 'MJ'" class="field" role="group" aria-labelledby="mj-label">
-        <span id="mj-label">规则</span>
+        <span id="mj-label">{{ planInfo?.ask }}</span>
         <!-- 只填了前一格时先不说缺，等填到后一格 -->
         <span class="mj">
           <label>满 <input v-model="mjFull" name="marketExpr" class="input" inputmode="decimal" placeholder="100" maxlength="12" :aria-invalid="!!disErr.marketExpr && !(mjFull && !mjCut)" @change="!mjCut && $event.stopPropagation()" /></label>
@@ -693,13 +750,18 @@ useDrafts(load, () => {
         <small v-else-if="disDoubt" class="doubt" role="status">{{ disDoubt }}，看看是不是打错了。</small>
         <small v-else>{{ planInfo?.hint }}{{ disRows.length ? `；${disRows.length} 件商品在用` : '' }}</small>
       </div>
-      <label v-else class="field">
-        <span>规则</span>
+      <div v-else class="cell">
+      <label class="field">
+        <span>{{ planInfo?.ask }}</span>
         <input v-model="dis.marketExpr" name="marketExpr" :aria-invalid="!!disErr.marketExpr" class="input" inputmode="decimal" :placeholder="planInfo?.placeholder" maxlength="32" required />
         <small v-if="disErr.marketExpr" class="bad">{{ disErr.marketExpr }}</small>
         <small v-else-if="disDoubt" class="doubt" role="status">{{ disDoubt }}，看看是不是打错了。</small>
         <small v-else>{{ planInfo?.hint }}{{ disRows.length ? `；${disRows.length} 件商品在用` : '' }}</small>
       </label>
+        <div v-if="rateFix" class="extend">
+          <button type="button" class="suggest" @click="useRate">改成 {{ rateFix }}（{{ describe('ZK', rateFix) }}）</button>
+        </div>
+      </div>
       <label class="field">
         <span>说明（选填）</span>
         <input v-model="dis.discountDesc" autocomplete="off" enterkeyhint="done" class="input" maxlength="256" />
@@ -707,7 +769,7 @@ useDrafts(load, () => {
       <PriceImpact v-if="disRows.length" :rows="disRows" />
       <div v-else class="preview" aria-live="polite">
         <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>
-        <p v-else class="muted">填好规则后，这里会算出拼团价。</p>
+        <p v-else class="muted">填好后，这里会算出拼团价。</p>
       </div>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
@@ -796,6 +858,10 @@ useDrafts(load, () => {
 
 /* 盖在整行按钮的右下角，单独可点 */
 .act-teams {
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
   position: absolute;
   right: 4px;
   bottom: 2px;
@@ -843,5 +909,10 @@ useDrafts(load, () => {
 .problem {
   color: var(--warn);
   font-weight: 700;
+}
+/* 规则很长时，人数和时限整句换到下一行 */
+.feed-line {
+  flex-wrap: wrap;
+  gap: 0 10px;
 }
 </style>

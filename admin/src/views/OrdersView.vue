@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -11,6 +11,7 @@ import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import Pager from '@/components/Pager.vue'
+import { emptyDetail } from '@/emptyText'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
@@ -48,6 +49,8 @@ const memo = rememberList({ status, keyword, page })
 const data = ref<Page<Order> | null>(null)
 /** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
 const shownStatus = ref('')
+/** 这份结果搜的是什么；正在改输入框时，说明先不变 */
+const shownKeyword = ref('')
 /** 还没退出去的钱一共多少 */
 const owed = computed(() => (data.value?.list ?? []).reduce((sum, o) => sum + Number(o.pay_amount), 0))
 const phone = usePhone()
@@ -73,6 +76,7 @@ const { loading, error, load: fetchList } = useLoader(
   },
   (d) => {
     shownStatus.value = status.value
+    shownKeyword.value = keyword.value.trim()
     data.value = status.value === 'WAIT_REFUND' ? { ...d, list: longestWaitFirst(d.list) } : d
     loadTeams(d.list)
   },
@@ -81,7 +85,7 @@ const { loading, error, load: fetchList } = useLoader(
 
 /** 付了款的拼团单，另查各自的队伍：在凑人还是卡住了。查不到就不写，不影响列表 */
 const teams = ref<Record<string, WaitTeam>>({})
-const asking = new Set<string>()
+const asking = reactive(new Set<string>())
 function loadTeams(list: Order[]) {
   for (const id of new Set(list.filter(needsTeam).map((o) => o.team_id!))) {
     if (asking.has(id)) continue
@@ -118,6 +122,9 @@ function search() {
   load()
 }
 
+/** 队伍还在查：先占住那行字的位置，查到了后面的行不会往下跳 */
+const awaited = (o: Order) => needsTeam(o) && asking.has(o.team_id!) && !teams.value[o.team_id!]
+const FILLER = '还差 1 人付款'
 /** 状态下面那行小字：在等什么、为什么关闭；退款没有别的原因就写什么时候退的 */
 function stateNote(o: Order) {
   const note = wait(o)?.text || orderView(o).note
@@ -133,6 +140,12 @@ function openTrace(o: Order, e: MouseEvent) {
   const to = { path: '/trace', query: { orderId: o.order_id } }
   if (e.ctrlKey || e.metaKey) window.open(router.resolve(to).href, '_blank', 'noopener')
   else router.push(to)
+}
+
+/** 搜的东西可能在别的状态里 */
+function searchAll() {
+  status.value = ''
+  search()
 }
 
 /** 清掉筛选条件，回到全部 */
@@ -165,8 +178,9 @@ useQueryChange(() => {
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
-  <StateNote v-else-if="data && !data.list.length" :title="status || keyword ? '没有符合条件的订单' : '还没有订单'" :detail="status || keyword ? undefined : '有人在商城下单后，会出现在这里。'">
-    <button v-if="status || keyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
+  <StateNote v-else-if="data && !data.list.length" :title="shownStatus || shownKeyword ? '没有符合条件的订单' : '还没有订单'" :detail="shownStatus || shownKeyword ? emptyDetail('orders', shownKeyword, (shownStatus && options.find((x) => x.value === shownStatus)?.label) || '') : '有人在商城下单后，会出现在这里。'">
+    <button v-if="shownStatus && shownKeyword" type="button" class="btn btn-primary" @click="searchAll">在全部状态里搜</button>
+    <button v-if="shownStatus || shownKeyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
     <p v-if="shownStatus === 'WAIT_REFUND'" class="order-note">
@@ -182,7 +196,7 @@ useQueryChange(() => {
               <GoodsThumb :id="o.product_id" />
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
-              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="wait(o)?.text || orderView(o).note">，<span class="why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span></template></span>
+              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="wait(o)?.text || orderView(o).note">，<span class="why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span></template><span v-else-if="awaited(o)" class="hold" aria-hidden="true">，<span class="why">{{ FILLER }}</span></span></span>
               <Badge class="feed-state" :tone="orderView(o).tone" :label="orderView(o).label" />
               <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
             </RouterLink>
@@ -224,6 +238,7 @@ useQueryChange(() => {
             <td>
               <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
               <small v-if="stateNote(o)" class="note" :class="{ alert: wait(o)?.alert }">{{ stateNote(o) }}</small>
+              <small v-else-if="awaited(o)" class="note hold" aria-hidden="true">{{ FILLER }}</small>
             </td>
             <td>
               {{ fmtShortTime(o.order_time) }}
@@ -268,10 +283,12 @@ useQueryChange(() => {
               <span v-if="Number(o.total_amount) !== Number(o.pay_amount)" class="muted sub">原价 {{ fmtMoney(o.total_amount) }}</span>
               <!-- 手机卡片里状态移到了标题行，补充说明跟在金额后面 -->
               <span v-if="stateNote(o)" class="sub on-card" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
+              <span v-else-if="awaited(o)" class="sub on-card hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
             <td>
               <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
               <span v-if="stateNote(o)" class="sub off-card note" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
+              <span v-else-if="awaited(o)" class="sub off-card note hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
             <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>
@@ -300,9 +317,22 @@ useQueryChange(() => {
   max-width: 13em;
   white-space: normal;
 }
+/* 横屏手机上“还差 2 人付款”放得进一行，不折成两行把下面的订单推开 */
+.mid .note {
+  min-width: 7em;
+}
 /* 放不下就整句换行，不从词中间断开 */
 .why {
   display: inline-block;
+}
+.hold {
+  visibility: hidden;
+}
+/* 触屏平板上筛选按钮大，加上待办数就放不下搜索框：一开始就分两行，不等数字到了再挤下去 */
+@media (pointer: coarse) and (min-width: 721px) and (max-width: 1260px) {
+  .find {
+    flex: 1 1 100%;
+  }
 }
 /* 卡住了，要人去看 */
 .alert,

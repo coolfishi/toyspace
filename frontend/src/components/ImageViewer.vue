@@ -2,6 +2,7 @@
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useBackClose } from '@/router/backClose'
+import { shielded } from '@/router/doubleTap'
 import { usePhotoZoom } from '@/composables/usePhotoZoom'
 import type { ProductImage } from '@/types'
 
@@ -51,6 +52,7 @@ function onBlank() {
 async function open(i: number) {
   // 上次没出来的，这次打开再试
   if (failed.size) reload()
+  shielded()
   shown.value = true
   closing.value = false
   dragY.value = 0
@@ -67,6 +69,7 @@ defineExpose({ open })
 function onClosed() {
   document.body.style.overflow = ''
   shown.value = false
+  shielded()
   emit('close', current.value)
 }
 onBeforeUnmount(() => {

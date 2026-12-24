@@ -66,6 +66,9 @@ withDefaults(defineProps<{ kind?: 'empty' | 'error'; title: string; detail?: str
 }
 
 .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   margin-top: 14px;
 }
 

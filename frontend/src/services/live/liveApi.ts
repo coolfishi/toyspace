@@ -297,7 +297,9 @@ export function createLiveApi(config: AppConfig, fetchDelay = (ms: number) => ne
         timeoutMs: config.timeoutMs,
       })
       if (!data?.success) {
-        throw new ApiError('business', data?.message || '退单没有成功，请稍后重试。', 'REFUND_FAILED')
+        // 商城自己的说明是完整的一句话，可以直接用；拼团服务的报错也会原样放在这里（“fetch failed”），不能给买家看
+        if (data?.message?.endsWith('。')) throw new ApiError('business', data.message, 'REFUND_REFUSED')
+        throw new ApiError('business', '退单这次没有成功，订单没有变。请过几分钟再试，不会重复退款。', 'REFUND_FAILED')
       }
       // 没付款的订单直接关闭，没有退款这回事
       if (data.message?.includes('已取消')) return 'CLOSE'

@@ -3,7 +3,9 @@ import type { Order, Product } from '@/types'
 /** 整数不带小数，否则两位小数；先取到分，去掉相减留下的误差 */
 export function formatPrice(value: number): string {
   const cents = Number(value.toFixed(2))
-  return Number.isInteger(cents) ? String(cents) : cents.toFixed(2)
+  const [yuan, fen] = (Number.isInteger(cents) ? String(cents) : cents.toFixed(2)).split('.')
+  // 上千的每三位加逗号，一眼看出量级
+  return groupDigits(yuan) + (fen ? `.${fen}` : '')
 }
 
 /** 商品名去掉系列前缀后的角色名，例如“POP UP PARADE 五条悟” → “五条悟” */
@@ -60,7 +62,8 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
       return { label: '待支付', tone: 'wait', note: '还没付款，可以继续付款或取消订单' }
     case 'PAY_SUCCESS':
       if (teamEnded(order, now)) {
-        return { label: '支付完成', tone: 'paid', note: '拼团到期未凑齐，稍后自动退款' }
+        // 商城一分多钟后自动退：标签先换掉，别和还在拼的一样
+        return { label: '等待退款', tone: 'refund', note: '拼团到期没凑齐，会自动退款，不用申请' }
       }
       // 人齐了，只是商城还没收到拼团服务的通知（失败时要等到 0 点补发）：对买家来说就是成了
       if (order.team?.state === 'done') return { label: '拼团成功', tone: 'done', note: '已成团，等待发货' }
@@ -93,4 +96,8 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
 
 export function canRefund(order: Order): boolean {
   return order.status === 'PAY_WAIT' || order.status === 'CREATE' || order.status === 'PAY_SUCCESS' || order.status === 'DEAL_DONE'
+}
+
+export function groupDigits(n: number | string): string {
+  return String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 }
