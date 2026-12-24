@@ -115,3 +115,8 @@ app.log.info(
   '商城服务配置',
 )
 await app.listen({ host: '0.0.0.0', port: config.port })
+
+// 登录图片单独续期，传不上去也不影响补单和退款
+const refreshImages = () => wechat?.refreshImages().catch((e) => app.log.error({ err: e }, '登录图片没有传到微信，先用文字回复'))
+refreshImages()
+setInterval(refreshImages, 15 * 60_000).unref()

@@ -9,6 +9,19 @@ export interface LoginScene {
   at: number
 }
 
+/**
+ * 二维码的场景值：24 位随机数，从商品页来的末尾再带上商品，公众号回的图片就是这件手办。
+ * G 是看商品，T 是朋友邀请参团；商城服务 wechat.ts 的 loginImageNames 按这个格式认
+ */
+export function sceneTag(productId: string | undefined, invited: boolean): string {
+  return productId ? (invited ? 'T' : 'G') + productId.replace(/[^A-Za-z0-9]/g, '').toUpperCase() : ''
+}
+
+export function newSceneStr(tag: string): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(12))
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase() + tag
+}
+
 const KEY = 'toyspace.loginScene'
 
 export function saveLoginScene(s: LoginScene) {
