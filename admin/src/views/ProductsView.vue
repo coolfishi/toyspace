@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { api, fmtMoney, fmtShortTime } from '@/api'
+import { AdminError, api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -185,6 +185,28 @@ function edit(s: Sku) {
   open.value = true
 }
 
+let alive = true
+onBeforeUnmount(() => (alive = false))
+const bodyOf = (s: Sku) => ({ goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: Number(s.original_price), activityId: s.activity_id })
+type Body = ReturnType<typeof bodyOf>
+const sameSku = (a: Body, b: Body) => a.goodsName === b.goodsName && a.originalPrice === b.originalPrice && a.activityId === b.activityId
+/** 撤销刚才的保存：先看它是不是还是刚存的样子，又被改过就不动 */
+async function undo(before: Body, saved: Body) {
+  try {
+    const latest = (await api<Sku[]>('/skus')).find((s) => s.goods_id === saved.goodsId)
+    if (!latest || !sameSku(bodyOf(latest), saved)) toast('没有撤销：这件商品后来又改过，请打开看看', 'error')
+    else {
+      await api(`/skus/${encodeURIComponent(saved.goodsId)}`, { method: 'PUT', body: before })
+      toast(`已撤销，${before.goodsName}改回原来的样子`)
+    }
+  } catch (e) {
+    toast(e instanceof AdminError && e.unsure ? '撤销没有等到结果，请核对列表里的价格' : `没有撤销成功：${editError(e)}`, 'error')
+  }
+  if (!alive) return
+  await reload()
+  flash(saved.goodsId)
+}
+
 const newSku = safeCreate(async () => (await api<Sku[]>('/skus')).map((s) => ({ id: s.goods_id, name: s.goods_name })))
 async function save(ev: Event) {
   if (busy.value) return
@@ -192,11 +214,16 @@ async function save(ev: Event) {
   busy.value = true
   formError.value = ''
   try {
+    const id = form.goodsId.trim()
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
     if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
     else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
-    const id = form.goodsId.trim()
-    toast(editing.value ? savedText() : unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
+    const old = editing.value && rows.value.find((s) => s.goods_id === editing.value)
+    const before = old ? bodyOf(old) : null
+    const saved = { ...body, goodsId: id, goodsName: form.goodsName.trim() }
+    const action = before && !sameSku(before, saved) ? { label: '撤销', run: () => void undo(before, saved) } : undefined
+    if (editing.value) toast(savedText(), 'ok', action)
+    else toast(unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
     await reload()
     flash(id)

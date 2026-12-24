@@ -1,7 +1,12 @@
 import { reactive } from 'vue'
 
 type Tone = 'ok' | 'error'
-export const toasts = reactive<{ id: number; text: string; tone: Tone }[]>([])
+/** 跟在提示后面的一个按钮，如“撤销”；点了提示就收起 */
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+export const toasts = reactive<{ id: number; text: string; tone: Tone; action?: ToastAction }[]>([])
 let seq = 0
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 
@@ -41,12 +46,13 @@ export function dismissToast(id: number) {
   if (!toasts.length) held = false
 }
 
-export function toast(text: string, tone: Tone = 'ok') {
+export function toast(text: string, tone: Tone = 'ok', action?: ToastAction) {
   // 同一句话还在屏幕上：沿用那一条、重新计时，不叠两条也不闪；最多留三条
   const same = toasts.findIndex((t) => t.text === text && t.tone === tone)
   const id = same >= 0 ? toasts[same].id : ++seq
   if (same >= 0) toasts.splice(same, 1)
   while (toasts.length > 2) dismissToast(toasts[0].id)
-  toasts.push({ id, text, tone })
-  if (!held) start(id, readingTime(text, tone))
+  toasts.push({ id, text, tone, action })
+  // 要点的多留一会儿，来得及反应
+  if (!held) start(id, readingTime(text, tone) + (action ? 3000 : 0))
 }

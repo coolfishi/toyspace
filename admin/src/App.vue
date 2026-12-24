@@ -144,6 +144,11 @@ function logout() {
   clearDrafts()
   router.push('/login')
 }
+/** 点提示里的“撤销” */
+function actToast(t: (typeof toasts)[number]) {
+  dismissToast(t.id)
+  t.action?.run()
+}
 </script>
 
 <template>
@@ -230,7 +235,8 @@ function logout() {
         <path :d="t.tone === 'error' ? 'M12 6v7M12 17.5v.5' : 'M6 12.5l4 4 8-9'" />
       </svg>
       <span>{{ t.text }}</span>
-      <button type="button" aria-label="关闭提示" @click="dismissToast(t.id)">
+      <button v-if="t.action" type="button" class="act" @click="actToast(t)">{{ t.action.label }}</button>
+      <button type="button" class="x" aria-label="关闭提示" @click="dismissToast(t.id)">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
@@ -534,7 +540,31 @@ nav {
   overflow-wrap: anywhere;
 }
 
-.toast button {
+.toast .act {
+  position: relative;
+  flex: none;
+  align-self: center;
+  margin: -4px 0 -4px auto;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.toast .act + .x {
+  align-self: center;
+  margin-left: 0;
+}
+.toast .act + .x::after {
+  left: -4px;
+}
+
+.toast .x {
   position: relative;
   flex: none;
   display: grid;
@@ -557,7 +587,7 @@ nav {
   inset: -8px;
 }
 
-.toast button svg {
+.toast .x svg {
   margin: 0;
 }
 
