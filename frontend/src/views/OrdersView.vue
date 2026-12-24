@@ -188,11 +188,14 @@ const payLeft = (o: Order) => (unpayable.value.has(o.orderId) ? null : payDeadli
 const canPay = (o: Order) => isUnpaid(o) && !isConfirming(o) && !teamEnded(o, clock.value) && !unpayable.value.has(o.orderId)
 function noteOf(o: Order) {
   if (isUnpaid(o) && !teamEnded(o, clock.value)) return unpayable.value.get(o.orderId) ?? payLeft(o)?.text ?? orderStatusView(o, clock.value).note
-  if (refundSlow(o)) return '退款比平时慢，还在继续处理'
+  // 还没开始退的，买家自己申请就能马上退
+  if (refundSlow(o)) return o.status === 'PAY_SUCCESS' ? '自动退款比平时慢，可以点“申请退单”' : '退款比平时慢，还在继续处理'
   const note = orderStatusView(o, clock.value).note
   // 演示站没有真的付过钱
   return isRefunded(o) && appConfig.mode === 'live' ? `${note?.replace(/，已原路退回$/, '')}，支付宝账单里可查` : note
 }
+/** 没凑齐、正在退的：不用等钱到账，可以再开一团 */
+const expiredRefund = (o: Order) => o.status === 'WAIT_REFUND' && !!o.closeReason?.includes('到期')
 /** 窄屏上按钮或拼团面板已经说清楚的说明不重复；付款时限要一直看得到 */
 function isSpare(o: Order) {
   if (isUnpaid(o)) return !teamEnded(o, clock.value) && !payLeft(o) && !unpayable.value.has(o.orderId)
@@ -537,7 +540,7 @@ const refundTeamNote = computed(() => {
   const o = refundTarget.value
   if (!o?.team) return ''
   if (o.status === 'DEAL_DONE' || o.team.state === 'done') return '已经成团，你退单不影响其他人。'
-  if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : '拼团到期没凑齐，不申请也会自动退款。'
+  if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : refundSlow(o) ? '拼团到期没凑齐，自动退款还没开始，申请后马上处理。' : '拼团到期没凑齐，不申请也会自动退款。'
   return '你的拼团名额会让出来，要再参加得重新下单。'
 })
 
@@ -711,7 +714,7 @@ onMounted(async () => {
               >
                 {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
               </button>
-              <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+              <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
                 重新下单
               </RouterLink>
             </div>
