@@ -23,6 +23,8 @@ const props = defineProps<{
   error?: string
   /** 队伍超时了：付过的在等退款，没付的已经付不了 */
   over?: boolean
+  /** 按订单号查过来的：标出是哪一笔 */
+  order?: string
 }>()
 defineEmits<{ retry: [] }>()
 
@@ -54,7 +56,7 @@ function mask(id: string) {
   <p v-else-if="!rows" class="hint muted">正在加载成员…</p>
   <p v-else-if="!rows.length" class="hint muted">这个队伍没有成员记录。</p>
   <ul v-else-if="phone" class="members">
-    <li v-for="m in rows" :key="m.order_id">
+    <li v-for="m in rows" :key="m.order_id" :class="{ mine: m.out_trade_no === order }">
       <span class="num who">{{ mask(m.user_id) }} <b>{{ fmtMoney(m.pay_price) }}</b></span>
       <Badge :tone="look(m).tone" :label="look(m).label" />
       <RouterLink v-if="/^\d{12}$/.test(m.out_trade_no)" :to="{ path: '/trace', query: { orderId: m.out_trade_no } }" class="num">{{ m.out_trade_no }}</RouterLink>
@@ -74,7 +76,7 @@ function mask(id: string) {
       </tr>
     </thead>
     <tbody>
-      <tr v-for="m in rows" :key="m.order_id">
+      <tr v-for="m in rows" :key="m.order_id" :class="{ mine: m.out_trade_no === order }">
         <td class="num">{{ mask(m.user_id) }}</td>
         <td class="num">
           <RouterLink v-if="/^\d{12}$/.test(m.out_trade_no)" :to="{ path: '/trace', query: { orderId: m.out_trade_no } }">{{ m.out_trade_no }}</RouterLink>
@@ -118,6 +120,14 @@ function mask(id: string) {
   content: '';
   position: absolute;
   inset: -12px -10px;
+}
+/* 正在查的那一笔 */
+.members .mine {
+  border-radius: 8px;
+  background: var(--violet-mist);
+}
+.inner .mine > td {
+  background: var(--violet-mist);
 }
 .inner th,
 .inner td {

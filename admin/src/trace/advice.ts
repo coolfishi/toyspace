@@ -140,3 +140,10 @@ export function pickOrderId(text: string): string {
   const digits = text.replace(/\D/g, '')
   return digits.length === 12 ? digits : text.trim()
 }
+
+/** 队伍列表的搜索词：一整句话里先找订单号，再找 8 位的队伍号 */
+export function pickTeamKeyword(text: string): string {
+  const t = pickKeyword(text)
+  if (/^[\w-]*$/.test(t)) return t
+  return t.split(/\D+/).find((x) => x.length === 8) ?? t
+}
