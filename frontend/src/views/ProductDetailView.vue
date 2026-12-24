@@ -296,7 +296,7 @@ async function loadPublicTeams(quiet = false) {
     // 列表取满了却没有这件商品，不能断定没人开团
     if (!mine.length && all.length >= PUBLIC_LIMIT) publicTeams.value = null
     // 正在看的留在原位，只换人数
-    else if (quiet && publicTeams.value?.length) publicTeams.value = mergeTeams(publicTeams.value, mine, { teams: mine, complete: all.length < PUBLIC_LIMIT }) as ActiveTeam[]
+    else if (quiet && publicTeams.value?.length) publicTeams.value = mergeTeams(publicTeams.value, mine, { teams: mine, complete: all.length < PUBLIC_LIMIT }, null, undefined, watchingTeams()) as ActiveTeam[]
     else publicTeams.value = rankTeams(mine, wantedId.value)
   }
   if (!quiet) {
@@ -345,7 +345,7 @@ async function refreshMarket() {
       if (all) open = { teams: all.filter((t) => t.productId === id && t.activityId === info.activityId), complete: all.length < PUBLIC_LIMIT }
     }
     if (id !== props.goodsId) return
-    const teams = mergeTeams(before, info.teams, open, checkoutOpen.value ? pending.value?.teamId : null)
+    const teams = mergeTeams(before, info.teams, open, checkoutOpen.value ? pending.value?.teamId : null, undefined, watchingTeams())
     const wanted = teams.some((t) => t.teamId === wantedId.value) ? undefined : open?.teams.find((t) => t.teamId === wantedId.value)
     market.value = { ...info, teams: invitedFirst(wanted ? [wanted, ...teams] : teams) }
   } catch (e) {
@@ -383,12 +383,21 @@ async function refreshCounts() {
   const mine = all.filter((t) => t.productId === id && t.activityId === activityId)
   // 原来没有团，现在有人开了
   if (!teams.length) return mine.length ? refreshMarket() : undefined
-  const next = mergeTeams(teams, [], { teams: mine, complete: all.length < PUBLIC_LIMIT }, checkoutOpen.value ? pending.value?.teamId : null)
+  const next = mergeTeams(teams, [], { teams: mine, complete: all.length < PUBLIC_LIMIT }, checkoutOpen.value ? pending.value?.teamId : null, undefined, watchingTeams())
   market.value = { ...market.value, teams: next }
 }
 
 // 拼团列表在屏幕里时每半分钟更新一次；开着透视时不查，免得刷掉正在看的记录
 const teamsSection = ref<HTMLElement | null>(null)
+let teamsInView = false
+/** 正看着列表；切到后台不算 */
+const watchingTeams = () => teamsInView && !document.hidden
+/** 往上滑走了：满员、到期的留着没用，收掉；朋友喊来的那个和自己的留着 */
+function dropGone() {
+  const keep = (t: Team) => t.isMine || t.teamId === wantedId.value || t.teamId === pending.value?.teamId || isJoinable(t)
+  if (market.value?.teams.some((t) => !keep(t))) market.value = { ...market.value, teams: market.value.teams.filter(keep) }
+  if (publicTeams.value?.some((t) => !keep(t))) publicTeams.value = publicTeams.value.filter(keep)
+}
 const countsWatcher = usePolling(async () => {
   if (!document.hidden && !xrayEnabled.value) await refreshCounts()
   return false
@@ -400,7 +409,15 @@ watch(
     teamsSeen?.disconnect()
     countsWatcher.stop()
     if (!el || typeof IntersectionObserver === 'undefined') return
-    teamsSeen = new IntersectionObserver(([e]) => (e.isIntersecting ? countsWatcher.start() : countsWatcher.stop()))
+    teamsSeen = new IntersectionObserver(([e]) => {
+      teamsInView = e.isIntersecting
+      if (teamsInView) countsWatcher.start()
+      else {
+        countsWatcher.stop()
+        // 往下滑过去的先不收：上面少几行，正在看的内容会跳
+        if (e.boundingClientRect.top > 0) dropGone()
+      }
+    })
     teamsSeen.observe(el)
   },
   { flush: 'post' },

@@ -118,9 +118,10 @@ describe('第一次显示的顺序', () => {
     expect(ids(rankTeams(list, 'F'))).toBe('FEDCBA')
   })
   it('超过四个才收起，收起时留三个', () => {
-    expect(foldTeams([1, 2, 3, 4], false)).toHaveLength(4)
-    expect(foldTeams([1, 2, 3, 4, 5], false)).toEqual([1, 2, 3])
-    expect(foldTeams([1, 2, 3, 4, 5], true)).toHaveLength(5)
+    const list = ['a', 'b', 'c', 'd', 'e'].map((id) => team(id, { lockCount: 1, targetCount: 3, validEndTime: NOW + H }))
+    expect(foldTeams(list.slice(0, 4), false, NOW)).toHaveLength(4)
+    expect(foldTeams(list, false, NOW).map((t) => t.teamId)).toEqual(['a', 'b', 'c'])
+    expect(foldTeams(list, true, NOW)).toHaveLength(5)
   })
 })
 
@@ -132,5 +133,25 @@ describe('首页挑四个团', () => {
   })
   it('不够四件商品时用同一件的别的团补满', () => {
     expect(ids(pickTeams([at('A', 'x', 2), at('B', 'x', 1), at('C', 'x', 3)], 4))).toBe('BAC')
+  })
+})
+
+describe('正看着列表时', () => {
+  const T = 1_800_000_000_000
+  const at = (teamId: string, lockCount = 2, mins = 60): Team =>
+    ({ teamId, ownerLabel: 'x', targetCount: 3, lockCount, completeCount: lockCount, validEndTime: T + mins * 60_000 }) as Team
+  const ids = (l: Team[]) => l.map((t) => t.teamId).join('')
+  it('满员、到期的留在原处，下面的不顶上来；没在看就收掉', () => {
+    const before = [at('a', 2, -1), at('b'), at('c')]
+    const open = { teams: [at('c')], complete: true }
+    const kept = mergeTeams(before, [], open, null, T, true)
+    expect(ids(kept)).toBe('abc')
+    expect(kept[1]!.lockCount).toBe(3)
+    expect(ids(mergeTeams(before, [], open, null, T, false))).toBe('c')
+  })
+  it('收着的列表里，进不去的不占名额', () => {
+    const list = [at('a', 3), at('b'), at('c'), at('d'), at('e'), at('f')]
+    expect(ids(foldTeams(list, false, T))).toBe('abcd')
+    expect(ids(foldTeams(list, true, T))).toBe('abcdef')
   })
 })
