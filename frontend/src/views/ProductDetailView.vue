@@ -31,7 +31,7 @@ import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/util
 import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId } from '@/utils/invite'
 import { joinedTeams, within } from '@/utils/myTeams'
-import { addPublicTeams, foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
+import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ goodsId: string }>()
@@ -372,6 +372,33 @@ watch(
   { flush: 'post' },
 )
 onBeforeUnmount(() => teamsSeen?.disconnect())
+
+// 手机上拼团列表在第二屏：还没滚到时，先在购买栏上面露出最快能成的那个团
+const teamsAhead = ref(false)
+let aheadWatcher: IntersectionObserver | undefined
+watch(
+  teamsSection,
+  (el) => {
+    aheadWatcher?.disconnect()
+    teamsAhead.value = false
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    // 底下让出购买栏和这一条的高度，标题真的露出来了才收；上面不设边，滚过去了也算看过，从页底一下跳回来照样会触发
+    aheadWatcher = new IntersectionObserver(([e]) => (teamsAhead.value = !e.isIntersecting), { rootMargin: '99999px 0px -150px' })
+    aheadWatcher.observe(el)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => aheadWatcher?.disconnect())
+/** 有朋友的团要进、自己已经在拼时不提；首页点过来的那个优先 */
+const quickTeam = computed(() => {
+  if (!teamsAhead.value || invitedId.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
+  if (allTeams.value.some((t) => t.isMine && t.validEndTime > now.value)) return undefined
+  return nextBest(allTeams.value, new Set(), quickId.value ?? wantedId.value, now.value)
+})
+/** 露出来的还能加入就不换，免得手指要点时变成别的 */
+const quickId = ref<string | null>(null)
+watch(quickTeam, (t) => t && (quickId.value = t.teamId))
+watch(() => props.goodsId, () => (quickId.value = null))
 
 function onUnauthorized() {
   session.logout()
@@ -741,6 +768,11 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
     <!-- 购买栏：手机固定在底部；电脑上滚过价格后出现在顶栏下面 -->
     <div v-if="purchasability.ok" class="buy-bar" :class="{ passed: buyPassed }" role="region" aria-label="购买">
+      <button v-if="quickTeam && !xrayEnabled" type="button" class="quick" :disabled="checkoutOpen" @click="startPurchase('join', quickTeam)">
+        <span class="quick-left">还差 <b>{{ quickTeam.targetCount - quickTeam.lockCount }}</b> 人就成团</span>
+        <time class="num" :class="{ soon: endsSoon(quickTeam.validEndTime - now) }">{{ formatCountdown(quickTeam.validEndTime - now) }}</time>
+        <span class="quick-go">去参团</span>
+      </button>
       <div class="bar-goods">
         <img :src="product.images[0].src" :style="{ backgroundImage: product.images[0].preview }" alt="" width="40" height="48" />
         <p>
@@ -1423,8 +1455,16 @@ h1 {
   color: var(--graphite);
 }
 
-.buy-bar {
+.buy-bar,
+.quick {
   display: none;
+}
+
+@keyframes quick-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 
 @keyframes bar-in {
@@ -1656,6 +1696,52 @@ h1 {
   .buy-bar > .bar-why {
     display: block;
   }
+  /* 贴在购买栏上沿，不占页面高度 */
+  .quick {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px max(16px, var(--edge));
+    border: 0;
+    border-radius: 14px 14px 0 0;
+    background: var(--sticker);
+    color: var(--ink);
+    font: inherit;
+    font-size: min(var(--t-sm), 5.4vw);
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    animation: quick-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .quick:focus-visible {
+    outline-offset: -4px;
+  }
+  .quick .num {
+    font-size: 1.125em;
+    font-weight: 400;
+  }
+  .quick .soon {
+    color: var(--danger);
+  }
+  .quick-go {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .quick-go::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
   /* 主按钮宽一些；字号调得很大、一行放不下时各占一行 */
   .buy-bar .btn {
     flex: 1 1 0;
@@ -1681,6 +1767,10 @@ h1 {
 }
 
 @media (max-width: 45em) and (max-height: 500px) and (orientation: landscape) {
+  /* 太矮，再盖一条就看不到东西了 */
+  .quick {
+    display: none;
+  }
   .buy-bar {
     padding-block: 7px max(9px, env(safe-area-inset-bottom));
   }
@@ -1689,6 +1779,13 @@ h1 {
 /* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
 @media (max-width: 17em), (max-width: 30em) and (max-height: 500px) and (orientation: landscape) {
   .price-seats {
+    display: none;
+  }
+}
+
+/* 字号调得很大：只留还差几人和去参团 */
+@media (max-width: 14em) {
+  .quick .num {
     display: none;
   }
 }
