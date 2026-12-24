@@ -20,6 +20,7 @@ import { pickKeyword } from '@/trace/advice'
 import { longestWaitFirst, orderStatuses, orderView } from '@/orderStatus'
 import { MAX_PAGE } from '@/teamStatus'
 import { useTodoCounts } from '@/todoCounts'
+import { runState } from '@/traceRun'
 import { about, needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
 interface Order {
@@ -142,9 +143,16 @@ function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
 }
 
+/** 去看链路时带上这一页的单子：那边可以直接看下一笔 */
+const traceState = computed(() => {
+  const label = shownStatus.value ? options.value.find((x) => x.value === shownStatus.value)?.label : shownKeyword.value ? '搜到的' : '全部订单'
+  return runState(label ?? '订单', (data.value?.list ?? []).map((o) => o.order_id))
+})
+const traceOf = (o: Order) => ({ path: '/trace', query: { orderId: o.order_id }, state: traceState.value })
+
 /** 点整行看链路；按住 Ctrl 或 ⌘ 点和链接一样，在新标签页打开 */
 function openTrace(o: Order, e: MouseEvent) {
-  const to = { path: '/trace', query: { orderId: o.order_id } }
+  const to = traceOf(o)
   if (e.ctrlKey || e.metaKey) window.open(router.resolve(to).href, '_blank', 'noopener')
   else router.push(to)
 }
@@ -199,7 +207,7 @@ useQueryChange(() => {
         <h2 class="feed-day">{{ g.day }}</h2>
         <ul>
           <li v-for="{ row: o, time } in g.items" :key="o.order_id">
-            <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="feed-row with-thumb">
+            <RouterLink :to="traceOf(o)" class="feed-row with-thumb">
               <GoodsThumb :id="o.product_id" />
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
@@ -255,7 +263,7 @@ useQueryChange(() => {
               <small>{{ owedFor(o) ? `付款已 ${owedFor(o)}` : o.pay_time ? `${fmtShortTime(o.pay_time)} 付款` : '未付款' }}</small>
             </td>
             <td>
-              <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
+              <RouterLink :to="traceOf(o)" class="btn btn-link">链路</RouterLink>
             </td>
           </tr>
         </tbody>
@@ -303,7 +311,7 @@ useQueryChange(() => {
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
             <td class="muted">{{ fmtShortTime(o.pay_time) }}<span v-if="owedFor(o)" class="sub">已 {{ owedFor(o) }}</span></td>
             <td>
-              <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
+              <RouterLink :to="traceOf(o)" class="btn btn-link">链路</RouterLink>
             </td>
           </tr>
         </tbody>

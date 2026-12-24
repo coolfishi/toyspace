@@ -12,6 +12,8 @@ import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
+import TraceSteps from '@/components/TraceSteps.vue'
+import { readRun, traceRun } from '@/traceRun'
 import { copyText } from '@/copy'
 import { resendMode } from '@/notifyStatus'
 import { resendOne } from '@/resend'
@@ -34,6 +36,14 @@ import {
 
 const route = useRoute()
 const router = useRouter()
+
+/** 从订单列表来的：带着这一批，能直接看下一笔 */
+watch(
+  () => route.query.orderId,
+  (id) => (traceRun.value = readRun(window.history.state, String(id ?? ''))),
+  { immediate: true },
+)
+onBeforeUnmount(() => (traceRun.value = null))
 
 const input = ref(typeof route.query.orderId === 'string' ? route.query.orderId : '')
 /** 网络或服务问题可以重试；订单号不对重试也没用 */
@@ -291,13 +301,15 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 </script>
 
 <template>
-  <div class="readable">
+  <div class="readable" :class="{ running: traceRun }">
     <form class="toolbar" @submit.prevent="submit">
       <SearchBox ref="box" v-model="input" placeholder="订单号或队伍号" label="订单号或队伍号" digits @paste="onPaste" />
       <button type="submit" class="btn btn-primary" :disabled="loading" :aria-busy="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
       <span class="spacer" />
       <span v-if="!order && !matches && !error" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
+      <TraceSteps v-if="traceRun && !phone" :run="traceRun" :id="String(route.query.orderId)" />
     </form>
+    <TraceSteps v-if="traceRun && phone" :run="traceRun" :id="String(route.query.orderId)" />
 
     <StateNote v-if="error && miss" title="没有查到" :detail="near.length ? `${miss.detail}下面这${near.length > 1 ? '几' : ''}笔号码对得上，看看是不是。` : miss.detail">
       <RouterLink v-if="miss.team && !near.length" :to="{ path: '/teams', query: { keyword: miss.team } }" class="btn btn-secondary">去拼团队伍里找</RouterLink>
@@ -378,6 +390,15 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 </template>
 
 <style scoped>
+/* 手机底部多了一条“下一笔”，给它让出地方；在搜索框里打字时收起来 */
+@media (max-width: 45em) and (min-height: 501px) {
+  .running {
+    padding-bottom: 60px;
+  }
+  .running .toolbar:has(input:focus) + .run {
+    visibility: hidden;
+  }
+}
 .toolbar .search {
   width: min(100%, 280px);
 }

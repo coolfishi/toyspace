@@ -8,6 +8,7 @@ import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
 import { clearNavTodo, navTodo, refreshNavTodo, todoText } from './todoCounts'
+import { traceRun } from './traceRun'
 import { dismissToast, holdToasts, releaseToasts, toasts } from './toast'
 
 const route = useRoute()
@@ -73,6 +74,8 @@ const groups = [
 const tabs = ['/', '/orders', '/teams', '/activities'].map((to) => groups.flatMap((g) => g.items).find((i) => i.to === to)!)
 const shortName: Record<string, string> = { '/orders': '订单', '/teams': '队伍', '/activities': '活动' }
 const inTabs = (path: string) => tabs.some((t) => t.to === path)
+/** 从订单列表点进来看链路，还算在“订单”里，不跳到“更多” */
+const viaOrders = computed(() => route.path === '/trace' && !!traceRun.value)
 
 watch(() => route.fullPath, () => (navOpen.value = false))
 
@@ -188,11 +191,11 @@ function logout() {
       </main>
     </div>
     <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
-      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" exact-active-class="on">
+      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg><span v-if="todoOf(t.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(t.to)) }}</span><span class="visually-hidden">，{{ todoOf(t.to) }} 条待处理</span></span></span>
         {{ shortName[t.to] ?? t.name }}
       </RouterLink>
-      <button type="button" class="tab" :class="{ on: navOpen || !inTabs(route.path) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
+      <button type="button" class="tab" :class="{ on: navOpen || !(inTabs(route.path) || viaOrders) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
         更多
       </button>
