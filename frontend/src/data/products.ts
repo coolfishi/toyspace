@@ -169,12 +169,66 @@ export function guessProduct(raw: string): Product | undefined {
   return products.find((p) => text.startsWith(p.id) && !/[\w-]/.test(text.charAt(p.id.length)))
 }
 
+/** 拼音、首字母、英文和日文里的叫法；字母的按开头对，“wutiao”也找得到 */
+const aliases: Record<string, string> = {
+  naruto: 'naruto huoying huoyingrenzhe hyrz ナルト 火影忍者疾风传 火影疾风传',
+  jjk: 'jjk jujutsu kaisen zhoushu zhoushuhuizhan zshz 呪術廻戦 咒術迴戰',
+  'NR-01': 'uzumaki xuanwo xuanwomingren mingren xwmr うずまきナルト 漩渦鳴人',
+  'NR-02': 'sasuke uchiha yuzhibo yuzhibozuozhu zuozhu yzbzz うちはサスケ',
+  'NR-03': 'kakashi hatake qimu qimukakaxi kakaxi qmkkx niantu nianturen はたけカカシ 黏土人',
+  'JJ-01': 'gojo satoru wutiao wutiaowu wtw 五條悟',
+  'JJ-02': 'itadori yuji huzhang huzhangyouren youren hzyr 虎杖悠仁',
+  'JJ-03': 'fushiguro megumi fuheihui fhh 伏黒恵 伏黑恵',
+}
+const aliasesOf = (p: Product) => `${aliases[p.category] ?? ''} ${aliases[p.id] ?? ''}`.toLowerCase().split(' ').filter(Boolean)
+
+const wordsOf = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
+const isLatin = (w: string) => /^[a-z]+$/.test(w)
+function hits(p: Product, w: string): boolean {
+  const text = [p.name, p.tagline, p.material, p.line, categoryName(p.category)].join('\n').toLowerCase()
+  return text.includes(w) || aliasesOf(p).some((a) => (isLatin(w) ? a.startsWith(w) : a.includes(w)))
+}
+
 export function filterProducts(list: Product[], query: string, category: CategoryId | 'all'): Product[] {
   // 空格隔开的几个词都要对上，先后不论：“五条悟 pop”也找得到
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return list.filter((p) => {
-    if (category !== 'all' && p.category !== category) return false
-    const text = [p.name, p.tagline, p.material, p.line, categoryName(p.category)].join('\n').toLowerCase()
-    return words.every((w) => text.includes(w))
-  })
+  const words = wordsOf(query)
+  return list.filter((p) => (category === 'all' || p.category === category) && words.every((w) => hits(p, w)))
+}
+
+/** 多打、少打、打错几个字母 */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+    row = next
+  }
+  return row[b.length]
+}
+
+/** 名字里到处都有的字，对上了也不说明什么 */
+const COMMON = '人的之手办'
+function closeness(p: Product, w: string): number {
+  if (hits(p, w)) return 10
+  if (isLatin(w)) {
+    if (w.length < 4) return 0
+    return aliasesOf(p).some((a) => a.length >= 4 && editDistance(a, w) <= (w.length >= 7 ? 2 : 1)) ? 8 : 0
+  }
+  const same = (name: string) => [...new Set(w)].filter((ch) => !COMMON.includes(ch) && name.includes(ch)).length
+  const length = [...w].length
+  if (length < 2) return 0
+  const n = same(p.name.replace(p.line, ''))
+  if (n / length >= 0.5) return 4 + n
+  const c = same(categoryName(p.category))
+  return c >= 2 && c / length >= 0.5 ? 3 : 0
+}
+
+/** 一件都没对上时，找相近的：打错一两个字，或把两件的词混在一起搜；最像的在前 */
+export function nearProducts(list: Product[], query: string): Product[] {
+  const words = wordsOf(query)
+  return list
+    .map((p) => ({ p, score: words.reduce((sum, w) => sum + closeness(p, w), 0) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.p)
 }

@@ -10,7 +10,7 @@ import StateBlock from '@/components/StateBlock.vue'
 import { useNow } from '@/composables/useNow'
 import { shielded } from '@/router/doubleTap'
 import { usePolling } from '@/composables/usePolling'
-import { categories, filterProducts, findProduct, products } from '@/data/products'
+import { categories, filterProducts, findProduct, nearProducts, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { useSessionStore } from '@/stores/session'
 import { joinedTeams, markMine, within } from '@/utils/myTeams'
@@ -56,6 +56,10 @@ watch(
 /** 搜的词在别的分类里有几件：这个分类没有时提示去看 */
 const elsewhere = computed(() => (query.value.trim() && category.value !== 'all' ? countOf('all') : 0))
 
+/** 哪儿都没有：可能打错了，或把两件的词混在一起，摆出相近的 */
+const near = computed(() => (results.value.length || elsewhere.value ? [] : nearProducts(products, query.value)))
+const shown = computed(() => (results.value.length ? results.value : near.value))
+
 const searchInput = ref<HTMLInputElement | null>(null)
 /** 打字时结果在屏幕外（手机键盘占掉半屏）就把搜索框提到顶栏下面，边打边看得到结果 */
 async function showResults() {
@@ -84,7 +88,7 @@ function clearQuery() {
   searchInput.value?.focus()
 }
 
-const filtered = computed(() => results.value.length < products.length)
+const filtered = computed(() => shown.value.length < products.length)
 
 function clearFilters() {
   query.value = ''
@@ -335,11 +339,14 @@ watch(
         </div>
       </div>
     </div>
-    <!-- 没搜索时件数已经写在“全部”上 -->
-    <p class="count" :class="{ plain: !query.trim() }" aria-live="polite">共 {{ results.length }} 件</p>
+    <!-- 件数已经写在分类按钮上，这里只念给读屏；搜不到、有相近的才显示出来 -->
+    <p class="count" :class="{ plain: !near.length }" aria-live="polite">
+      <template v-if="near.length">没有“{{ query.trim() }}”，相近的有：</template>
+      <template v-else>共 {{ results.length }} 件</template>
+    </p>
 
-    <TransitionGroup v-if="results.length" name="sort" tag="div" class="grid">
-      <div v-for="p in results" :key="p.id" class="slot">
+    <TransitionGroup v-if="shown.length" name="sort" tag="div" class="grid">
+      <div v-for="p in shown" :key="p.id" class="slot">
         <ProductCard :product="p" />
       </div>
       <!-- 筛选后最后一行没排满：空位放一个虚线盒子，点了看全部 -->
@@ -348,10 +355,10 @@ watch(
         key="rest"
         type="button"
         class="rest"
-        :class="{ 'full-3': results.length % 3 === 0, 'full-2': results.length % 2 === 0, wide: results.length % 3 === 1 }"
+        :class="{ 'full-3': shown.length % 3 === 0, 'full-2': shown.length % 2 === 0, wide: shown.length % 3 === 1 }"
         @click="clearFilters"
       >
-        <span>还有 <b class="num">{{ products.length - results.length }}</b> 件</span>
+        <span>还有 <b class="num">{{ products.length - shown.length }}</b> 件</span>
         <span class="rest-go">看全部</span>
       </button>
     </TransitionGroup>
@@ -716,6 +723,7 @@ h2 {
 }
 
 .count {
+  overflow-wrap: anywhere;
   margin: 20px 0 16px;
   font-size: var(--t-sm);
   color: var(--graphite);

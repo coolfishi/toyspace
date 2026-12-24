@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterProducts, products } from '@/data/products'
+import { filterProducts, nearProducts, products } from '@/data/products'
 import { createDemoApi, DEMO_STORAGE_KEY } from '@/services/demo/demoApi'
 import { characterName } from '@/utils/format'
 
@@ -20,6 +20,27 @@ describe('商品筛选', () => {
     expect(filterProducts(products, '五条悟 火影', 'all')).toEqual([])
     expect(filterProducts(products, '不存在的东西', 'all')).toEqual([])
     expect(filterProducts(products, '粘土人', 'jjk')).toEqual([])
+  })
+
+  it('拼音、英文、日文名也搜得到', () => {
+    const ids = (q: string) => filterProducts(products, q, 'all').map((p) => p.id)
+    expect(ids('wutiao')).toEqual(['JJ-01'])
+    expect(ids('Satoru Gojo')).toEqual(['JJ-01'])
+    expect(ids('kakaxi')).toEqual(['NR-03'])
+    expect(ids('伏黒恵')).toEqual(['JJ-03'])
+    expect(ids('naruto')).toEqual(['NR-01', 'NR-02', 'NR-03'])
+    // 字母只按开头对，不会因为夹在中间就算
+    expect(ids('tiaowu')).toEqual([])
+  })
+
+  it('没对上时找相近的，毫不相干的不硬凑', () => {
+    const near = (q: string) => nearProducts(products, q).map((p) => p.id)
+    expect(near('五条吾')).toEqual(['JJ-01'])
+    expect(near('五条老师')).toEqual(['JJ-01'])
+    expect(near('wutaiowu')).toEqual(['JJ-01'])
+    expect(near('sasukee')).toEqual(['NR-02'])
+    expect(near('粘土人 鸣人')).toEqual(['NR-01', 'NR-03'])
+    for (const q of ['路飞', '银魂', '狼人', 'luffy', '初音未来', '']) expect(near(q), q).toEqual([])
   })
 })
 
