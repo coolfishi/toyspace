@@ -352,4 +352,11 @@ function onKeydown(e: KeyboardEvent) {
     background: Highlight !important;
   }
 }
+
+/* 小手机又把字号调到两倍：角度名让开，不压住“看全图” */
+@media (max-width: 11em) {
+  .face {
+    display: none;
+  }
+}
 </style>

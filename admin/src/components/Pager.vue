@@ -153,8 +153,8 @@ watch(
     gap: 8px;
   }
 }
-/* 小手机：总数单独一行，按钮分在两边 */
-@media (max-width: 374px) {
+/* 小手机，或字号调得很大：总数单独一行，按钮分在两边 */
+@media (max-width: 374px), (max-width: 17em) {
   .pager {
     flex-wrap: wrap;
     justify-content: space-between;

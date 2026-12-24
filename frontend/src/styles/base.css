@@ -70,7 +70,7 @@ html {
 @media (max-width: 720px) {
   :root {
     --header-h: 56px;
-    --tabbar-h: calc(58px + env(safe-area-inset-bottom));
+    --tabbar-h: calc(max(58px, 0.975rem + 38px) + env(safe-area-inset-bottom));
   }
 }
 

@@ -1208,6 +1208,24 @@ h1 {
   }
 }
 
+/* 字号调得很大：状态不再占住右上角，名字用整行，不会一个字一个字往下掉 */
+@media (max-width: 17em) {
+  .order {
+    grid-template-columns: 52px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .thumb {
+    width: 52px;
+    height: 66px;
+  }
+  .badge {
+    position: static;
+  }
+  .name {
+    padding-right: 0;
+  }
+}
+
 /* 手机横屏：第一屏多留给订单 */
 @media (max-height: 500px) and (orientation: landscape) {
   .orders {

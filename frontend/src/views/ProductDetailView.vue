@@ -1647,9 +1647,16 @@ h1 {
 }
 
 /* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
-@media (max-width: 17em) {
+@media (max-width: 17em), (min-width: 721px) and (max-width: 38em) {
   .price-seats {
     display: none;
+  }
+}
+
+@media (max-width: 11em) {
+  .buy-bar .btn {
+    padding: 0 4px;
+    font-size: min(var(--t-sm), 20px);
   }
 }
 </style>

@@ -361,13 +361,14 @@ code {
 }
 .presets {
   display: flex;
+  flex-wrap: wrap;
   grid-column: 1 / 4;
   gap: 6px;
 }
 .presets button {
   position: relative;
   min-width: 48px;
-  height: 30px;
+  height: max(30px, 1.9rem);
   padding: 0 8px;
   border: 0;
   border-radius: 8px;
@@ -506,9 +507,9 @@ code {
     height: 44px;
   }
   .presets button {
-    flex: 1;
-    min-width: 0;
-    height: 44px;
+    flex: 1 1 20%;
+    min-width: min-content;
+    height: max(44px, 1.9rem);
     padding: 0 4px;
   }
   .unsaved .btn-link {

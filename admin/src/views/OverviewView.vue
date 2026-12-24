@@ -286,6 +286,9 @@ onMounted(load)
   font-size: 0.8125rem;
   font-weight: 700;
 }
+.figure.go .label {
+  padding-right: 16px;
+}
 .value {
   margin-top: 4px;
   font-family: var(--font-figure);
@@ -476,6 +479,22 @@ code {
       'today todo teams'
       'orders orders setup';
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+/* 浏览器字号调大时（em 按用户设的字号算，默认字号到不了这里）：先从三栏退到两栏，再退到一栏，金额不被旁边的卡片盖住 */
+@media (min-width: 1261px) and (max-width: 55em) {
+  .columns {
+    grid-template-areas:
+      'today todo'
+      'teams setup'
+      'orders orders';
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+}
+@media (min-width: 721px) and (max-width: 38em) {
+  .columns {
+    grid-template-areas: 'today' 'todo' 'teams' 'setup' 'orders';
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 720px) {

@@ -74,7 +74,7 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
   color: var(--ink);
   font-size: 0.75rem;
   font-weight: 700;
-  line-height: 20px;
+  line-height: max(20px, 1.5em);
   text-align: center;
 }
 .n.warn {
