@@ -6,7 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { useLoader } from '@/loader'
-import { buyerImpact, confirmFor, guardOff, parseChannels, type Ask } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
 
 interface Item {
@@ -111,7 +111,7 @@ async function apply(item: Item, value: string) {
   failed.value = ''
   try {
     await api(`/dcc/${item.key}`, { method: 'PUT', body: { value } })
-    toast(`${item.label}已更新，立即生效`)
+    toast(doneText(item, value))
     pending.value = null
     // 配置通过消息下发，先显示新值，稍等再核对
     item.value = value
@@ -168,7 +168,7 @@ onMounted(() => {
 
 <template>
   <p class="muted intro">改了马上生效，不用重启服务。</p>
-  <Loading v-if="loading && !items.length" kind="settings" :rows="4" />
+  <Loading v-if="loading && !items.length" kind="settings" :rows="5" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -179,7 +179,7 @@ onMounted(() => {
     <span v-for="i in notes" :key="i.key">{{ i.label }}已关：{{ guardOff(i) }}</span>
   </p>
   <ul class="list">
-    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item) }">
+    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item), plain: item.kind === 'switch' }">
       <div class="text">
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
         <p class="muted">{{ hint(item) }}</p>
@@ -450,6 +450,14 @@ code {
 .switch[aria-checked='true'] {
   background: var(--violet);
 }
+/* 开着反而影响买家的（降级），不和正常的“开启”一个颜色 */
+.hot .switch[aria-checked='true'] {
+  background: var(--warn);
+}
+.hot .state {
+  color: var(--warn);
+  font-weight: 700;
+}
 /* 点击区域外扩到 44px 高，开关大小不变 */
 .switch::after {
   content: '';
@@ -491,6 +499,32 @@ code {
   }
   .text {
     flex: 1 1 200px;
+  }
+  /* 开关和名称同一行，说明在下面写满整行 */
+  .list li.plain {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .plain .text {
+    display: contents;
+  }
+  .plain .text .muted {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .plain .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 9px;
+  }
+  .plain code {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .plain .state {
+    width: auto;
   }
   .control.wide {
     flex: 1 1 100%;

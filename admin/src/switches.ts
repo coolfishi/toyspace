@@ -32,6 +32,14 @@ export function guardOff(item: SwitchItem): string {
   return ''
 }
 
+/** 改好以后的提示：说清改成了什么，不只说“已更新” */
+export function doneText(item: SwitchItem, value: string): string {
+  if (item.kind === 'switch') return `${item.label}已${value === item.on ? '开启' : '关闭'}`
+  if (item.kind === 'range') return `${item.label}已改为 ${value}%`
+  const n = parseChannels(value).length
+  return n ? `${item.label}已保存，现在有 ${n} 个渠道` : `${item.label}已清空`
+}
+
 export interface Ask {
   title: string
   action: string

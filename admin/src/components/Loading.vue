@@ -331,10 +331,17 @@ i {
     height: 71px;
   }
   .settings .line {
-    min-height: 99px;
+    min-height: 110px;
   }
-  .settings .line:nth-child(1) {
-    min-height: 123px;
+  .settings .line:nth-child(5) {
+    min-height: 86px;
+  }
+  /* 开关和名称同一行，说明在下面 */
+  .settings i:nth-child(2) {
+    grid-row: 1;
+  }
+  .settings i:nth-child(3) {
+    grid-column: 1 / -1;
   }
   .settings .line:nth-child(2),
   .settings .line:nth-child(3) {
@@ -356,6 +363,18 @@ i {
   .settings .line:nth-child(2) i:nth-child(2) {
     height: 92px;
     margin-top: 16px;
+  }
+}
+
+@media (max-width: 23em) {
+  .settings .line:nth-child(n) {
+    min-height: 125px;
+  }
+  .settings .line:nth-child(2) {
+    min-height: 204px;
+  }
+  .settings .line:nth-child(3) {
+    min-height: 179px;
   }
 }
 
