@@ -947,7 +947,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
 /* 平板和横屏手机上图片矮、右栏高，左边会空一大块。改成两栏各排各的：
    图片下面直接接设计介绍，队伍下面接盒背说明 */
-@media (min-width: 45.0625em) and (max-width: 79.9375em), (min-width: 35.0625em) and (max-width: 79.9375em) and (orientation: landscape) {
+@media (min-width: 45.0625em) and (max-width: 79.9375em), (min-width: 561px) and (max-width: 79.9375em) and (orientation: landscape) {
   .columns {
     --gap: clamp(28px, 4vw, 56px);
     --left: calc((100% - var(--gap)) * 0.535);
@@ -1135,7 +1135,7 @@ h1 {
 }
 
 /* 小屏横屏的右栏同样很窄 */
-@media (max-width: 360px), (min-width: 35.0625em) and (max-width: 45em) and (orientation: landscape) {
+@media (max-width: 360px), (min-width: 561px) and (max-width: 45em) and (orientation: landscape) {
   .price-seats {
     position: static;
     margin-top: 12px;
@@ -1514,7 +1514,7 @@ h1 {
 }
 
 /* 手机竖屏排成一栏；横屏保持左右两栏，不走这里 */
-@media (max-width: 45em) and (orientation: portrait), (max-width: 35em) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 560px) {
   .top,
   .about {
     grid-template-columns: minmax(0, 1fr);
@@ -1524,7 +1524,7 @@ h1 {
   }
 }
 
-@media (max-width: 45em) and (orientation: portrait), (max-width: 35em), (max-height: 500px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
   /* 作品名在上面的导航里、系列名在盒子色条上，紧挨着，不再写第二遍 */
   .kicker {
     display: none;
@@ -1555,7 +1555,7 @@ h1 {
 }
 
 /* 手机横屏：名字、价格和购买按钮要一起留在第一屏。顶栏能回首页，不再写位置 */
-@media (max-height: 500px) and (min-width: 35.0625em) and (orientation: landscape) {
+@media (max-height: 500px) and (min-width: 561px) and (orientation: landscape) {
   .crumbs {
     display: none;
   }
@@ -1680,7 +1680,7 @@ h1 {
 }
 
 /* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
-@media (max-width: 17em) {
+@media (max-width: 17em), (max-width: 30em) and (max-height: 500px) and (orientation: landscape) {
   .price-seats {
     display: none;
   }

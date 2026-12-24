@@ -260,7 +260,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /* 手机竖屏和横屏；平板保持缩略图竖排 */
-@media (max-width: 45em) and (orientation: portrait), (max-width: 35em), (max-height: 500px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
   .gallery {
     grid-template-columns: 1fr;
   }
@@ -338,7 +338,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 /* 横屏：主图占满顶栏以下的高度 */
-@media (max-height: 500px) and (min-width: 35.0625em) {
+@media (max-height: 500px) and (min-width: 561px) {
   .main {
     height: clamp(220px, calc(100vh - 150px), 340px);
   }

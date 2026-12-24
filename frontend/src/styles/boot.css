@@ -436,7 +436,7 @@
   }
 }
 
-@media (max-width: 45em) and (orientation: portrait), (max-width: 35em) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 560px) {
   .boot-top {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
@@ -452,7 +452,7 @@
   }
 }
 
-@media (max-width: 45em) and (orientation: portrait), (max-width: 35em), (max-height: 500px) {
+@media (max-width: 45em) and (orientation: portrait), (max-width: 560px), (max-height: 500px) {
   .boot-box {
     padding: 0 10px 10px;
   }
@@ -474,7 +474,7 @@
   }
 }
 
-@media (max-height: 500px) and (min-width: 35.0625em) and (orientation: landscape) {
+@media (max-height: 500px) and (min-width: 561px) and (orientation: landscape) {
   .boot-crumbs {
     display: none;
   }
