@@ -425,6 +425,8 @@ nav {
 @media (pointer: coarse) {
   .fresh {
     min-height: 44px;
+    /* 按钮晚一步出现，不把标题那一行撑高 */
+    margin-block: -4px;
   }
 }
 .fresh svg {

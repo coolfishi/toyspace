@@ -140,6 +140,13 @@ i {
   display: none;
 }
 
+/* 触屏上加减、比例按钮更高，占位跟着高 */
+@media (pointer: coarse) {
+  .settings .line:nth-child(2) {
+    min-height: 129px;
+  }
+}
+
 /* 概览：三个数字，下面几块明细。分栏和每块的高度跟 OverviewView 一致，数据到了不跳 */
 .overview {
   max-width: 1640px;
@@ -294,24 +301,34 @@ i {
     margin-top: 37px;
   }
   .banner {
-    height: 48px;
+    height: 71px;
   }
   .settings .line {
-    min-height: 78px;
+    min-height: 99px;
+  }
+  .settings .line:nth-child(1) {
+    min-height: 123px;
   }
   .settings .line:nth-child(2),
   .settings .line:nth-child(3) {
     align-content: start;
-    min-height: 181px;
+    min-height: 179px;
     padding-top: 22px;
+  }
+  .settings .line:nth-child(2) {
+    min-height: 204px;
   }
   /* 这两项的控件在手机上单独一行 */
   .settings .line:nth-child(2) i:nth-child(2),
   .settings .line:nth-child(3) i:nth-child(2) {
     grid-area: 3 / 1 / 4 / -1;
     height: 44px;
-    margin-top: 16px;
+    margin-top: 40px;
     border-radius: 10px;
+  }
+  .settings .line:nth-child(2) i:nth-child(2) {
+    height: 92px;
+    margin-top: 16px;
   }
 }
 
