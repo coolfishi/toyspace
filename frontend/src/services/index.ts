@@ -68,4 +68,4 @@ export function resetDemoData() {
   demo?.reset()
 }
 
-export { ApiError, errorMessage, isApiError } from './http'
+export { ApiError, errorMessage, isApiError, isServerDown } from './http'

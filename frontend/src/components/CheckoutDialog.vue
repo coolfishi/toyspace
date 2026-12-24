@@ -4,7 +4,7 @@ import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { useSlow } from '@/composables/useSlow'
 import { usePolling } from '@/composables/usePolling'
-import { api, errorMessage, isApiError } from '@/services'
+import { api, errorMessage, isApiError, isServerDown } from '@/services'
 import { GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
@@ -61,6 +61,8 @@ const unpaidOrder = ref<Order | null>(null)
 
 /** 拼团这条路走不通（活动停了、次数用完了）：再点确认也一样，换成单独购买 */
 const refused = ref('')
+/** 拼团下单时服务出故障：可以等，也可以改成单独购买 */
+const groupDown = ref(false)
 const amount = computed(() =>
   props.request?.type === 'single' || refused.value ? props.market.originalPrice : props.market.payPrice,
 )
@@ -95,6 +97,7 @@ const teamGone = computed(() => {
   return null
 })
 function buySingle() {
+  groupDown.value = false
   refused.value = ''
   error.value = ''
   emit('buy-single')
@@ -149,6 +152,7 @@ watch(
       phase.value = 'confirm'
       refusedTeam.value = null
       refused.value = ''
+      groupDown.value = false
       busy.value = false
       error.value = ''
       order.value = null
@@ -178,6 +182,11 @@ function handleCheckoutError(e: unknown) {
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
     refused.value = errorMessage(e).replace(/。$/, '')
     emit('stale')
+  } else if (isServerDown(e)) {
+    // 支付停了，单独买也付不了；只是拼团出故障时，单独购买不受影响
+    const pay = isApiError(e) && e.code === 'PAY_UNAVAILABLE'
+    groupDown.value = !pay && props.request?.type !== 'single'
+    error.value = `${pay ? '支付服务' : '服务'}暂时出了故障，这次没有扣款。请稍后再试${groupDown.value ? '，或者先按原价单独购买' : ''}。`
   } else if (isUnsure(e)) error.value = '没有等到下单结果。网络好了再点一次，不会重复下单。'
   else handleError(e)
 }
@@ -186,6 +195,7 @@ async function confirm() {
   if (!props.request || busy.value) return
   busy.value = true
   error.value = ''
+  groupDown.value = false
   // 真实模式：在点击当下打开支付窗口，避免被浏览器拦截
   let payWindow: Window | null = null
   if (api.mode === 'live') payWindow = openPayWindow()
@@ -469,12 +479,13 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template #actions>
       <template v-if="phase === 'confirm'">
-        <button type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">再想想</button>
+        <button v-if="groupDown && !teamGone" type="button" class="btn btn-secondary" @click="buySingle">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
+        <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="emit('close')">再想想</button>
         <button v-if="refused" type="button" class="btn btn-primary" data-autofocus @click="buySingle">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
         <button v-else-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" :aria-busy="busy" data-autofocus @click="confirm">
           <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在提交' : `${copy.action} ¥${formatPrice(amount)}` }}
+          {{ busy ? '正在提交' : `${groupDown ? '再试一次' : copy.action} ¥${formatPrice(amount)}` }}
         </button>
       </template>
       <template v-else-if="phase === 'cashier'">

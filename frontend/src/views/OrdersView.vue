@@ -17,7 +17,7 @@ import StateBlock from '@/components/StateBlock.vue'
 import { usePolling } from '@/composables/usePolling'
 import { appConfig } from '@/config/env'
 import { findProduct, products } from '@/data/products'
-import { api, errorMessage, isApiError } from '@/services'
+import { api, errorMessage, isApiError, isServerDown } from '@/services'
 import { isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
@@ -251,6 +251,10 @@ async function payOrder(o: Order) {
     // 没连上：马上说，不等刷新列表。支付页没打开，钱没有动过
     if (isApiError(e) && (e.kind === 'network' || e.kind === 'timeout')) {
       toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error')
+      return
+    }
+    if (isServerDown(e)) {
+      toast.show('服务暂时出了故障，支付页没打开，这次没有扣款。请稍后再点“去付款”。', 'error')
       return
     }
     await onPayRefused(o, e)

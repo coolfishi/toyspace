@@ -32,6 +32,11 @@ export function isUnsure(e: unknown): boolean {
   return isApiError(e) && (e.kind === 'timeout' || (e.kind === 'network' && e.code !== 'offline'))
 }
 
+/** 是服务自己出了故障，不是买家或活动的问题：过一会儿再试就行 */
+export function isServerDown(e: unknown): boolean {
+  return isApiError(e) && (e.kind === 'http' || /^(0001|HTTP_\d+|PAY_UNAVAILABLE)$/.test(e.code ?? ''))
+}
+
 /** 面向用户的错误文案：说明发生了什么、下一步怎么做 */
 export function errorMessage(e: unknown): string {
   if (!isApiError(e)) return '操作没有完成，请稍后重试。'
@@ -45,7 +50,7 @@ export function errorMessage(e: unknown): string {
     case 'unauthorized':
       return '登录已失效，请重新登录。'
     case 'http':
-      return `服务暂时不可用（${e.code ?? '未知状态'}），请稍后重试。`
+      return '服务暂时不可用，请稍后再试。'
     default:
       return e.message
   }
