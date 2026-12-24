@@ -668,7 +668,7 @@ useDrafts(load, () => {
           <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
           <small v-else>取消和退款的也算。</small>
         </label>
-        <div class="c3">
+        <div class="c3 spread">
         <label class="field">
           <span>拼团时长（分钟）</span>
           <input v-model.number="act.validTime" name="validTime" inputmode="numeric" :aria-invalid="!!actErr.validTime" class="input" type="number" min="1" max="10080" required />
@@ -829,6 +829,23 @@ useDrafts(load, () => {
 .c3 .extend button {
   padding: 0 2px;
   font-size: 0.8125rem;
+}
+/* 手机上快捷时长占满一行；“状态”用 dense 补回拼团时长的右边。横屏手机另有一套六列排法，不动 */
+@media (max-width: 539px), (max-width: 720px) and (min-height: 501px) {
+  .pairs {
+    grid-auto-flow: row dense;
+  }
+  .spread {
+    display: contents;
+  }
+  .spread .extend {
+    grid-column: 1 / -1;
+    gap: 8px;
+    margin-top: -4px;
+  }
+  .spread .extend button {
+    font-size: inherit;
+  }
 }
 @media (pointer: coarse) {
   .extend button {
