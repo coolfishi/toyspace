@@ -611,7 +611,7 @@ h2 {
 
 .search input {
   width: 100%;
-  height: 44px;
+  height: max(44px, 2.75rem);
   padding: 0 44px 0 40px;
   border: 2px solid var(--line);
   border-radius: var(--r-field);
@@ -629,7 +629,7 @@ h2 {
   display: grid;
   place-items: center;
   width: 44px;
-  height: 44px;
+  height: 100%;
   padding: 0;
   border: 0;
   background: none;
@@ -670,7 +670,7 @@ h2 {
 }
 
 .chip {
-  height: 40px;
+  height: max(40px, 2.5rem);
   padding: 0 16px;
   border: 2px solid var(--ink);
   border-radius: 10px;

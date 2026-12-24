@@ -167,7 +167,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   margin-top: 16px;
   writing-mode: vertical-rl;
   font-family: var(--font-display);
-  font-size: 1.0625rem;
+  font-size: min(1.0625rem, 22px);
   letter-spacing: 0.3em;
   /* 掺一点墨色，橙字在白底上才看得清 */
   color: color-mix(in srgb, var(--series) 75%, var(--ink));
@@ -204,7 +204,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   font-weight: 700;
 }
 
-/* 拼团价贴纸：黄色爆炸贴 */
+/* 拼团价贴纸：黄色爆炸贴。贴纸大小固定，里面的字最多放大到不出边 */
 .sticker {
   position: absolute;
   z-index: 1;
@@ -224,7 +224,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 }
 
 .sticker span {
-  font-size: 0.75rem;
+  font-size: min(0.75rem, 15px);
   font-weight: 900;
 }
 
@@ -238,17 +238,17 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 }
 
 .sticker b {
-  font-size: 1.75rem;
+  font-size: min(1.75rem, 32px);
   font-weight: 400;
 }
 
 .sticker b.long {
-  font-size: 1.25rem;
+  font-size: min(1.25rem, 22px);
 }
 
 .sticker .more {
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-size: min(1.75rem, 32px);
   line-height: 1;
 }
 
@@ -316,16 +316,16 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
     height: clamp(54px, 42cqi, 76px);
   }
   .sticker span {
-    font-size: 0.625rem;
+    font-size: min(0.625rem, 12px);
   }
   .sticker b {
-    font-size: clamp(1rem, 12cqi, 1.375rem);
+    font-size: min(clamp(1rem, 12cqi, 1.375rem), max(16px, 13cqi));
   }
   .sticker b.long {
-    font-size: clamp(0.6875rem, 7cqi, 0.9375rem);
+    font-size: min(clamp(0.6875rem, 7cqi, 0.9375rem), max(11px, 9cqi));
   }
   .sticker .more {
-    font-size: clamp(1.0625rem, 14cqi, 1.5rem);
+    font-size: min(clamp(1.0625rem, 14cqi, 1.5rem), max(17px, 14cqi));
   }
 }
 

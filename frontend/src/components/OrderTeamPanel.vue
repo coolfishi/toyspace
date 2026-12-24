@@ -191,6 +191,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   border-radius: 50%;
   background: var(--violet);
   color: #fff;
+  font-size: min(1em, 18px);
   font-weight: 700;
 }
 
@@ -213,7 +214,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   border: 0;
   background: var(--violet-mist);
   color: var(--violet);
-  font-size: var(--t-xs);
+  font-size: min(var(--t-xs), 16px);
 }
 
 .state-done .more .dot {

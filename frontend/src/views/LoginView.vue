@@ -464,7 +464,7 @@ h1 {
   background: var(--sticker);
   color: var(--ink);
   font-family: var(--font-num);
-  font-size: 0.8125rem;
+  font-size: min(0.8125rem, 15px);
 }
 
 .other {
