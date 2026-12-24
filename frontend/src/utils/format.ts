@@ -42,8 +42,13 @@ export interface StatusView {
   note?: string
 }
 
+/** 只看队伍有没有结束时，用得到的几项 */
+export interface TeamClock {
+  team?: Pick<NonNullable<Order['team']>, 'state' | 'validEndTime'>
+}
+
 /** 队伍到期没凑齐；接口还没刷新时按截止时间判断 */
-export function teamEnded(order: Order, now = Date.now()): boolean {
+export function teamEnded(order: TeamClock, now = Date.now()): boolean {
   const team = order.team
   return !!team && (team.state === 'failed' || (team.state === 'open' && team.validEndTime <= now))
 }

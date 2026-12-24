@@ -344,9 +344,12 @@ watch(paidOrder, (o) => {
 })
 
 const poller = usePolling(checkPayment, 5000, 15 * 60_000)
-const payLeft = computed(() =>
-  phase.value === 'waiting' && unpaidOrder.value ? payDeadline(unpaidOrder.value, appConfig.payTimeoutMinutes, now.value) : null,
-)
+/** 刚下单还没查到订单时，先按下单的时刻算，时限从一开始就写着 */
+const payLeft = computed(() => {
+  if (phase.value !== 'waiting' || !payOrderId.value) return null
+  const placed = unpaidOrder.value ?? { status: 'PAY_WAIT' as const, orderTime: payStartedAt.value, team: team.value && { state: 'open' as const, validEndTime: team.value.validEndTime } }
+  return payDeadline(placed, appConfig.payTimeoutMinutes, now.value)
+})
 
 /** 没付成的，回到确认这一步再来一次；团已经满员或结束时那里会换成自己开团 */
 function orderAgain() {
@@ -457,7 +460,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
             <span>{{ endsSoon(joinLeft) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(joinLeft) }}</span></span>
           </p>
           <!-- 时限从下单算起，不是付款后 -->
-          <p v-if="request?.type === 'open'" class="fact">点了确认就开始计时，到期没凑齐原路退款。</p>
+          <p v-if="request?.type === 'open'" class="fact">点确认开始计时，到期没凑齐原路退款。</p>
           <p v-else-if="request?.type === 'join'" class="fact">
             {{ joinLeft > 0 && endsSoon(joinLeft) ? '付款也要赶在到期前，没成团原路退款。' : '到期没凑齐，付的钱原路退回。' }}
           </p>
