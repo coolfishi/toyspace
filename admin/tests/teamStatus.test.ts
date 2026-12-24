@@ -19,12 +19,14 @@ describe('队伍现在怎么样', () => {
 
   it('超时了还有人付着款：提醒等退款；退完就不提醒', () => {
     expect(teamView(team(0, 2, 1, 0), NOW)).toMatchObject({ label: '已超时', tone: 'warn', note: '1 人等退款', alert: true })
-    expect(teamView(team(0, 0, 0, -5), NOW)).toMatchObject({ label: '已超时', tone: 'muted', note: '', alert: false })
+    expect(teamView(team(0, 0, 0, -5), NOW)).toMatchObject({ label: '已超时', tone: 'muted', note: '没有要退的钱', alert: false })
   })
 
   it('已成团、没见过的状态不多说', () => {
     expect(teamView(team(1, 5, 5, -5), NOW)).toMatchObject({ label: '已成团', note: '', remain: '' })
     expect(teamView(team(9, 1, 1, 5), NOW).label).toBe('9')
+    expect(teamView(team(3, 4, 4, -5), NOW)).toMatchObject({ label: '已成团（含退单）', note: '1 人退了单', alert: false })
+    expect(teamView(team(2, 0, 0, -5), NOW)).toMatchObject({ label: '全部退单', tone: 'muted', note: '' })
   })
 
   it('剩余时间按量级说', () => {
@@ -57,6 +59,7 @@ it('回买家的话：还差几人、几点截止、钱怎么退，看这笔付�
   expect(teamReply(team(0, 0, 0, -31), NOW)).toContain('已经原路退款')
   expect(teamReply(team(0, 0, 0, -5), NOW)).toContain('已经原路退款')
   expect(teamReply(team(0, 1, 0, -5), NOW, 0)).toContain('不会扣钱')
+  expect(teamReply(team(2, 0, 0, -5), NOW)).toContain('拼成过，后来成员都退了单')
   expect(teamReply(team(1, 5, 5, -5), NOW, 1)).toBe('你的团已经凑齐 5 人，拼团成功，等待发货。')
 })
 
