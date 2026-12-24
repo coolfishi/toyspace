@@ -119,6 +119,7 @@ function lastCount() {
   }
 }
 const skeletonCount = lastCount()
+const rowOf = (n: number) => (n === 3 || n === 5 || n === 6 ? 3 : n > 3 ? 4 : 2)
 
 /** 列表本身分不出哪个是自己的团：同时去查，最多多等一会儿，不耽误列表出来 */
 async function fetchTeams() {
@@ -162,6 +163,8 @@ const liveRest = computed(() => restTeams.value.filter((t) => t.validEndTime > n
 /** 剩下的不多，全都摆出来 */
 const fewLeft = computed(() => liveRest.value.length <= FEW)
 const everyTeam = computed(() => [...liveTeams.value, ...liveRest.value])
+/** 大显示器上一排放几张票：四张一排，三张和六张按三张排；按手办筛选时不跟着变 */
+const teamsPerRow = computed(() => rowOf(everyTeam.value.length))
 const whoOptions = computed(() =>
   products.flatMap((p) => {
     const count = everyTeam.value.filter((t) => t.productId === p.id).length
@@ -368,7 +371,7 @@ watch(
         <h2 id="teams-title">正在拼团</h2>
         <p v-if="teamsState === 'loading' || shownTeams.length">{{ oneLeft ? '补上最后一个名额，马上成团。' : '人齐就成团，到期没凑齐原路退款。' }}</p>
       </div>
-      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
+      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :style="{ '--per': rowOf(skeletonCount) }" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock
         v-else-if="teamsState === 'error'"
         kind="error"
@@ -393,7 +396,7 @@ watch(
         <button type="button" :aria-pressed="!whoNow" @click="who = ''">全部 <span class="num">{{ everyTeam.length }}</span></button>
         <button v-for="o in whoOptions" :key="o.id" type="button" :aria-pressed="whoNow === o.id" @click="who = o.id">{{ o.name }} <span class="num">{{ o.count }}</span></button>
       </div>
-      <ul class="team-strip">
+      <ul class="team-strip" :style="{ '--per': teamsPerRow }">
         <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
             :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
@@ -1521,6 +1524,33 @@ h2 {
   .grid {
     --shelf-gap: 20px;
     grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  /* 拼团票也排成一行，不再是两张宽票中间空着一大片；开着透视面板放不下时自动少放一张 */
+  .team-strip,
+  .teams :deep(.as-ticket) {
+    grid-template-columns: repeat(auto-fill, minmax(max(19rem, (100% - (var(--per) - 1) * 16px) / var(--per) - 0.5px), 1fr));
+  }
+  .team-strip .team-card {
+    --stub: 6rem;
+    grid-template-columns: 84px minmax(0, 1fr) var(--stub);
+  }
+  .team-strip .team-body {
+    padding-inline: 13px 6px;
+  }
+  .seats.many i {
+    width: 9px;
+    height: 9px;
+  }
+  .seats.many {
+    gap: 1px;
+    margin-right: 4px;
+  }
+  .own {
+    position: absolute;
+    left: 5px;
+    bottom: 6px;
+    margin: 0;
   }
 }
 </style>
