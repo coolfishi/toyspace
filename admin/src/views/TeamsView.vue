@@ -130,10 +130,18 @@ const now = ref(Date.now())
 const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
 onBeforeUnmount(() => window.clearInterval(ticker))
 const view = (t: Team) => teamView(t, now.value)
+/** 占了名额没付款的，只在还能付的时候才算数 */
+const progressText = (t: Team) => `${t.complete_count} 人付款，${view(t).remain ? `${t.lock_count} 人占了名额，` : ''}要 ${t.target_count} 人`
 
 const soonCount = computed(() => data.value?.list.filter((t) => view(t).soon).length ?? 0)
 const refundLeft = computed(() => data.value?.list.filter((t) => isRefundLeft(t, now.value)).length ?? 0)
 const partial = computed(() => !!data.value && data.value.total > data.value.list.length)
+
+/** 在“全部”里点提醒，直接看那一类 */
+function only(value: string) {
+  status.value = value
+  search()
+}
 
 /** 搜的东西可能在别的状态里 */
 function searchAll() {
@@ -196,6 +204,12 @@ useQueryChange(() => {
       <template v-if="refundLeft"><b class="wait">{{ partial ? '这一页里有 ' : '' }}{{ refundLeft }} 个队伍的钱还没退完</b>{{ data.list.length > refundLeft ? '，排在最前面' : '' }}</template>
       <template v-else>{{ partial ? '这一页里的' : '' }}付过的钱都退完了</template>
     </p>
+    <!-- “全部”按最新的排，要留意的散在里面：先说有几个，点了直接看 -->
+    <p v-else-if="!shownStatus && !shownKeyword && (soonCount || refundLeft)" class="order-note look">
+      <span>{{ partial ? '这一页里' : '要留意' }}</span>
+      <button v-if="soonCount" type="button" class="soon" @click="only('0')">{{ soonCount }} 个半小时内到期</button>
+      <button v-if="refundLeft" type="button" class="wait" @click="only('timeout')">{{ refundLeft }} 个等退款</button>
+    </p>
     <p v-if="data.via" class="order-note">订单 <span class="num">{{ data.via.orderId }}</span> 在这个队伍里</p>
     <!-- 手机：一队一行，点开看成员 -->
     <div v-if="phone" class="feed" :aria-busy="loading">
@@ -205,8 +219,8 @@ useQueryChange(() => {
             <strong class="feed-title">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</strong>
             <Badge class="feed-end" :tone="view(t).tone" :label="view(t).label" />
             <span class="feed-line">
-              <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
-                <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+              <span class="progress" role="img" :aria-label="progressText(t)">
+                <span v-if="view(t).remain" class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                 <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
               </span>
               <span aria-hidden="true"><b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款</span>
@@ -242,8 +256,8 @@ useQueryChange(() => {
               </td>
               <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
               <td>
-                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
-                  <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                <span class="progress" role="img" :aria-label="progressText(t)">
+                  <span v-if="view(t).remain" class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
                 <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b>
@@ -291,8 +305,8 @@ useQueryChange(() => {
               <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
               <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
               <td>
-                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
-                  <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                <span class="progress" role="img" :aria-label="progressText(t)">
+                  <span v-if="view(t).remain" class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
                 <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款
@@ -340,6 +354,34 @@ useQueryChange(() => {
 }
 .order-note b.wait {
   color: var(--warn);
+}
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.look button {
+  position: relative;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+/* 看着不高，手指点的范围够 44 */
+.look button::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.look .soon {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 .progress {
   position: relative;
@@ -391,5 +433,21 @@ useQueryChange(() => {
 }
 .mid .detail > td {
   padding: 4px 6px 12px;
+}
+/* 字号调得很大：人数和说明各占一行，不挤成一竖条 */
+@media (max-width: 19.9em) {
+  .feed .feed-line {
+    flex-wrap: wrap;
+  }
+  .feed .progress {
+    flex: 1 0 64px;
+  }
+  .feed-line > span:not(.progress) {
+    white-space: nowrap;
+  }
+  .feed .note {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 </style>

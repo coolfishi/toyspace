@@ -40,8 +40,8 @@ const overStatus: typeof memberStatus = {
   1: { label: '等退款', tone: 'warn' },
 }
 const look = (m: Member) => (props.over && overStatus[m.status]) || memberStatus[m.status] || { label: String(m.status), tone: 'muted' as Tone }
-/** 没付款的写什么时候占的名额，付过的写付款时间 */
-const when = (m: Member) => (m.out_trade_time ? `${fmtShortTime(m.out_trade_time)} 付款` : `${fmtShortTime(m.create_time)} 锁单`)
+/** 没付款的写什么时候下的单，付过的写付款时间 */
+const when = (m: Member) => (m.out_trade_time ? `${fmtShortTime(m.out_trade_time)} 付款` : `${fmtShortTime(m.create_time)} 下单`)
 
 function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
