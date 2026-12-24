@@ -1028,6 +1028,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   flex: none;
 }
 
+/* 只剩一两个字母就不如不写 */
+@media (max-width: 14em) {
+  .box-top .num + span {
+    display: none;
+  }
+}
+
 .box-gallery {
   padding: 12px 12px 16px;
 }
