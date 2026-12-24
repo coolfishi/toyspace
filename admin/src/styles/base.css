@@ -373,6 +373,11 @@ th.num {
   text-align: right;
 }
 
+/* 表头都是汉字，和旁边的列用同一种字体才在一条线上 */
+th.num {
+  font-family: inherit;
+}
+
 /* 订单号这类编号列表头靠左，内容也靠左（data-start 由 v-cards 写入） */
 td.num[data-start] {
   text-align: left;
