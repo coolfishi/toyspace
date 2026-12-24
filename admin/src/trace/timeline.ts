@@ -1,3 +1,4 @@
+import { serverNow } from '../serverClock'
 /**
  * 订单全链路：把商城库的订单、拼团库的队伍与成员、通知任务拼成一条时间线。
  * 纯函数，只依赖传入的数据，便于测试。
@@ -139,7 +140,7 @@ export function relatedNotifies(orderId: string, teamId: string | null, tasks: T
  * 系统该自己做完、还没做完的那件事，从什么时候开始等的。
  * 查不到准确时间就是 null，不猜。
  */
-export function waitingSince(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date()): string | null {
+export function waitingSince(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date(serverNow())): string | null {
   const isGroup = Number(order.market_type) === 1
   const end = team && time(team.valid_end_time)
   const over = !!end && end.getTime() <= now.getTime()
@@ -170,7 +171,7 @@ export function buildTimeline(
   team: TraceTeam | null,
   members: TraceMember[],
   tasks: TraceNotify[],
-  now = new Date(),
+  now = new Date(serverNow()),
 ): Timeline {
   const steps: Step[] = []
   const isGroup = Number(order.market_type) === 1

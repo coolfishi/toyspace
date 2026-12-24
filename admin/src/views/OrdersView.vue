@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useServerNow } from '@/serverClock'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -121,9 +122,8 @@ function loadTeams(list: Order[]) {
       .finally(() => asking.delete(id))
   }
 }
-const now = ref(new Date())
-const ticker = window.setInterval(() => (now.value = new Date()), 30_000)
-onBeforeUnmount(() => window.clearInterval(ticker))
+const clock = useServerNow()
+const now = computed(() => new Date(clock.value))
 const wait = (o: Order) => orderWait(o, teams.value[o.team_id ?? ''], now.value)
 
 async function load() {

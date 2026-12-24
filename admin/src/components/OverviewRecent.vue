@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useServerNow } from '@/serverClock'
+import { onMounted, reactive } from 'vue'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -61,9 +62,7 @@ onMounted(() => {
   if (!orders.rows) loadOrders()
   if (!teams.rows) loadTeams()
 })
-const now = ref(Date.now())
-const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
-onBeforeUnmount(() => window.clearInterval(ticker))
+const now = useServerNow()
 const ends = (t: Team) => teamView({ ...t, status: 0 }, now.value)
 
 defineExpose({

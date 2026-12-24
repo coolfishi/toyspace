@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/serverClock'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { setNavTodo } from '@/todoCounts'
 import { api, fmtCount, fmtMoney } from '@/api'
@@ -82,7 +83,7 @@ const oneOr = (ids: string[], path: string, status: string) => (ids.length === 1
 const owedNote = (n: number) => {
   const o = owed.value
   if (!n || !o) return undefined
-  return [o.since && `${n > 1 ? '最久的' : ''}付款已 ${about(o.since, new Date())}`, `${n > 1 ? '共 ' : ''}${fmtMoney(o.amount)}`].filter(Boolean).join('，')
+  return [o.since && `${n > 1 ? '最久的' : ''}付款已 ${about(o.since, new Date(serverNow()))}`, `${n > 1 ? '共 ' : ''}${fmtMoney(o.amount)}`].filter(Boolean).join('，')
 }
 
 /** 商品买不了的，页面顶上已经整条提醒时，这里不再重复 */
@@ -96,7 +97,7 @@ const todos = computed<Todo[]>(() => {
   const s = stuck.value
   // 队伍列表的“已超时”把还没退完的排在最前
   if (s?.overdue.ids.length)
-    list.unshift({ key: 'overdue', label: '到期没退款的订单', note: `${s.overdue.ids.length > 1 ? '最久' : ''}过了 ${about(s.overdue.since, new Date())}，${s.overdue.ids.length > 1 ? '共 ' : ''}${fmtMoney(s.overdue.amount)}`, count: s.overdue.ids.length, to: oneOr(s.overdue.ids, '/teams', 'timeout') })
+    list.unshift({ key: 'overdue', label: '到期没退款的订单', note: `${s.overdue.ids.length > 1 ? '最久' : ''}过了 ${about(s.overdue.since, new Date(serverNow()))}，${s.overdue.ids.length > 1 ? '共 ' : ''}${fmtMoney(s.overdue.amount)}`, count: s.overdue.ids.length, to: oneOr(s.overdue.ids, '/teams', 'timeout') })
   if (s?.other.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: s.partial ? '只查了最近的' : undefined, count: s.other.length, to: oneOr(s.other, '/orders', 'PAY_SUCCESS') })
   const p = plan.value
   if (p?.dead && !p.none) list.push({ key: 'dead', label: '买家买不了的商品', note: '没有开着的活动', count: p.dead, to: '/products' })
@@ -118,7 +119,7 @@ const { loading, error, load } = useLoader(
   ({ d, activities, discounts }) => {
     data.value = d
     steps.value = activities && discounts && setupSteps({ skus: d.skuCount, activities: activities.length, discounts: discounts.length })
-    plan.value = activities && activityAlerts(activities, d.skuCount, Date.now())
+    plan.value = activities && activityAlerts(activities, d.skuCount, serverNow())
     recent.value?.refresh()
     void checkStuck(d.pendingRefunds)
   },

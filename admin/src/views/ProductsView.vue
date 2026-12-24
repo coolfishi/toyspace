@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/serverClock'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { AdminError, api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -38,7 +39,7 @@ interface Activity {
 
 const rows = ref<Sku[]>([])
 const activities = ref<Activity[]>([])
-const now = ref(Date.now())
+const now = ref(serverNow())
 
 const editing = ref<string | null>(null)
 const open = ref(false)
@@ -161,7 +162,7 @@ const trouble = computed(() => {
 const { loading, error, load } = useLoader(
   () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
   (d) => {
-    now.value = Date.now()
+    now.value = serverNow()
     activities.value = d[1]
     // 刚改完的留在原位，不从手指底下挪走；下次打开或刷新再重排
     const at = new Map(stay ? rows.value.map((s, i) => [s.goods_id, i]) : [])

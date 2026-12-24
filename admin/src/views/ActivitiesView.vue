@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/serverClock'
 import { computed, reactive, ref, watch } from 'vue'
 import { AdminError, api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import { ensureTitleFont } from '@/titleFont'
@@ -72,7 +73,7 @@ function ruleLabel(d: Discount) {
 }
 
 const activities = ref<Activity[]>([])
-const now = ref(Date.now())
+const now = ref(serverNow())
 const discounts = ref<Discount[]>([])
 const busy = ref(false)
 
@@ -83,7 +84,7 @@ const { loading, error, load } = useLoader(
   () => Promise.all([api<Activity[]>('/activities'), api<Discount[]>('/discounts')]),
   (d) => {
     ;[activities.value, discounts.value] = d
-    now.value = Date.now()
+    now.value = serverNow()
   },
   { cacheKey: () => 'activities' },
 )
@@ -139,7 +140,7 @@ function duration(min: number) {
 }
 
 const preview = computed(() => {
-  const v = activityView({ status: act.status, start_time: act.startTime, end_time: act.endTime }, Date.now())
+  const v = activityView({ status: act.status, start_time: act.startTime, end_time: act.endTime }, serverNow())
   const d = discounts.value.find((x) => x.discount_id === act.discountId)
   // 不在今年的写上年份；日期不从中间断行
   const day = (v: string) => (v ? v.slice(v.startsWith(`${new Date().getFullYear()}-`) ? 5 : 0, 10).replace(/-/g, '\u2060-\u2060') : '—')
@@ -173,9 +174,9 @@ const conflict = computed(() => {
   if (activityErrors(act).startTime || activityErrors(act).endTime) return null
   const next = { status: act.status, start_time: act.startTime, end_time: act.endTime }
   const before = activities.value.find((a) => a.activity_id === actEditing.value)
-  const impact = before && stopImpact(before, next, ongoing.value, Date.now())
+  const impact = before && stopImpact(before, next, ongoing.value, serverNow())
   if (impact) return { text: `存了以后，${impact}`, fix: act.status !== 1, back: true }
-  const mismatch = formConflict(next, Date.now())
+  const mismatch = formConflict(next, serverNow())
   return mismatch && { ...mismatch, back: false }
 })
 // 手机上提醒在按钮下面看不见的地方，一出现就露出来
@@ -222,7 +223,7 @@ function newActivity() {
   used = ''
   newAct.reset()
   actEditing.value = null
-  const end = new Date()
+  const end = new Date(serverNow())
   end.setMonth(end.getMonth() + 3)
   Object.assign(act, {
     activityName: '',
@@ -232,7 +233,7 @@ function newActivity() {
     target: 3,
     validTime: 60,
     status: 1,
-    startTime: toLocalInput(new Date()),
+    startTime: toLocalInput(new Date(serverNow())),
     endTime: toLocalInput(end),
   })
   actError.value = ''

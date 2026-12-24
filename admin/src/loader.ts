@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { cacheGeneration, recall, remember } from './pageCache'
 import { shielded } from './router/doubleTap'
@@ -59,7 +60,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
       // 等得着急又点了一下“下一页”“清除筛选”：这时手指底下已经换成了某一条，不能点进去
       if (!quiet) shielded()
       error.value = ''
-      freshness.at = Date.now()
+      freshness.at = serverNow()
       freshness.failed = false
     } catch (e) {
       if (mine !== seq) return
@@ -86,7 +87,8 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     apply(hit.data)
     loading.value = false
     error.value = ''
-    freshness.at = hit.at
+    // 记的时候用的是本机时间
+    freshness.at = hit.at + serverNow() - Date.now()
     freshness.failed = false
     void run(true)
   }

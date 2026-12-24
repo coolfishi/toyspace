@@ -1,3 +1,4 @@
+import { syncClock } from './serverClock'
 import { reactive } from 'vue'
 import { forgetAll } from './pageCache'
 
@@ -105,6 +106,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
       signal: AbortSignal.timeout(15_000),
     })
+    syncClock(res.headers)
   } catch (e) {
     const timeout = e instanceof DOMException && e.name === 'TimeoutError'
     // 连接断在半路和超时一样，服务器可能已经收到了

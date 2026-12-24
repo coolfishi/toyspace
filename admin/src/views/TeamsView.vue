@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { serverNow, useServerNow } from '@/serverClock'
 import { followOpen } from '@/revealRow'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
@@ -75,7 +76,7 @@ async function byOrder(orderId: string): Promise<Teams> {
 const { loading, error, load: fetchList } = useLoader(
   (): Promise<Teams> => isOrderId(keyword.value.trim()) ? byOrder(keyword.value.trim()) : api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: String(['0', 'timeout'].includes(status.value) ? MAX_PAGE : 20), status: status.value, keyword: keyword.value.trim() })}`),
   (d) => {
-    const list = status.value === '0' ? soonestFirst(d.list) : status.value === 'timeout' ? refundLeftFirst(d.list, Date.now()) : d.list
+    const list = status.value === '0' ? soonestFirst(d.list) : status.value === 'timeout' ? refundLeftFirst(d.list, serverNow()) : d.list
     data.value = { ...d, list }
     shownStatus.value = status.value
     shownKeyword.value = keyword.value.trim()
@@ -129,9 +130,7 @@ async function loadMembers(teamId: string) {
 }
 
 // 剩余时间半分钟走一次，不用刷新页面
-const now = ref(Date.now())
-const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
-onBeforeUnmount(() => window.clearInterval(ticker))
+const now = useServerNow()
 const view = (t: Team) => teamView(t, now.value)
 /** 不用再管的：成团了、退完了 */
 const settled = (t: Team) => !view(t).remain && !view(t).alert

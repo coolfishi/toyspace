@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock'
 import type { Page } from '@/api'
 import { needsTeam, orderWait, type PaidOrder, type WaitTeam } from '@/orderWait'
 
@@ -22,7 +23,7 @@ const ONE_BY_ONE = 10
  * 单独购买的订单会一直是“已付款”，所以不能直接数，要看队伍：
  * 先拿还在拼的和超时的两张名单，两边都没有的多半已成团，再逐个查。
  */
-export async function findStuck(get: Get, now = new Date()): Promise<Stuck> {
+export async function findStuck(get: Get, now = new Date(serverNow())): Promise<Stuck> {
   const page = <T>(path: string, q: Record<string, string>) => get<Page<T>>(`${path}?${new URLSearchParams({ page: '1', ...q })}`)
   const size = String(RECENT)
   const [orders, ongoing, expired] = await Promise.all([

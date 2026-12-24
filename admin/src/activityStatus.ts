@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock'
 import type { Tone } from '@/orderStatus'
 import { remainText } from '@/teamStatus'
 import { fmtCount, toLocalInput } from '@/api'
@@ -93,7 +94,7 @@ export const extensions = [
 ]
 
 /** 结束时间往后延：还没到期的从原来的时间加，已经过期或没填的从现在加 */
-export function extendEnd(end: string, days: number, now = Date.now()): string {
+export function extendEnd(end: string, days: number, now = serverNow()): string {
   const d = new Date(Math.max(end ? new Date(end).getTime() || 0 : 0, now))
   d.setDate(d.getDate() + days)
   return toLocalInput(d)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/serverClock'
 import { computed, ref, watch } from 'vue'
 import { api, fmtMoney } from '@/api'
 import AdminModal from '@/components/AdminModal.vue'
@@ -42,7 +43,7 @@ watch(
   },
 )
 
-const rows = computed(() => (props.activity && skus.value ? bindRows(skus.value, props.activities, props.activity, Date.now()) : []))
+const rows = computed(() => (props.activity && skus.value ? bindRows(skus.value, props.activities, props.activity, serverNow()) : []))
 const already = computed(() => (skus.value ?? []).length - rows.value.length)
 const bulk = computed(() => bulkPick(rows.value))
 const idle = computed(() => bulk.value.sure)
