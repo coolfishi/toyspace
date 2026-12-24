@@ -589,4 +589,29 @@ code {
     grid-row: 2;
   }
 }
+/* 字号调得很大：放不下就把状态换到下一行，不折成竖条 */
+@media (max-width: 17.4em) {
+  /* 名称一行，笔数和金额一行 */
+  .today .row {
+    grid-template-columns: minmax(0, 1fr) auto 8px;
+  }
+  .today .row > :first-child {
+    grid-column: 1 / -1;
+  }
+  .today .qty {
+    text-align: left;
+  }
+  .track {
+    grid-row: 3;
+  }
+  .setup li {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+  .setup li > :last-child {
+    flex: none;
+    max-width: 100%;
+    margin-left: auto;
+  }
+}
 </style>

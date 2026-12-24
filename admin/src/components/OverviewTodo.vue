@@ -122,7 +122,7 @@ li + li {
   display: block;
   margin-top: 1px;
   color: var(--graphite);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .count {
   min-width: 36px;
