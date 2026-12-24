@@ -1371,20 +1371,41 @@ h2 {
 @media (max-width: 30em) {
   .grid {
     --shelf-gap: 12px;
-    gap: 28px var(--shelf-gap);
+    --cover: 11 / 12.6;
+    gap: 20px var(--shelf-gap);
   }
   .hero-slot:nth-child(2) {
     transform: translateY(-14px) scale(1.06);
   }
+  /* 标题和搜索框一行，分类一行：省下的高度给商品，一屏看全四件的价格。字号调大放不下时搜索框自己换行 */
   .shelf-head {
-    align-items: stretch;
-    gap: 16px;
+    align-items: center;
+    gap: 12px;
+  }
+  .shelf {
+    padding-top: 18px;
+  }
+  .count.plain {
+    margin-top: 14px;
+  }
+  .shelf-head h2 {
+    flex: none;
+    font-size: 1.875rem;
   }
   .filters {
-    width: 100%;
+    display: contents;
   }
   .search {
-    flex-basis: 100%;
+    flex: 1 1 8.5em;
+  }
+  .search > svg {
+    left: 12px;
+  }
+  .search input {
+    padding-left: 36px;
+  }
+  .search input:placeholder-shown {
+    padding-right: 6px;
   }
   /* 分类等分成一排，拇指好点 */
   .chips {

@@ -138,7 +138,8 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 .window img {
   width: 100%;
   height: 100%;
-  aspect-ratio: 11 / 14;
+  /* 手机货架收矮一点，一屏排得下两行（HomeView） */
+  aspect-ratio: var(--cover, 11 / 14);
   object-fit: cover;
   background-size: cover;
   object-position: center 30%;
