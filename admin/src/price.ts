@@ -56,12 +56,22 @@ export function priceRows(skus: { goods_id: string; goods_name: string; original
     return { id: s.goods_id, name: s.goods_name, single, was: at(was), now: at(now) }
   })
 }
-/** 几件里只要有一件看着不对就说，指出是哪件 */
+/** 这一件换过来以后价格看着不对的原因；没变或没问题返回空 */
+export const rowDoubt = (r: PriceRow) => (r.now === null || r.now === r.was ? '' : priceDoubt({ single: r.single, group: r.now }, { single: r.single, group: r.was }))
+
+/** 名字太长时只留开头，说得清是哪件就行 */
+const brief = (name: string) => ([...name].length > 18 ? `${[...name].slice(0, 16).join('')}…` : name)
+
+/** 只有一件不对就指出是哪件，好几件就说有几件 */
 export function rowsDoubt(rows: PriceRow[]): string {
-  for (const r of rows) {
-    if (r.now === r.was) continue
-    const why = priceDoubt({ single: r.single, group: r.now }, { single: r.single, group: r.was })
-    if (why) return `“${r.name}”${why}`
-  }
-  return ''
+  const bad = rows.map((r) => ({ name: r.name, why: rowDoubt(r) })).filter((r) => r.why)
+  if (!bad.length) return ''
+  if (bad.length === 1) return `“${brief(bad[0].name)}”${bad[0].why}`
+  return bad.every((r) => r.why === bad[0].why) ? `有 ${bad.length} 件商品${bad[0].why}` : `有 ${bad.length} 件商品的拼团价看着不对`
+}
+
+/** 先看不对的，再看会变的，没变的放最后 */
+export function byConcern(rows: PriceRow[]): (PriceRow & { doubt: string })[] {
+  const rank = (r: PriceRow & { doubt: string }) => (r.doubt ? 0 : r.now !== null && r.now !== r.was ? 1 : 2)
+  return rows.map((r) => ({ ...r, doubt: rowDoubt(r) })).sort((a, b) => rank(a) - rank(b))
 }
