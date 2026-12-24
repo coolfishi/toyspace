@@ -488,6 +488,17 @@ button.vacant .who {
     justify-self: end;
   }
 }
+/* 有邀请按钮时，队伍号收到第一行右边，不单独占一行 */
+@media (min-width: 23.4em) and (max-width: 37.5em) {
+  .state-open:has(.call) .headline {
+    grid-column: 1;
+  }
+  .state-open .call ~ .foot {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+}
 /* 最窄的手机右边放不下队伍号 */
 @media (max-width: 345px) {
   .members:nth-last-child(2) {
