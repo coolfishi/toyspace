@@ -278,8 +278,8 @@ nav {
   }
 }
 
-/* 小屏手机：提示条保持一行 */
-@media (max-width: 350px) {
+/* 小屏手机：提示条保持一行；字号调大后放不下就折行，不把整页撑宽 */
+@media (max-width: 350px) and (min-width: 19em) {
   .mode-inner {
     gap: 6px;
   }
