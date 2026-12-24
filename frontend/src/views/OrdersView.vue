@@ -2,7 +2,7 @@
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useSlow } from '@/composables/useSlow'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
@@ -121,6 +121,11 @@ if (justPaid.value) {
 function isConfirming(o: Order) {
   return justPaid.value && isUnpaid(o) && pendingPay.value?.orderId === o.orderId
 }
+
+/** 正在等哪一笔：写明是什么、多少钱，好几笔没付时不会弄混 */
+const pendingOrder = computed(() => orders.value.find((o) => o.orderId === pendingPay.value?.orderId))
+
+const pendingBox = ref<HTMLElement | null>(null)
 
 function stopWaiting() {
   clearPendingPayment()
@@ -258,6 +263,9 @@ async function payOrder(o: Order) {
     if (payWindow && !payWindow.closed) {
       submitPayForm(res.form, PAY_WINDOW)
       pendingPay.value = pending
+      // 从下面的订单点的：等待提示在屏幕外，滚出来，付完切回来第一眼就看到
+      await nextTick()
+      pendingBox.value?.scrollIntoView({ block: 'nearest' })
     } else {
       // 弹窗被拦截：当前页跳转支付，付款后支付宝会跳回订单页
       submitPayForm(res.form)
@@ -612,17 +620,20 @@ onMounted(async () => {
       <p v-if="session.user" class="who">{{ accountLabel }}</p>
     </header>
 
-    <div v-if="pendingPay" class="pending" role="status">
+    <div v-if="pendingPay" ref="pendingBox" class="pending">
       <span class="spinner" aria-hidden="true" />
-      <p v-if="justPaid">
-        <strong>正在确认付款结果</strong><br />
-        通常只要几秒，这里会自动更新，不用重复付款。
-      </p>
-      <p v-else>
-        请在支付页完成付款，付款结果确认后订单状态会自动更新。<br />
-        <small>支付宝页面提示“用户未登录”时，关掉那个页面，在下面的订单上重新点“去付款”即可。</small>
-      </p>
-      <button type="button" class="btn btn-quiet" @click="stopWaiting">不再等待</button>
+      <div class="wait" role="status">
+        <strong>{{ justPaid ? '正在确认付款结果' : '等你在支付页付款' }}</strong>
+        <p v-if="pendingOrder" class="what">{{ titleOf(pendingOrder).name }} <b class="num">¥{{ formatPrice(pendingOrder.payAmount) }}</b></p>
+        <p>{{ justPaid ? '通常只要几秒，这里会自动更新，不用重复付款。' : '付完这里会自动更新。支付页打不开，或提示“用户未登录”，重新打开一次就行。' }}</p>
+      </div>
+      <div class="wait-acts">
+        <button v-if="!justPaid && pendingOrder && canPay(pendingOrder)" type="button" class="btn btn-secondary btn-small" :disabled="!!paying" :aria-busy="!!paying" @click="payOrder(pendingOrder)">
+          <span v-if="paying" class="spinner" aria-hidden="true" />
+          {{ paying ? '正在打开' : '重新打开支付页' }}
+        </button>
+        <button type="button" class="btn btn-quiet btn-small" @click="stopWaiting">不再等待</button>
+      </div>
     </div>
 
     <ResultBar v-if="paid" :tone="paid.tone" @close="paidOrder = null">
@@ -858,10 +869,10 @@ h1 {
 }
 
 .pending {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 14px;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
   margin-bottom: 20px;
   padding: 14px 18px;
   border-radius: var(--r-plinth);
@@ -895,13 +906,48 @@ h1 {
   margin-right: 4px;
 }
 
-.pending p {
-  flex: 1 1 180px;
+.wait {
   color: var(--ink);
+  font-size: var(--t-sm);
 }
 
-.pending > .btn {
-  margin-left: auto;
+.wait strong {
+  font-size: 1rem;
+  font-weight: 900;
+}
+
+.wait .what .num {
+  margin-left: 6px;
+  font-size: 1.0625rem;
+  font-weight: 400;
+}
+
+.wait-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+/* 手机上按钮另起一行，说明用满整行 */
+@media (max-width: 45em) {
+  .pending {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 14px 16px;
+  }
+  .pending > .spinner {
+    align-self: start;
+    margin-top: 0.25em;
+  }
+  .wait-acts {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    margin-top: 8px;
+  }
+  .wait-acts > :only-child {
+    margin-left: auto;
+  }
 }
 
 /* 和首页的分类筛选同一种样子 */
