@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { XMLParser } from 'fast-xml-parser'
 import { describe, expect, it } from 'vitest'
 import type { AdminService } from '../src/admin/adminService.js'
-import { buildApp, type WechatLike } from '../src/app.js'
+import { buildApp, type AppDeps, type WechatLike } from '../src/app.js'
 import type { MallConfig } from '../src/config.js'
 import { createOrderService } from '../src/orders.js'
 import { createMockProvider } from '../src/pay/mock.js'
@@ -35,7 +35,7 @@ function config(overrides: Partial<MallConfig> = {}): MallConfig {
   }
 }
 
-function build(overrides: Partial<MallConfig> = {}, wechat: WechatLike | null = null) {
+function build(overrides: Partial<MallConfig> = {}, wechat: WechatLike | null = null, teams?: AppDeps['teams']) {
   const pay = createMockProvider('https://pay.example.com')
   const gbm = fakeGbm()
   const store = memoryStore([{ goodsId: 'TS-2001', goodsName: '星轨旅人·澪', originalPrice: 699 }], gbm.openedOrders)
@@ -48,12 +48,22 @@ function build(overrides: Partial<MallConfig> = {}, wechat: WechatLike | null = 
     payTimeoutMinutes: 30,
   })
   const admin = { dcc: async () => [] } as unknown as AdminService
-  return { app: buildApp({ config: config(overrides), orders, pay, admin, wechat }), store }
+  return { app: buildApp({ config: config(overrides), orders, pay, admin, wechat, teams }), store }
 }
 
 const userToken = signToken(secret, { sub: 'oUserA', role: 'user', exp: Date.now() + 60_000 })
 
 describe('商城接口', () => {
+  it('正在拼团接口返回参团价 payPrice', async () => {
+    const team = {
+      teamId: '12345678', productId: 'JJ-02', activityId: 200205, targetCount: 3, lockCount: 1, completeCount: 1,
+      validEndTime: 1, ownerLabel: 'sa****27', payPrice: 169,
+    }
+    const { app } = build({}, null, { listOpen: async () => [team] })
+    const res = await app.inject({ method: 'GET', url: '/api/v1/mall/active_teams' })
+    expect(res.json()).toMatchObject({ code: '0000', data: [team] })
+  })
+
   it('没有令牌返回 401', async () => {
     const { app } = build()
     const res = await app.inject({ method: 'POST', url: '/api/v1/alipay/query_user_order_list', payload: {} })

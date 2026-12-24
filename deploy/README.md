@@ -88,7 +88,7 @@ sudo grep ADMIN_PASSWORD /opt/toyspace-backend/mall.env
 
 - 演示团直接写入拼团库，成员都已付款，Redis 里的组队名额计数也同步写好。真实用户可以正常参团，补满最后一个名额并付款后照常成团，并回调商城。
 - 演示数据的 `biz_id` 以 `demo_` 开头。过期一天以上、且没有真实用户参与的演示团，每小时清理一次。
-- 首页“正在拼团”调用公开接口 `GET /api/v1/mall/active_teams`，列出所有进行中、未满员的队伍。
+- 首页“正在拼团”调用公开接口 `GET /api/v1/mall/active_teams`，列出所有进行中、未满员的队伍。`payPrice` 是按当前商品价和优惠算出的参团价（元），人群标签优惠因人而异，不返回这个字段。
 - 想停用，把 `DEMO_TEAMS_MIN` 改为 0 后重启商城服务。
 
 ## 目录
