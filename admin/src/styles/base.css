@@ -396,7 +396,7 @@ td.goods .goods-thumb {
 }
 
 /* 名称下面还有一行编号时，图占左边，两行字都在右边 */
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   /* 窗口偏窄时名称换行，不把整张表撑出横向滚动 */
   td.goods:has(.sub) {
     position: relative;
@@ -423,7 +423,7 @@ td.goods .goods-thumb {
 }
 
 /* 小笔记本：列间距收紧，九列也放得下 */
-@media (min-width: 1261px) and (max-width: 1399px) {
+@media (min-width: 78.8125em) and (max-width: 87.4375em) {
   .table-wrap > table > thead > tr > th,
   .table-wrap > table > tbody > tr:not(.detail) > td {
     padding-inline: 9px;
@@ -464,7 +464,7 @@ td.goods .goods-thumb {
 }
 
 /* 平板：搜索框和查询按钮不拆开；一行放不下时整组换行并占满 */
-@media (max-width: 1260px) {
+@media (max-width: 78.75em) {
   .toolbar .find {
     flex: 1 1 250px;
   }
@@ -474,7 +474,7 @@ td.goods .goods-thumb {
   }
 }
 
-@media (min-width: 721px) and (max-width: 1260px) {
+@media (min-width: 45.0625em) and (max-width: 78.75em) {
   .toolbar .spacer:has(+ .find) {
     display: none;
   }
@@ -527,7 +527,7 @@ td.goods .goods-thumb {
 }
 
 /* 表格放不下时操作列固定在右侧，不用滚到头才能点 */
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   /* 单元格里的次要信息放第二行，列就不会太宽 */
   td .sub {
     display: block;
@@ -546,14 +546,14 @@ td.goods .goods-thumb {
 }
 
 /* 操作列只占按钮的宽度，多出来的分给前面的列，右边不空一截 */
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   .table-wrap > table > tbody > tr:not(.detail) > td:last-child:not(.num) {
     width: 1%;
     white-space: nowrap;
   }
 }
 
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   .table-wrap.fits > table > thead > tr > th,
   .table-wrap.fits > table > thead > tr > th:last-child:not(.num) {
     position: sticky;
@@ -614,14 +614,14 @@ td.goods .goods-thumb {
   text-align: left;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 62.5em) {
   /* 表头停在吸顶的顶栏下面 */
   .mid > table > thead > tr > th {
     top: 56px;
   }
 }
 
-@media (max-width: 1000px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 62.5em) and (max-height: 500px) and (orientation: landscape) {
   .mid > table > thead > tr > th {
     top: 48px;
   }
@@ -677,14 +677,14 @@ td.goods .goods-thumb {
 }
 
 /* 手机和平板：每行变成一张卡片（平板并排两列），列名由 v-cards 指令写到 data-label */
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   .on-card {
     display: none !important;
   }
 }
 
 /* 用手指点的都按 44px 高来：不只窄屏，平板和横过来的手机也是 */
-@media (max-width: 720px), (pointer: coarse) {
+@media (max-width: 45em), (pointer: coarse) {
   .input,
   select.input,
   textarea.input {
@@ -700,7 +700,7 @@ td.goods .goods-thumb {
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .grid-2 {
     grid-template-columns: 1fr;
   }
@@ -730,7 +730,7 @@ td.goods .goods-thumb {
   }
 }
 
-@media (max-width: 1260px) {
+@media (max-width: 78.75em) {
   .table-wrap {
     overflow: visible;
     border-radius: 0;
@@ -876,7 +876,7 @@ td.goods .goods-thumb {
 }
 
 /* 平板和窄窗口：卡片排两列 */
-@media (min-width: 721px) and (max-width: 1260px) {
+@media (min-width: 45.0625em) and (max-width: 78.75em) {
   .cards > tbody {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     /* 展开的卡片独占一行，后面的往前补空位 */
@@ -1094,14 +1094,14 @@ small {
 }
 
 /* 大显示器：卡片和时间线类页面限宽，内容和右侧时间不会隔太远；表格仍铺满 */
-@media (min-width: 1500px) {
+@media (min-width: 93.75em) {
   .readable {
     max-width: 1180px;
   }
 }
 
 /* 手机上打开弹窗或菜单时，后面的页面不跟着滚 */
-@media (max-width: 1000px) {
+@media (max-width: 62.5em) {
   html:has(.overlay, .side.open) {
     overflow: hidden;
   }
@@ -1158,7 +1158,7 @@ small {
     background: GrayText !important;
   }
 }
-@media (forced-colors: active) and (max-width: 1260px) {
+@media (forced-colors: active) and (max-width: 78.75em) {
   .table-wrap {
     border: 0;
   }
@@ -1207,13 +1207,13 @@ small {
 }
 
 /* 用键盘移动焦点时，停在吸顶顶栏和底部标签栏之间，不躲到它们后面 */
-@media (max-width: 1000px) {
+@media (max-width: 62.5em) {
   html {
     scroll-padding-top: 72px;
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   html {
     scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
@@ -1239,6 +1239,16 @@ small {
     gap: 10px 14px;
   }
   .pair-land > :not(.field):not(.cell) {
+    grid-column: 1 / -1;
+  }
+}
+/* 字调得很大时，日期这种长内容自己占一行，不伸出弹窗 */
+@media (min-width: 540px) and (max-width: 30em) and (max-height: 500px) and (orientation: landscape) {
+  .grid-2.pairs > .c6,
+  .grid-2.pairs > .c3 {
+    grid-column: span 6;
+  }
+  .grid-2.pairs > .c6 {
     grid-column: 1 / -1;
   }
 }

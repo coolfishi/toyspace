@@ -321,7 +321,7 @@ onMounted(load)
   white-space: nowrap;
 }
 /* 卡片窄时固定分两行，不等数字字体到了才折 */
-@media (max-width: 800px) {
+@media (max-width: 50em) {
   .keep {
     display: block;
   }
@@ -450,13 +450,13 @@ code {
   font-size: 0.75rem;
 }
 /* 大屏：三块并排，和上面三个数字同一条分栏线 */
-@media (min-width: 1500px) {
+@media (min-width: 93.75em) {
   .stack.readable.wide {
     max-width: 1640px;
   }
 }
 /* 平板和电脑：数字下面先放每天要看的，不常变的接入状态靠后；同一行的卡片上下对齐 */
-@media (min-width: 721px) {
+@media (min-width: 45.0625em) {
   .columns {
     grid-template-areas:
       'today todo'
@@ -491,7 +491,7 @@ code {
     grid-area: setup;
   }
 }
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   .columns {
     grid-template-areas:
       'today todo teams'
@@ -499,24 +499,8 @@ code {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
 }
-/* 浏览器字号调大时（em 按用户设的字号算，默认字号到不了这里）：先从三栏退到两栏，再退到一栏，金额不被旁边的卡片盖住 */
-@media (min-width: 1261px) and (max-width: 55em) {
-  .columns {
-    grid-template-areas:
-      'today todo'
-      'teams setup'
-      'orders orders';
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
-}
-@media (min-width: 721px) and (max-width: 38em) {
-  .columns {
-    grid-template-areas: 'today' 'todo' 'teams' 'setup' 'orders';
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 /* 新店：左边开张步骤，右边接入状态 */
-@media (min-width: 721px) {
+@media (min-width: 45.0625em) {
   .columns.fresh {
     grid-template-areas: none;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
@@ -525,12 +509,7 @@ code {
     grid-area: auto;
   }
 }
-@media (min-width: 721px) and (max-width: 38em) {
-  .columns.fresh {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .figures {
     grid-template-columns: 1fr 1fr;
   }

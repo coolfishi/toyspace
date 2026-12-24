@@ -22,7 +22,7 @@ const orders = computed(() => (props.task.notify_status > 1 ? notifyOrders(props
   display: block;
 }
 /* 手机上点得准：行高撑开 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .orders a {
     display: inline-block;
     padding-block: 10px;

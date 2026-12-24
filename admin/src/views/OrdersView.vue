@@ -329,7 +329,7 @@ useQueryChange(() => {
   visibility: hidden;
 }
 /* 触屏平板上筛选按钮大，加上待办数就放不下搜索框：一开始就分两行，不等数字到了再挤下去 */
-@media (pointer: coarse) and (min-width: 721px) and (max-width: 1260px) {
+@media (pointer: coarse) and (min-width: 45.0625em) and (max-width: 78.75em) {
   .find {
     flex: 1 1 100%;
   }

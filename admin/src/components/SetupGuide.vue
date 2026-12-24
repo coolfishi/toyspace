@@ -97,7 +97,7 @@ li:not(:last-child)::after {
   font-weight: 500;
 }
 /* 手机上按钮单独一行，和文字左边对齐，拇指好点 */
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .guide {
     padding: 18px;
   }

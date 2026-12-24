@@ -109,7 +109,7 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
     padding-inline: 14px;
   }
 }
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   /* 左右顶到屏幕边，滑动时不被切断 */
   .chips {
     flex: 1 0 calc(100% + 2 * var(--page-x));

@@ -72,7 +72,7 @@ withDefaults(defineProps<{ kind?: 'empty' | 'error'; title: string; detail?: str
   margin-top: 14px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .state-note {
     justify-content: flex-start;
     gap: 20px;

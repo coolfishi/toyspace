@@ -836,7 +836,7 @@ useDrafts(load, () => {
   font-size: 0.8125rem;
 }
 /* 手机上快捷时长占满一行；“状态”用 dense 补回拼团时长的右边 */
-@media (max-width: 720px), (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 45em), (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
   .pairs {
     grid-auto-flow: row dense;
   }

@@ -381,7 +381,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 .toolbar .search {
   width: min(100%, 280px);
 }
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .toolbar .search {
     flex: 1 1 150px;
     width: auto;
@@ -676,13 +676,13 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 
 /* 窗口矮时摘要放不下，跟着页面一起滚 */
-@media (min-width: 1261px) and (max-height: 719px) {
+@media (min-width: 78.8125em) and (max-height: 719px) {
   .summary.summary {
     position: static;
   }
 }
 /* 宽屏：订单摘要放左边跟着走，时间线在右边 */
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   .readable {
     max-width: 1240px;
   }

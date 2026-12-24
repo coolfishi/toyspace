@@ -151,7 +151,7 @@ watch(
   border-radius: 9px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .pager {
     gap: 8px;
   }

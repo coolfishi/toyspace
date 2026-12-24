@@ -98,7 +98,7 @@ async function copy(e: MouseEvent) {
 }
 
 /* 宽屏上一句话放得下，按钮靠右居中 */
-@media (min-width: 721px) {
+@media (min-width: 45.0625em) {
   .reply p {
     grid-column: 1;
   }

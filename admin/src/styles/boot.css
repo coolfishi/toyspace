@@ -111,7 +111,7 @@
   background: repeating-linear-gradient(var(--panel) 0 calc(var(--row) - 1px), var(--line) 0 var(--row));
 }
 
-@media (max-width: 1260px) {
+@media (max-width: 78.75em) {
   .boot-list i {
     --row: 64px;
   }
@@ -151,7 +151,7 @@
   height: 367px;
 }
 
-@media (min-width: 1261px) {
+@media (min-width: 78.8125em) {
   .boot-main .boot-blocks {
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -176,7 +176,7 @@
 }
 
 /* 平板和手机：侧栏收成顶栏，标题写在顶栏里 */
-@media (max-width: 1000px) {
+@media (max-width: 62.5em) {
   .signed-in .boot {
     padding-left: 0;
   }
@@ -206,13 +206,13 @@
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 50em) {
   .boot-cards:not(.boot-blocks) i {
     height: 161px;
   }
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .boot-main h1 {
     padding-left: 0;
   }
@@ -244,7 +244,7 @@
 }
 
 /* 手机竖屏底部标签栏的位置 */
-@media (max-width: 720px) and (orientation: portrait) {
+@media (max-width: 45em) and (orientation: portrait) {
   .signed-in .boot::after {
     content: '';
     position: fixed;
@@ -255,7 +255,7 @@
   }
 }
 
-@media (max-height: 500px) and (max-width: 1000px) {
+@media (max-height: 500px) and (max-width: 62.5em) {
   .signed-in .boot-side {
     height: 48px;
   }

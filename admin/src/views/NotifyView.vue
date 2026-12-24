@@ -333,7 +333,7 @@ useQueryChange(() => {
 
 <style scoped>
 /* 平板上单独一行：待办数出来后标签会变宽，不让它临时掉下去 */
-@media (max-width: 1000px) {
+@media (max-width: 62.5em) {
   .about {
     flex-basis: 100%;
   }
