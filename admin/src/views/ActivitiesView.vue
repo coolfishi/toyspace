@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { api, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
+import { api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
@@ -50,15 +50,17 @@ const plans: Record<string, { label: string; hint: string; placeholder: string }
   ZK: { label: '折扣', hint: '0 到 1 之间，0.8 表示八折', placeholder: '0.8' },
   N: { label: 'N 元购', hint: '直接按这个价格成交', placeholder: '9.9' },
 }
+/** 规则里的金额原样写，只给上千的加逗号 */
+const yuan = (v: string) => v.trim().replace(/^\d+/, (n) => fmtCount(Number(n)))
 function describe(plan: string | null, expr: string | null) {
   if (!plan || !expr) return '—'
-  if (plan === 'ZJ') return `直减 ¥${expr}`
+  if (plan === 'ZJ') return `直减 ¥${yuan(expr)}`
   if (plan === 'MJ') {
     const [x, y] = expr.split(',')
-    return `满 ¥${x} 减 ¥${y}`
+    return `满 ¥${yuan(x)} 减 ¥${yuan(y ?? '')}`
   }
   if (plan === 'ZK') return `${Number((Number(expr) * 10).toFixed(2))} 折`
-  if (plan === 'N') return `${expr} 元购`
+  if (plan === 'N') return `${yuan(expr)} 元购`
   return expr
 }
 
@@ -430,9 +432,9 @@ useDrafts(load, () => {
               <Badge class="feed-end" :tone="activityView(a, now).tone" :label="activityView(a, now).label" />
               <span class="feed-line"><b>{{ describe(a.market_plan, a.market_expr) }}</b><span>{{ a.target }} 人团，限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</span></span>
               <span class="feed-meta num">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}<span v-if="activityView(a, now).when" class="when" :class="{ soon: activityView(a, now).soon }">{{ activityView(a, now).when }}</span></span>
-              <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ a.sku_count }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
+              <span class="feed-meta"><span v-if="activityProblem(a, now)" class="problem">{{ activityProblem(a, now) }}</span><template v-else>{{ fmtCount(a.sku_count) }} 件商品<template v-if="!a.team_count">，还没有队伍</template></template></span>
             </button>
-            <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" class="act-teams">{{ a.team_count }} 支队伍</RouterLink>
+            <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" class="act-teams">{{ fmtCount(a.team_count) }} 支队伍</RouterLink>
             <button v-else-if="canBind(a)" type="button" class="act-teams" aria-haspopup="dialog" @click="bindTo(a)">选商品</button>
           </li>
         </ul>
@@ -466,8 +468,8 @@ useDrafts(load, () => {
                 <small>至 {{ fmtShortTime(a.end_time) }}</small>
               </td>
               <td>
-                {{ a.sku_count }} 件商品
-                <small><RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{ a.team_count }} 支队伍</RouterLink><template v-else>没有队伍</template></small>
+                {{ fmtCount(a.sku_count) }} 件商品
+                <small><RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{ fmtCount(a.team_count) }} 支队伍</RouterLink><template v-else>没有队伍</template></small>
               </td>
               <td>
                 <button v-if="canBind(a)" type="button" class="btn btn-link" @click="bindTo(a)">选商品</button>
@@ -513,9 +515,9 @@ useDrafts(load, () => {
                 <span class="muted">{{ fmtShortTime(a.start_time) }} 至 {{ fmtShortTime(a.end_time) }}</span>
                 <span v-if="aside(a)" class="sub when" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }">{{ aside(a) }}</span>
               </td>
-              <td class="num">{{ a.sku_count }} /
+              <td class="num">{{ fmtCount(a.sku_count) }} /
                 <RouterLink v-if="a.team_count" :to="{ path: '/teams', query: { keyword: String(a.activity_id) } }" title="查看这个活动的队伍">{{
-                  a.team_count
+                  fmtCount(a.team_count)
                 }}</RouterLink>
                 <template v-else>0</template></td>
               <td>
@@ -550,7 +552,7 @@ useDrafts(load, () => {
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editDiscount(d)">
               <strong class="feed-title">{{ d.discount_name }}</strong>
               <b class="feed-end">{{ describe(d.market_plan, d.market_expr) }}</b>
-              <span class="feed-meta">{{ d.activity_count ? `${d.activity_count} 个活动在用` : '没有活动在用' }}<span v-if="d.discount_desc">{{ d.discount_desc }}</span></span>
+              <span class="feed-meta">{{ d.activity_count ? `${fmtCount(d.activity_count)} 个活动在用` : '没有活动在用' }}<span v-if="d.discount_desc">{{ d.discount_desc }}</span></span>
             </button>
           </li>
         </ul>
@@ -572,7 +574,7 @@ useDrafts(load, () => {
                 <small v-if="d.discount_desc">{{ d.discount_desc }}</small>
               </td>
               <td>{{ describe(d.market_plan, d.market_expr) }}</td>
-              <td>{{ d.activity_count ? `${d.activity_count} 个活动` : '没有活动' }}</td>
+              <td>{{ d.activity_count ? `${fmtCount(d.activity_count)} 个活动` : '没有活动' }}</td>
               <td>
                 <button type="button" class="btn btn-link" @click="editDiscount(d)">编辑</button>
                 <button
@@ -892,5 +894,10 @@ useDrafts(load, () => {
 .problem {
   color: var(--warn);
   font-weight: 700;
+}
+/* 规则很长时，人数和时限整句换到下一行 */
+.feed-line {
+  flex-wrap: wrap;
+  gap: 0 10px;
 }
 </style>

@@ -26,7 +26,7 @@ import { useToastStore } from '@/stores/toast'
 import { recall, remember, rememberPrice } from '@/utils/pageCache'
 import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
-import { endsSoon, characterName, formatCountdown, formatPrice } from '@/utils/format'
+import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } from '@/utils/format'
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
 import { foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
@@ -609,7 +609,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="inviteTeam ? inviteTeam.lockCount : 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
           <p class="stats">
-            <template v-if="market.stats.teamCount">已开团 {{ market.stats.teamCount }} 个，参团 {{ market.stats.userCount }} 人</template>
+            <template v-if="market.stats.teamCount">已开团 {{ groupDigits(market.stats.teamCount) }} 个，参团 {{ groupDigits(market.stats.userCount) }} 人</template>
             <template v-else>来当这件手办的第一个团长。</template>
             <span v-if="!isLive" class="demo-tag">演示数据</span>
           </p>

@@ -1,6 +1,6 @@
 import type { Tone } from '@/orderStatus'
 import { remainText } from '@/teamStatus'
-import { toLocalInput } from '@/api'
+import { fmtCount, toLocalInput } from '@/api'
 
 export interface ActivityLike {
   status: number
@@ -46,7 +46,7 @@ export function activityProblem(a: ActivityLike & { sku_count: number }, now: nu
   if (v.live) return a.sku_count ? '' : '没绑商品，买家看不到'
   // 还没开始的，到时间自然能拼
   if (v.when && !v.over) return ''
-  return a.sku_count ? `${a.sku_count} 件商品${hasPrice(a) ? '只能单独买' : '买不了'}` : ''
+  return a.sku_count ? `${fmtCount(a.sku_count)} 件商品${hasPrice(a) ? '只能单独买' : '买不了'}` : ''
 }
 
 /** 商品列表里：现在不能拼团，写为什么、买家还能不能单独买；能拼就是空 */
@@ -117,7 +117,7 @@ export function formConflict(a: ActivityLike, now: number): { text: string; fix:
 export function stopImpact(before: ActivityLike & { sku_count: number }, after: ActivityLike, teams: number | null, now: number): string {
   if (!activityView(before, now).live || activityView(after, now).live) return ''
   return [
-    before.sku_count ? `绑着的 ${before.sku_count} 件商品${hasPrice(after) ? '只能单独买' : '买家买不了'}。` : '',
+    before.sku_count ? `绑着的 ${fmtCount(before.sku_count)} 件商品${hasPrice(after) ? '只能单独买' : '买家买不了'}。` : '',
     teams === 0 ? '' : `${teams === null ? '还在拼的团' : `还在拼的 ${teams} 个团`}没人能再加入，到期没凑齐会退款。`,
   ].join('')
 }

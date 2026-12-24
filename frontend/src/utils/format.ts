@@ -3,7 +3,9 @@ import type { Order, Product } from '@/types'
 /** 整数不带小数，否则两位小数；先取到分，去掉相减留下的误差 */
 export function formatPrice(value: number): string {
   const cents = Number(value.toFixed(2))
-  return Number.isInteger(cents) ? String(cents) : cents.toFixed(2)
+  const [yuan, fen] = (Number.isInteger(cents) ? String(cents) : cents.toFixed(2)).split('.')
+  // 上千的每三位加逗号，一眼看出量级
+  return groupDigits(yuan) + (fen ? `.${fen}` : '')
 }
 
 /** 商品名去掉系列前缀后的角色名，例如“POP UP PARADE 五条悟” → “五条悟” */
@@ -94,4 +96,8 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
 
 export function canRefund(order: Order): boolean {
   return order.status === 'PAY_WAIT' || order.status === 'CREATE' || order.status === 'PAY_SUCCESS' || order.status === 'DEAL_DONE'
+}
+
+export function groupDigits(n: number | string): string {
+  return String(n).replace(/\B(?=(\d{3})+$)/g, ',')
 }

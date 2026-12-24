@@ -3,6 +3,7 @@
  * 只说后台确实会做的事；拿不准的写清去哪里看。
  */
 import { resendMode } from '@/notifyStatus'
+import { fmtMoney } from '@/api'
 import { refundReason } from '@/orderStatus'
 import { callbackLost, relatedNotifies, STUCK_MS, waitingSince, type TraceNotify, type TraceOrder, type TraceTeam } from './timeline'
 
@@ -25,7 +26,7 @@ function day(v: string) {
 }
 
 export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date()): Advice {
-  const money = `¥${Number(order.pay_amount).toFixed(2)}`
+  const money = fmtMoney(order.pay_amount)
   const group = Number(order.market_type) === 1
   const end = team ? new Date(team.valid_end_time).getTime() : NaN
   const over = end <= now.getTime()

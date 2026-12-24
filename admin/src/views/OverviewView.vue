@@ -156,7 +156,7 @@ onMounted(load)
       <RouterLink to="/products">去新增商品</RouterLink>
     </div>
     <div v-else-if="plan?.none" class="alert warn" role="note">
-      现在没有生效中的活动，{{ plan.dead >= data.skuCount ? '商城里什么都买不了' : plan.dead ? `有 ${plan.dead} 件商品买不了，其余的只能单独买` : '买家只能单独购买' }}{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
+      现在没有生效中的活动，{{ plan.dead >= data.skuCount ? '商城里什么都买不了' : plan.dead ? `有 ${fmtCount(plan.dead)} 件商品买不了，其余的只能单独买` : '买家只能单独购买' }}{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
       <RouterLink to="/activities">去拼团活动看看</RouterLink>
     </div>
 

@@ -988,6 +988,8 @@ b.feed-end {
 .feed-sub,
 .feed-line {
   min-width: 0;
+  /* 一长串没有空格的英文名也要能折行 */
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
 }
 
