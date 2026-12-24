@@ -20,7 +20,7 @@ import { pickKeyword } from '@/trace/advice'
 import { longestWaitFirst, orderStatuses, orderView } from '@/orderStatus'
 import { MAX_PAGE } from '@/teamStatus'
 import { useTodoCounts } from '@/todoCounts'
-import { needsTeam, orderWait, type WaitTeam } from '@/orderWait'
+import { about, needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
 interface Order {
   order_id: string
@@ -125,6 +125,13 @@ function search() {
 /** 队伍还在查：先占住那行字的位置，查到了后面的行不会往下跳 */
 const awaited = (o: Order) => needsTeam(o) && asking.has(o.team_id!) && !teams.value[o.team_id!]
 const FILLER = '还差 1 人付款'
+/** 还没退出去的：付款多久了，一眼看出谁等得最久 */
+const owedFor = (o: Order) => (o.status === 'WAIT_REFUND' ? about(o.pay_time, now.value) : '')
+/** 手机上一行写全：在等什么、为什么关闭，退款的带上付款多久了 */
+function whyNote(o: Order) {
+  const note = wait(o)?.text || orderView(o).note
+  return owedFor(o) ? [note, `付款已 ${owedFor(o)}`].filter(Boolean).join('，') : note
+}
 /** 状态下面那行小字：在等什么、为什么关闭；退款没有别的原因就写什么时候退的 */
 function stateNote(o: Order) {
   const note = wait(o)?.text || orderView(o).note
@@ -197,9 +204,9 @@ useQueryChange(() => {
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
               <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}</span>
-              <Badge class="feed-state" :tone="orderView(o).tone" :label="orderView(o).label" />
+              <Badge class="feed-state" :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <!-- 在等什么、为什么关闭，单独一行写全 -->
-              <span v-if="wait(o)?.text || orderView(o).note" class="feed-sub why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span>
+              <span v-if="whyNote(o)" class="feed-sub why" :class="{ alert: wait(o)?.alert }">{{ whyNote(o) }}</span>
               <span v-else-if="awaited(o)" class="feed-sub why hold" aria-hidden="true">{{ FILLER }}</span>
               <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
             </RouterLink>
@@ -239,13 +246,13 @@ useQueryChange(() => {
               <small v-if="Number(o.total_amount) !== Number(o.pay_amount)">原价 {{ fmtMoney(o.total_amount) }}</small>
             </td>
             <td>
-              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
+              <Badge :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <small v-if="stateNote(o)" class="note" :class="{ alert: wait(o)?.alert }">{{ stateNote(o) }}</small>
               <small v-else-if="awaited(o)" class="note hold" aria-hidden="true">{{ FILLER }}</small>
             </td>
             <td>
               {{ fmtShortTime(o.order_time) }}
-              <small>{{ o.pay_time ? `${fmtShortTime(o.pay_time)} 付款` : '未付款' }}</small>
+              <small>{{ owedFor(o) ? `付款已 ${owedFor(o)}` : o.pay_time ? `${fmtShortTime(o.pay_time)} 付款` : '未付款' }}</small>
             </td>
             <td>
               <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
@@ -289,12 +296,12 @@ useQueryChange(() => {
               <span v-else-if="awaited(o)" class="sub on-card hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
             <td>
-              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
+              <Badge :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <span v-if="stateNote(o)" class="sub off-card note" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
               <span v-else-if="awaited(o)" class="sub off-card note hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
-            <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>
+            <td class="muted">{{ fmtShortTime(o.pay_time) }}<span v-if="owedFor(o)" class="sub">已 {{ owedFor(o) }}</span></td>
             <td>
               <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
             </td>
