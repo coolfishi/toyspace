@@ -158,6 +158,12 @@ export function findProduct(id: string): Product | undefined {
   return products.find((p) => p.id === id)
 }
 
+/** 链接里的编号大小写不对，或从聊天里连着后面的话一起复制了：“nr-02”“NR-02，快来”都认得出 */
+export function guessProduct(raw: string): Product | undefined {
+  const text = raw.trim().toUpperCase()
+  return products.find((p) => text.startsWith(p.id) && !/[\w-]/.test(text.charAt(p.id.length)))
+}
+
 export function filterProducts(list: Product[], query: string, category: CategoryId | 'all'): Product[] {
   // 空格隔开的几个词都要对上，先后不论：“五条悟 pop”也找得到
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)

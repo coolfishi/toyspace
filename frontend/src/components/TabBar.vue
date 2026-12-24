@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { findProduct } from '@/data/products'
 import { useOrderBadgeStore } from '@/stores/orderBadge'
 
 const route = useRoute()
 const badge = useOrderBadgeStore()
+
+// 商品页底部是购买栏，不显示标签栏；商品不存在时没有购买栏，照常显示
+const hidden = computed(() => route.path.startsWith('/products/') && !!findProduct(String(route.params.goodsId)))
 
 // 首页里“拼团”区滚到屏幕中间时高亮拼团，跟着滚动走，而不是只看地址
 const inTeams = ref(false)
@@ -52,8 +56,8 @@ function again(hash: string) {
 </script>
 
 <template>
-  <!-- 手机底部标签栏；商品页底部是购买栏，不显示这里 -->
-  <nav v-if="!route.path.startsWith('/products/')" class="tabbar" :class="{ typing }" aria-label="底部导航">
+  <!-- 手机底部标签栏 -->
+  <nav v-if="!hidden" class="tabbar" :class="{ typing }" aria-label="底部导航">
     <RouterLink to="/" class="tab" :class="{ on: current === 'home' }" @click="again('')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z" /><path d="M9.5 20v-5.5h5V20" /></svg>
       首页

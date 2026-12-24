@@ -437,7 +437,7 @@ useFreshOnReturn(() => {
 watch(
   () => product.value?.name,
   (name) => {
-    if (name) document.title = `${name} | 玩集 TOYSPACE`
+    document.title = `${name ?? '没有这件商品'} | 玩集 TOYSPACE`
   },
   { immediate: true },
 )
@@ -470,7 +470,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 </script>
 
 <template>
-  <NotFoundView v-if="!product" title="没有找到这件商品" />
+  <NotFoundView v-if="!product" missing="product" :invited="!!invitedId" />
 
   <article v-else class="container detail" :class="{ 'has-bar': purchasability.ok }">
     <nav class="crumbs" aria-label="当前位置">
