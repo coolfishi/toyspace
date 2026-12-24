@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { reactive, ref, watch } from 'vue'
 import type { ProductImage } from '@/types'
 import ImageViewer from './ImageViewer.vue'
 
@@ -7,6 +7,19 @@ const props = defineProps<{ images: ProductImage[] }>()
 const current = ref(0)
 const track = ref<HTMLElement | null>(null)
 const viewer = ref<InstanceType<typeof ImageViewer> | null>(null)
+
+/** 每张照片到了没有。没出来的由 utils/brokenImage 自动再试两次，这里只负责说明和让人手动重试 */
+const states = reactive(new Map<string, 'ok' | 'failed'>())
+function onLoad(e: Event, src: string) {
+  // 出错后会先换成一张透明小图，那次不算
+  if (!(e.target as HTMLImageElement).src.startsWith('data:')) states.set(src, 'ok')
+}
+function retry() {
+  const src = props.images[current.value].src
+  const img = track.value?.children[current.value] as HTMLImageElement | undefined
+  states.delete(src)
+  if (img) img.src = src
+}
 
 // 图片横向排成一条，手机直接左右滑，缩略图和方向键滚动到对应位置
 function go(i: number) {
@@ -65,11 +78,15 @@ function onKeydown(e: KeyboardEvent) {
           :alt="img.alt"
           :style="{ backgroundImage: img.preview }"
           :aria-hidden="i !== current"
-          width="550"
-          height="800"
+          :width="img.width"
+          :height="img.height"
           :fetchpriority="i === 0 ? 'high' : 'low'"
+          @load="onLoad($event, img.src)"
+          @error="states.set(img.src, 'failed')"
         />
       </div>
+      <button v-if="states.get(images[current]?.src) === 'failed'" type="button" class="img-wait" @click="retry">照片没有加载出来<b>重试</b></button>
+      <p v-else-if="!states.has(images[current]?.src)" :key="current" class="img-wait" role="status"><span class="spinner" aria-hidden="true" />正在加载照片</p>
       <button type="button" class="full" @click="viewer?.open(current)">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" /></svg>
         看全图
@@ -353,8 +370,8 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
-/* 小手机又把字号调到两倍：角度名让开，不压住“看全图” */
-@media (max-width: 11em) {
+/* 小手机又把字号调大：角度名让开，不压住“看全图” */
+@media (max-width: 11em), (max-width: 14em) and (max-width: 350px) {
   .face {
     display: none;
   }

@@ -18,12 +18,17 @@ export function artPreview(name: string): string {
 }
 
 const labels = ['正面', '侧面', '特写']
+/** 照片原高一般是 800，只有这张不一样 */
+const tall: Record<string, number> = { 'NR-02-3': 820 }
+
 const images = (id: string, name: string) =>
   labels.map((label, i) => ({
     src: asset(`art/${id}-${i + 1}.webp`),
     alt: `${name}${label}图`,
     label,
     preview: artPreview(`${id}-${i + 1}`),
+    width: id.startsWith('JJ') ? 570 : 550,
+    height: tall[`${id}-${i + 1}`] ?? 800,
   }))
 
 /** 图片与角色版权归原权利人，本站为演示项目，不是官方或授权销售渠道 */

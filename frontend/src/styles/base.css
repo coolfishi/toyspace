@@ -518,3 +518,53 @@ html {
     break-inside: avoid;
   }
 }
+
+/* 盖在照片小样中间的说明：等了一秒多才出现，网络快的时候不闪 */
+.img-wait {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(5, 7, 28, 0.78);
+  color: #fff;
+  font-size: min(var(--t-sm), 20px);
+  transform: translate(-50%, -50%);
+}
+
+p.img-wait,
+span.img-wait {
+  pointer-events: none;
+  animation: img-wait 0.2s 1.2s both;
+}
+
+button.img-wait {
+  cursor: pointer;
+}
+
+.img-wait b {
+  color: var(--sticker);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.img-wait:focus-visible {
+  outline: 3px solid var(--sticker);
+  outline-offset: 2px;
+}
+
+@keyframes img-wait {
+  from {
+    opacity: 0;
+  }
+}

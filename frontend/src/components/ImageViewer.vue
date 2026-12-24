@@ -22,6 +22,7 @@ const dragging = ref(false)
 /** 没加载出来的图，和重新加载的次数（换一个 key 就会重新请求） */
 const failed = reactive(new Set<string>())
 const round = ref(0)
+const loaded = reactive(new Set<string>())
 function reload() {
   failed.clear()
   round.value++
@@ -189,19 +190,23 @@ function onKeydown(e: KeyboardEvent) {
             <p>这张照片没有加载出来</p>
             <button type="button" class="btn btn-secondary" @click="reload">重新加载</button>
           </div>
+          <span v-else-if="!loaded.has(img.src)" :key="`wait-${round}`" class="img-wait" role="status"><span class="spinner" aria-hidden="true" />正在加载照片</span>
           <img
-            v-else
+            v-if="!failed.has(img.src)"
             :key="round"
             :src="img.src"
             :alt="img.alt"
             :style="{
               backgroundImage: img.preview,
+              '--ratio': img.width / img.height,
+              aspectRatio: `${img.width} / ${img.height}`,
               transform: i === current && zoomed ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.scale})` : undefined,
             }"
-            width="550"
-            height="800"
+            :width="img.width"
+            :height="img.height"
             draggable="false"
             data-own-error
+            @load="loaded.add(img.src)"
             @error="failed.add(img.src)"
           />
         </div>
@@ -295,6 +300,7 @@ function onKeydown(e: KeyboardEvent) {
   flex: 0 0 100%;
   display: grid;
   place-items: center;
+  position: relative;
   padding: 60px 0 calc(60px + env(safe-area-inset-bottom));
   scroll-snap-align: start;
   scroll-snap-stop: always;
@@ -310,9 +316,8 @@ function onKeydown(e: KeyboardEvent) {
 /* 照片原高 800，不放大到发糊；没到之前先显示模糊小样 */
 .slide img {
   --room: calc(100vh - 120px - env(safe-area-inset-bottom));
-  width: min(100%, 580px, calc(var(--room) * 0.6875));
+  width: min(100%, 580px, calc(var(--room) * var(--ratio, 0.6875)));
   height: auto;
-  aspect-ratio: auto 550 / 800;
   background: center / cover;
   border-radius: 10px;
   cursor: zoom-in;
