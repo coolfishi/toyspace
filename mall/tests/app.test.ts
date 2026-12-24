@@ -118,7 +118,7 @@ describe('扫码后公众号的回复', () => {
   async function scan(event: string, bound: boolean, uploaded = true) {
     const { app } = build(
       { wechat: { appId: 'a', appSecret: 'b', token: 'tk' } },
-      { createTicket: async () => 't', bindScene: async () => bound, checkScene: async () => null, thumbUrl: (k) => (uploaded ? `https://mmbiz.qpic.cn/${k}` : null) },
+      { createTicket: async () => 't', bindScene: async () => bound, checkScene: async () => null, loginImage: (n) => (uploaded ? `media-${n}` : null) },
     )
     const signature = createHash('sha1').update(['tk', '1', '2'].sort().join('')).digest('hex')
     const key = event === 'subscribe' ? 'qrscene_ABC' : 'ABC'
@@ -134,15 +134,14 @@ describe('扫码后公众号的回复', () => {
   it.each([
     ['subscribe', 'welcome', '欢迎来到玩集'],
     ['SCAN', 'back', '欢迎回来'],
-  ])('%s 登录成功回链接卡片，小图没传好时用站点图标', async (event, kind, title) => {
-    const xml = await scan(event, true)
-    expect(xml).toMatchObject({ ToUserName: 'oUser', FromUserName: 'gh_1', MsgType: 'news', ArticleCount: 1 })
-    expect(xml.Articles.item).toMatchObject({ PicUrl: `https://mmbiz.qpic.cn/${kind}`, Url: 'https://shop.example.com/' })
-    expect(xml.Articles.item.Title).toContain(title)
-    expect((await scan(event, true, false)).Articles.item.PicUrl).toBe('https://shop.example.com/apple-touch-icon.png')
+  ])('%s 登录成功回图片，图片没传好时回文字', async (event, name, words) => {
+    expect(await scan(event, true)).toMatchObject({ ToUserName: 'oUser', FromUserName: 'gh_1', MsgType: 'image', Image: { MediaId: `media-${name}` } })
+    const text = await scan(event, true, false)
+    expect(text.MsgType).toBe('text')
+    expect(text.Content).toContain(words)
   })
 
-  it('二维码失效回文字，不发成功卡片', async () => {
+  it('二维码失效回文字，不发成功图片', async () => {
     const xml = await scan('SCAN', false)
     expect(xml.MsgType).toBe('text')
     expect(xml.Content).toContain('已失效')

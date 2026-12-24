@@ -13,8 +13,11 @@ export interface WechatConfig {
 
 const API = 'https://api.weixin.qq.com'
 const SCENE_TTL_SECONDS = 300
+/** 微信的临时素材 3 天后失效：满 2 天就换新的，换不成时旧的最多用到差 1 小时满 3 天 */
+const MEDIA_REFRESH_MS = 48 * 3600_000
+const MEDIA_LIFE_MS = 71 * 3600_000
 /** 上传失败后隔一会儿再试，不占用每天的接口次数 */
-const UPLOAD_RETRY_MS = 10 * 60_000
+const MEDIA_RETRY_MS = 10 * 60_000
 
 export function checkSignature(token: string, q: { signature?: string; timestamp?: string; nonce?: string }): boolean {
   if (!q.signature || !q.timestamp || !q.nonce) return false
@@ -61,38 +64,25 @@ export function textReply(to: string, from: string, content: string, now = Date.
   return reply(to, from, 'text', `<Content>${cdata(content)}</Content>`, now)
 }
 
-export interface LinkCard {
-  title: string
-  description: string
-  picUrl: string
-  url: string
+/** 图片消息。图片要先传到微信换成 mediaId，见 createWechatService 的 refreshImages */
+export function imageReply(to: string, from: string, mediaId: string, now = Date.now()): string {
+  return reply(to, from, 'image', `<Image><MediaId>${cdata(mediaId)}</MediaId></Image>`, now)
 }
 
-/** 图文消息：微信显示成标题加右侧小方图的链接卡片，样式由微信决定，被动回复只能带一条 */
-export function cardReply(to: string, from: string, card: LinkCard, now = Date.now()): string {
-  const item = `<item><Title>${cdata(card.title)}</Title><Description>${cdata(card.description)}</Description><PicUrl>${cdata(card.picUrl)}</PicUrl><Url>${cdata(card.url)}</Url></item>`
-  return reply(to, from, 'news', `<ArticleCount>1</ArticleCount><Articles>${item}</Articles>`, now)
+export type LoginImage = 'welcome' | 'back'
+
+/** 图片还没传好时用文字代替 */
+export const LOGIN_TEXT: Record<LoginImage, string> = {
+  welcome: ['🎉 欢迎来到玩集 TOYSPACE', '', '你已登录成功。', '回到刚才的网页，就能接着开团、参团。'].join('\n'),
+  back: ['✅ 登录成功，欢迎回来', '', '回到刚才的网页，就能接着开团、参团。'].join('\n'),
 }
 
-/** welcome 是刚关注的人，back 是再次登录 */
-export type LoginKind = 'welcome' | 'back'
-
-/** 登录成功后公众号回的卡片。小图还没传到微信时，用站点自己的图标代替 */
-export function loginCard(baseUrl: string, kind: LoginKind, thumbUrl: string | null): LinkCard {
-  return {
-    title: kind === 'welcome' ? '欢迎来到玩集，你已登录成功' : '登录成功，欢迎回来',
-    description: '回到刚才的网页，就能接着开团、参团。',
-    picUrl: thumbUrl ?? `${baseUrl}/apple-touch-icon.png`,
-    url: `${baseUrl}/`,
-  }
-}
-
-/** 没登录成功用文字说清怎么办，不放卡片，免得看着像成功了 */
+/** 没登录成功用文字说清怎么办，不放图片，免得看着像成功了 */
 export const SCENE_INVALID_TEXT = ['⚠️ 这个二维码已失效', '', '每个二维码 5 分钟内有效，只能用一次。', '请回到网页刷新二维码，再扫一次。'].join('\n')
 
 export function createWechatService(config: WechatConfig, db: Pool) {
   let accessToken: { value: string; expiresAt: number } | null = null
-  const thumbs = new Map<LoginKind, string>()
+  const images = new Map<LoginImage, { mediaId: string; at: number }>()
   let retryAt = 0
 
   async function getAccessToken(): Promise<string> {
@@ -109,38 +99,41 @@ export function createWechatService(config: WechatConfig, db: Pool) {
     return accessToken.value
   }
 
-  async function uploadThumb(kind: LoginKind): Promise<string> {
-    const file = await readFile(new URL(`../assets/login-${kind}.jpg`, import.meta.url))
+  async function uploadImage(name: LoginImage): Promise<string> {
+    const file = await readFile(new URL(`../assets/login-${name}.jpg`, import.meta.url))
     const token = await getAccessToken()
     const body = new FormData()
-    body.append('media', new Blob([new Uint8Array(file)], { type: 'image/jpeg' }), `login-${kind}.jpg`)
+    body.append('media', new Blob([new Uint8Array(file)], { type: 'image/jpeg' }), `login-${name}.jpg`)
     const res = (await (
-      await fetch(`${API}/cgi-bin/media/uploadimg?access_token=${token}`, { method: 'POST', body, signal: AbortSignal.timeout(15_000) })
-    ).json()) as { url?: string; errcode?: number; errmsg?: string }
-    if (!res.url) {
+      await fetch(`${API}/cgi-bin/media/upload?access_token=${token}&type=image`, { method: 'POST', body, signal: AbortSignal.timeout(15_000) })
+    ).json()) as { media_id?: string; errcode?: number; errmsg?: string }
+    if (!res.media_id) {
       if (res.errcode === 40001 || res.errcode === 42001) accessToken = null
-      throw new Error(`上传卡片小图失败：${res.errcode} ${res.errmsg}`)
+      throw new Error(`上传登录图片失败：${res.errcode} ${res.errmsg}`)
     }
-    return res.url.replace(/^http:/, 'https:')
+    return res.media_id
   }
 
   return {
-    /** 提前把卡片小图存到微信图床，由定时任务调用；扫码时微信只等 5 秒，不能现传。传成一次就一直能用 */
-    async uploadThumbs(): Promise<void> {
+    /** 提前把登录图片传到微信，由定时任务调用；扫码时微信只等 5 秒，不能现传 */
+    async refreshImages(): Promise<void> {
       if (Date.now() < retryAt) return
       try {
-        for (const kind of ['welcome', 'back'] as const) {
-          if (!thumbs.has(kind)) thumbs.set(kind, await uploadThumb(kind))
+        for (const name of ['welcome', 'back'] as const) {
+          const cur = images.get(name)
+          if (cur && Date.now() - cur.at < MEDIA_REFRESH_MS) continue
+          images.set(name, { mediaId: await uploadImage(name), at: Date.now() })
         }
       } catch (e) {
-        retryAt = Date.now() + UPLOAD_RETRY_MS
+        retryAt = Date.now() + MEDIA_RETRY_MS
         throw e
       }
     },
 
-    /** 没传好时返回 null */
-    thumbUrl(kind: LoginKind): string | null {
-      return thumbs.get(kind) ?? null
+    /** 可用的图片素材；没有时返回 null，改发文字 */
+    loginImage(name: LoginImage): string | null {
+      const cur = images.get(name)
+      return cur && Date.now() - cur.at < MEDIA_LIFE_MS ? cur.mediaId : null
     },
 
     async createTicket(sceneStr: string): Promise<string> {
