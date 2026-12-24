@@ -40,6 +40,17 @@ export function doneText(item: SwitchItem, value: string): string {
   return n ? `${item.label}已保存，现在有 ${n} 个渠道` : `${item.label}已清空`
 }
 
+/** 保存过却还没变成新值的那几项 */
+export function notApplied(list: Pick<SwitchItem, 'key' | 'value'>[], wanted: Record<string, string>): string[] {
+  return list.filter((i) => i.key in wanted && (i.value ?? '') !== wanted[i.key]).map((i) => i.key)
+}
+
+/** 核对几次还是旧值：说清现在实际是什么 */
+export function notAppliedText(item: SwitchItem): string {
+  const now = item.kind === 'switch' ? (item.value === item.on ? '开启' : '关闭') : item.kind === 'range' ? (item.value ? `${item.value}%` : '未设置') : item.value || '空'
+  return `${item.label}没有生效，现在仍是${/^[\dA-Za-z]/.test(now) ? ' ' : ''}${now}。请再改一次，还不行就检查拼团服务`
+}
+
 export interface Ask {
   title: string
   action: string

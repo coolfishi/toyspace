@@ -6,7 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { useLoader } from '@/loader'
-import { buyerImpact, confirmFor, doneText, guardOff, parseChannels, type Ask } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
 
 interface Item {
@@ -72,22 +72,36 @@ function take(list: Item[]) {
 const { loading, error, load } = useLoader(
   () => api<Item[]>('/dcc'),
   (list) => {
-    if (!saving.value) take(list)
+    // 还在核对刚保存的，先不换回旧值
+    if (!saving.value && !Object.keys(checking.value).length) take(list)
   },
 )
 
 let timer = 0
-/** 保存后在后台核对一次；读不到就保持刚保存的样子，不把整页换成错误提示 */
-function recheck() {
+/** 刚保存、还没核对到新值的 */
+const checking = ref<Record<string, string>>({})
+/** 下发要一点时间，隔一会儿再看一次；最后一次还没变就明说，不让开关悄悄跳回去 */
+const CHECK_AFTER = [600, 1500, 3000]
+/** 保存后在后台核对；读不到就保持刚保存的样子，不把整页换成错误提示 */
+function recheck(turn = 0) {
   clearTimeout(timer)
   timer = window.setTimeout(async () => {
+    let list: Item[] | undefined
     try {
-      const list = await api<Item[]>('/dcc')
-      if (!saving.value) take(list)
+      list = await api<Item[]>('/dcc')
     } catch {
-      /* 下次进入页面会重新读 */
+      /* 读不到就等下一次 */
     }
-  }, 600)
+    // 正在保存别的：那边存完会一起核对
+    if (saving.value) return
+    const late = list ? notApplied(list, checking.value) : Object.keys(checking.value)
+    const last = turn === CHECK_AFTER.length - 1
+    if (late.length && !last) return recheck(turn + 1)
+    checking.value = {}
+    if (!list) return toast('改动已保存，但没能核对是否生效，请刷新看看', 'error')
+    take(list)
+    for (const i of list.filter((x) => late.includes(x.key))) toast(notAppliedText(i), 'error')
+  }, CHECK_AFTER[turn])
 }
 onBeforeUnmount(() => clearTimeout(timer))
 
@@ -116,6 +130,7 @@ async function apply(item: Item, value: string) {
     // 配置通过消息下发，先显示新值，稍等再核对
     item.value = value
     drafts.value[item.key] = value
+    checking.value[item.key] = value
     recheck()
   } catch (e) {
     const why = e instanceof Error ? e.message : '更新失败'
@@ -125,6 +140,8 @@ async function apply(item: Item, value: string) {
     else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error')
   } finally {
     saving.value = null
+    // 这次没存成，前一项的核对被打断过，接着核对
+    if (Object.keys(checking.value).length) recheck()
   }
 }
 
