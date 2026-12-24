@@ -521,6 +521,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </button>
     </div>
 
+    <div class="columns">
     <div class="top">
       <!-- 左侧做成一个大手办盒：作品色条 + 开窗图集 -->
       <div class="box" :class="product.category">
@@ -703,6 +704,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         </div>
       </div>
     </section>
+    </div>
 
     <section class="block others" aria-labelledby="others-title">
       <h2 id="others-title">货架上还有</h2>
@@ -914,6 +916,36 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   align-items: start;
 }
 
+/* 平板和横屏手机上图片矮、右栏高，左边会空一大块。改成两栏各排各的：
+   图片下面直接接设计介绍，队伍下面接盒背说明 */
+@media (min-width: 721px) and (max-width: 1279px), (min-width: 561px) and (max-width: 1279px) and (orientation: landscape) {
+  .columns {
+    --gap: clamp(28px, 4vw, 56px);
+    --left: calc((100% - var(--gap)) * 0.535);
+    display: flow-root;
+  }
+  .columns > .top,
+  .columns > .about {
+    display: contents;
+  }
+  .box,
+  .about-body {
+    float: left;
+    clear: left;
+    width: var(--left);
+  }
+  .info,
+  .box-back {
+    float: right;
+    clear: right;
+    width: calc(100% - var(--gap) - var(--left));
+  }
+  .about-body,
+  .box-back {
+    margin-top: 48px;
+  }
+}
+
 /* 大显示器：照片原图宽 570，盒子不再跟着变宽，多出来的给右栏 */
 @media (min-width: 1700px) {
   .top {
@@ -1094,14 +1126,9 @@ h1 {
 
 .ghost .g-price {
   width: 150px;
-  height: 41px;
+  /* 跟价格的字号（PriceTag 的 lg）一起变 */
+  height: calc(clamp(2.75rem, 5.4vw, 3.75rem) * 0.92);
   margin-block: 6px 8px;
-}
-
-@media (min-width: 721px) {
-  .ghost .g-price {
-    height: 55px;
-  }
 }
 
 .ghost .g-sub {
@@ -1453,11 +1480,9 @@ h1 {
   margin-left: 0;
 }
 
-/* 手机横屏保持左右两栏，不走这里 */
+/* 手机竖屏排成一栏；横屏保持左右两栏，不走这里 */
 @media (max-width: 720px) and (orientation: portrait), (max-width: 560px) {
-  .top {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .top,
   .about {
     grid-template-columns: minmax(0, 1fr);
   }
