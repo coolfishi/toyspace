@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { isMac, isSearchKey, searchKeyLabel } from '@/searchKey'
 
 /** 列表和链路页的搜索框：带清空；手机上查完收起键盘，露出结果 */
 defineProps<{ modelValue: string; label: string; placeholder: string; /** 只会输数字：弹数字键盘 */ digits?: boolean }>()
@@ -16,6 +17,16 @@ function done() {
   if (window.matchMedia('(pointer: coarse)').matches) field.value?.blur()
 }
 defineExpose({ done })
+
+/** 原来的内容选中，直接打字就换掉 */
+function onKey(e: KeyboardEvent) {
+  if (!isSearchKey(e)) return
+  e.preventDefault()
+  field.value?.focus()
+  field.value?.select()
+}
+onMounted(() => document.addEventListener('keydown', onKey))
+onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </script>
 
 <template>
@@ -34,8 +45,10 @@ defineExpose({ done })
       spellcheck="false"
       :placeholder="placeholder"
       :aria-label="label"
+      :aria-keyshortcuts="isMac() ? 'Meta+K' : 'Control+K'"
       @input="emit('update:modelValue', ($event.target as HTMLInputElement).value)"
     />
+    <kbd v-if="!modelValue" class="hint" aria-hidden="true">{{ searchKeyLabel() }}</kbd>
     <button v-if="modelValue" type="button" class="wipe" aria-label="清空搜索" @click="wipe">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" /></svg>
     </button>
@@ -70,6 +83,29 @@ svg {
   color: var(--graphite);
   transform: translateY(-50%);
   pointer-events: none;
+}
+/* 快捷键提示：只给用鼠标的电脑看，点进去就收起 */
+.hint {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--graphite);
+  font: 0.6875rem/1.5 var(--font-display);
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.input:focus ~ .hint {
+  display: none;
+}
+@media (max-width: 62.5em), (pointer: coarse) {
+  .hint {
+    display: none;
+  }
 }
 .wipe {
   position: absolute;
