@@ -88,7 +88,7 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
       return {
         label: '退款处理中',
         tone: 'refund',
-        note: order.closeReason?.includes('到期') ? '拼团到期没凑齐，正在原路退款' : '退款将原路退回，到账后状态自动更新',
+        note: order.closeReason?.includes('到期') ? '没凑齐，正在退款，一般几分钟退回' : '一般几分钟退回，这里会自动更新',
       }
     case 'CLOSE':
       if (isRefunded(order)) {

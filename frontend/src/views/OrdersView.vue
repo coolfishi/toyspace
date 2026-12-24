@@ -83,6 +83,7 @@ const loadingMore = ref(false)
 const loadError = ref('')
 const moreError = ref('')
 
+const isDemo = appConfig.mode === 'demo'
 const refundTarget = ref<Order | null>(null)
 const refunding = ref(false)
 const refundSlowly = useSlow(refunding)
@@ -207,6 +208,7 @@ function noteOf(o: Order) {
   // 还没开始退的，买家自己申请就能马上退
   if (refundSlow(o)) return o.status === 'PAY_SUCCESS' ? '自动退款比平时慢，可以点“申请退单”' : '退款比平时慢，还在继续处理'
   const note = orderStatusView(o, clock.value).note
+  if (isDemo && o.status === 'WAIT_REFUND') return note?.replace('几分钟', '几秒钟')
   // 演示站没有真的付过钱
   return isRefunded(o) && appConfig.mode === 'live' ? `${note?.replace(/，已原路退回$/, '')}，支付宝账单里可查` : note
 }
@@ -562,9 +564,9 @@ const refundIsCancel = computed(() => canceling(refundTarget.value))
 const refundTeamNote = computed(() => {
   const o = refundTarget.value
   if (!o?.team) return ''
-  if (o.status === 'DEAL_DONE' || o.team.state === 'done') return '已经成团，你退单不影响其他人。'
+  if (o.status === 'DEAL_DONE' || o.team.state === 'done') return '已经成团，不影响其他人。'
   if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : refundSlow(o) ? '拼团到期没凑齐，自动退款还没开始，申请后马上处理。' : '拼团到期没凑齐，不申请也会自动退款。'
-  return '你的拼团名额会让出来，要再参加得重新下单。'
+  return '名额会让出来，要再参加得重新下单。'
 })
 
 function thumbOf(order: Order) {
@@ -798,11 +800,23 @@ onMounted(async () => {
     >
       <template v-if="refundTarget">
         <GoodsStrip :image="thumbOf(refundTarget)" v-bind="titleOf(refundTarget)" :price="refundTarget.payAmount" />
-        <p class="dialog-note">
-          <template v-if="refundIsCancel">订单还没付款，取消后直接关闭，不会扣款。</template>
-          <template v-else><strong>¥{{ formatPrice(refundTarget.payAmount) }}</strong> 会原路退回付款账户，到账后这里自动更新。</template>
-          <br v-if="refundTeamNote" />{{ refundTeamNote }}
-        </p>
+        <p v-if="refundIsCancel" class="dialog-note">订单还没付款，取消后直接关闭，不会扣款。<br v-if="refundTeamNote" />{{ refundTeamNote }}</p>
+        <!-- 退单前最想知道的几件事，一行一件 -->
+        <dl v-else class="refund-facts">
+          <div>
+            <dt>退多少</dt>
+            <dd><strong>¥{{ formatPrice(refundTarget.payAmount) }}</strong>，原路退回付款账户</dd>
+          </div>
+          <div>
+            <dt>多久到</dt>
+            <dd v-if="isDemo">几秒钟（演示订单，没有真的扣过钱）</dd>
+            <dd v-else>一般几分钟<small>银行卡付的，银行可能晚几天入账</small></dd>
+          </div>
+          <div v-if="refundTeamNote">
+            <dt>拼团</dt>
+            <dd>{{ refundTeamNote.replace(/。$/, '') }}</dd>
+          </div>
+        </dl>
       </template>
       <p v-if="rechecking || refundSlowly" ref="refundLine" class="refund-wait" role="status">{{ rechecking ? '没有等到结果，正在核对这笔订单处理了没有。' : '网络有点慢，还在等结果，请不要关闭页面。' }}</p>
       <p v-if="refundError" ref="refundLine" class="refund-error" role="alert">{{ refundError }}</p>
@@ -1173,6 +1187,45 @@ h1 {
 .more-error,
 .dialog-note {
   margin-top: 16px;
+}
+
+.refund-facts {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+}
+.refund-facts div {
+  display: grid;
+  grid-template-columns: 3.5em minmax(0, 1fr);
+  gap: 0 12px;
+}
+.refund-facts dt {
+  color: var(--graphite);
+}
+.refund-facts dd {
+  margin: 0;
+}
+.refund-facts small {
+  display: block;
+  color: var(--graphite);
+  font-size: var(--t-sm);
+}
+/* 字号调大后右边只剩几个字宽：名目和内容上下排 */
+@media (max-width: 17.4em) {
+  .refund-facts div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 手机横屏：三件事都要在按钮上面露全 */
+@media (max-height: 500px) and (min-width: 30em) {
+  .refund-facts {
+    gap: 4px;
+    margin-top: 12px;
+  }
+  .refund-facts small {
+    display: inline;
+    margin-left: 0.75em;
+  }
 }
 
 .refund-wait {
