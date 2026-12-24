@@ -23,7 +23,7 @@ SLICES = f'{REPO}/frontend/node_modules/@fontsource/zcool-qingke-huangyou/files/
 PRODUCTS = f'{REPO}/frontend/src/data/products.ts'
 
 # 不在标题标签里、但也用标题字体的文字
-EXTRA = '¥玩集拼团价去参团火影忍者咒术回战，。：、！？（）“”《》…·—'
+EXTRA = '¥玩集拼团暂无价去参团火影忍者咒术回战，。：、！？（）“”《》…·—'
 
 
 def used_chars(app):

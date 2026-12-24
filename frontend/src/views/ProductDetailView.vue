@@ -564,7 +564,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
         </div>
 
-        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '拼团活动现在没开，价格也查不到。过几天再来看看。'">
+        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '这件暂时没有在卖，价格也查不到。先看看别的手办吧。'">
           <div class="ways">
             <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
             <button v-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>

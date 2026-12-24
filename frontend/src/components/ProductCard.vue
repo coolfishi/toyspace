@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { appConfig } from '@/config/env'
 import { categoryName } from '@/data/products'
-import { recallPrice } from '@/utils/pageCache'
+import { recallPrice, recallShut } from '@/utils/pageCache'
 import type { Product } from '@/types'
 import { characterName, formatPrice } from '@/utils/format'
 
@@ -17,6 +17,11 @@ const price = computed(() => {
   // 换一件商品看时，刚看过的那件跟着写上
   void route.path
   return recallPrice(props.product.id)
+})
+const shut = computed(() => {
+  if (isDemo) return false
+  void route.path
+  return recallShut(props.product.id)
 })
 /** 带角分或四位数的价格，贴纸上字号小一些 */
 const longPrice = computed(() => !!price.value && formatPrice(price.value.group).length > 4)
@@ -44,11 +49,16 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
         </p>
         <p v-else class="was">{{ size }}</p>
       </div>
-      <p class="sticker">
+      <p class="sticker" :class="{ shut }">
         <template v-if="price">
           <span class="wide">拼团价</span>
           <span class="narrow">{{ isDemo ? `${product.demoTarget} 人团` : '拼团价' }}</span>
           <b class="num" :class="{ long: longPrice }">¥{{ formatPrice(price.group) }}</b>
+        </template>
+        <!-- 刚点进去看过，现在没有活动 -->
+        <template v-else-if="shut">
+          <b class="more">暂无</b>
+          <span class="see">拼团</span>
         </template>
         <!-- 还没看过的，货架上不写数字 -->
         <template v-else>
@@ -216,6 +226,11 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 .sticker span {
   font-size: 0.75rem;
   font-weight: 900;
+}
+
+.sticker.shut {
+  background: var(--plinth-deep);
+  color: var(--graphite);
 }
 
 .sticker .narrow {

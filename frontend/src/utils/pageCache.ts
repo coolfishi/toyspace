@@ -26,8 +26,14 @@ export interface SeenPrice {
 }
 /** 看过的商品价格留久一点：货架上接着写给买家看，点进去照样查最新的。活动关了就传 null 去掉 */
 const PRICE_AGE = 30 * 60_000
-export const rememberPrice = (id: string, price: SeenPrice | null) => remember(`price:${id}`, price)
+export function rememberPrice(id: string, price: SeenPrice | null) {
+  remember(`price:${id}`, price)
+  remember(`shut:${id}`, !price)
+}
 export const recallPrice = (id: string) => recall<SeenPrice | null>(`price:${id}`, PRICE_AGE) ?? null
+
+/** 刚看过、确定现在不能拼团的：随时可能重新开，只记几分钟 */
+export const recallShut = (id: string) => recall<boolean>(`shut:${id}`) ?? false
 
 export function forgetAll() {
   entries.clear()
