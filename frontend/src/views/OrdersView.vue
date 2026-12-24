@@ -205,10 +205,9 @@ function noteOf(o: Order) {
 }
 /** 没凑齐、正在退的：不用等钱到账，可以再开一团 */
 const expiredRefund = (o: Order) => o.status === 'WAIT_REFUND' && !!o.closeReason?.includes('到期')
-/** 窄屏上按钮或拼团面板已经说清楚的说明不重复；付款时限要一直看得到 */
+/** 窄屏上按钮已经说清楚的说明不重复；付款时限要一直看得到 */
 function isSpare(o: Order) {
-  if (isUnpaid(o)) return !teamEnded(o, clock.value) && !payLeft(o) && !unpayable.value.has(o.orderId)
-  return o.team?.state === 'open' && isTeamShown(o)
+  return isUnpaid(o) && !teamEnded(o, clock.value) && !payLeft(o) && !unpayable.value.has(o.orderId)
 }
 
 /** 去付款被拒：已经付过是好消息，和刚付完一样亮出结果；付不了的收起按钮、写明原因 */

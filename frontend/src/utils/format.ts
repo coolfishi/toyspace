@@ -58,8 +58,8 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
     case 'CREATE':
     case 'PAY_WAIT':
       // 队伍已经结束，付款会被拒绝，不能再让人去付
-      if (teamEnded(order, now)) return { label: '待支付', tone: 'closed', note: '拼团已结束，不用再付款；取消后可以重新下单' }
-      return { label: '待支付', tone: 'wait', note: '还没付款，可以继续付款或取消订单' }
+      if (teamEnded(order, now)) return { label: '待付款', tone: 'closed', note: '拼团已结束，不用再付款；取消后可以重新下单' }
+      return { label: '待付款', tone: 'wait', note: '还没付款，可以继续付款或取消订单' }
     case 'PAY_SUCCESS':
       if (teamEnded(order, now)) {
         // 商城一分多钟后自动退：标签先换掉，别和还在拼的一样
@@ -69,14 +69,15 @@ export function orderStatusView(order: Order, now = Date.now()): StatusView {
       if (order.team?.state === 'done') return { label: '拼团成功', tone: 'done', note: '已成团，等待发货' }
       if (order.teamProgress) {
         const { complete, target } = order.teamProgress
-        return { label: '支付完成', tone: 'paid', note: `拼团中，已有 ${complete}/${target} 人付款` }
+        // 买家最想知道成没成团，标签直接说，和筛选按钮同一个词
+        return { label: '拼团中', tone: 'paid', note: `已有 ${complete}/${target} 人付款` }
       }
-      return { label: '支付完成', tone: 'paid', note: order.purchaseType === 'single' ? '单独购买' : undefined }
+      return order.purchaseType === 'single' ? { label: '待发货', tone: 'paid', note: '已付款，单独购买' } : { label: '已付款', tone: 'paid' }
     case 'DEAL_DONE':
       return {
-        label: order.purchaseType === 'single' ? '交易完成' : '拼团成功',
+        label: order.purchaseType === 'single' ? '待发货' : '拼团成功',
         tone: 'done',
-        note: order.purchaseType === 'single' ? '单独购买，等待发货' : '已成团，等待发货',
+        note: order.purchaseType === 'single' ? '已付款，单独购买' : '已成团，等待发货',
       }
     case 'WAIT_REFUND':
       return {
