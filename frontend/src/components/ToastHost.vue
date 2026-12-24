@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { useToastStore } from '@/stores/toast'
+import { useToastStore, type Toast } from '@/stores/toast'
 
 const toast = useToastStore()
 
@@ -33,6 +33,11 @@ function onUp(e: PointerEvent, id: number) {
   from = null
 }
 
+function act(t: Toast) {
+  toast.dismiss(t.id)
+  t.action?.run()
+}
+
 onBeforeUnmount(() => window.removeEventListener('scroll', place))
 </script>
 
@@ -63,7 +68,8 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
           <path v-else d="M12 11v6.5M12 7v.1" />
         </svg>
         <span>{{ t.text }}</span>
-        <button type="button" aria-label="关闭提示" @click="toast.dismiss(t.id)">
+        <button v-if="t.action" type="button" class="act" @click="act(t)">{{ t.action.label }}</button>
+        <button type="button" class="x" aria-label="关闭提示" @click="toast.dismiss(t.id)">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
@@ -126,7 +132,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
   stroke: var(--danger);
 }
 
-.toast button {
+.toast .x {
   position: relative;
   flex: none;
   margin-left: auto;
@@ -141,7 +147,31 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
   cursor: pointer;
 }
 
-.toast button::after {
+.toast .act {
+  position: relative;
+  flex: none;
+  margin: 0 0 0 auto;
+  padding: 4px 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast .act + .x {
+  margin-left: 0;
+}
+
+.toast .act::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
+}
+
+.toast .x::after {
   content: '';
   position: absolute;
   inset: -8px;

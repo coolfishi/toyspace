@@ -16,8 +16,18 @@ const isDemo = appConfig.mode === 'demo'
 const issues = liveConfigIssues(appConfig)
 
 function logout() {
+  const user = session.user
+  const from = router.currentRoute.value.fullPath
   session.logout()
-  toast.show('已退出登录')
+  // 误点了不用再扫一次码
+  toast.show('已退出登录', 'info', {
+    label: '撤销',
+    run() {
+      if (!user || session.isLoggedIn) return
+      session.login(user)
+      router.push(from)
+    },
+  })
   router.push('/')
 }
 
