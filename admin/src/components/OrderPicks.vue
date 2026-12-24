@@ -60,11 +60,29 @@ defineProps<{ title: string; orders: TraceOrder[] }>()
   flex: 1;
   min-width: 0;
 }
+/* 在系列和角色之间换行，不把角色名拆开 */
+.picks .what strong {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
 .picks .what .muted {
   display: flex;
   flex-wrap: wrap;
   gap: 0 10px;
   font-size: 0.8125rem;
+}
+/* 字号调得很大时状态换到下一行，不压住名字 */
+@media (max-width: 14em) {
+  .picks a {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .picks .what {
+    flex: 1 1 calc(100% - 60px);
+  }
+  .picks a > .badge {
+    margin-left: 48px;
+  }
 }
 @media (hover: hover) {
   .picks a:hover {

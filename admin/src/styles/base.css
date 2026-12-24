@@ -1032,6 +1032,17 @@ b.feed-end {
   grid-column: 2 / -1;
 }
 
+/* 小手机又把字号调得很大：名字、金额、状态各占一行，不会两个字母一行地往下掉 */
+@media (max-width: 14em) {
+  .feed-row.with-thumb {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .feed-row.with-thumb > :not(.goods-thumb) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 /* 能展开的行：右下角一个朝下的箭头，展开后朝上 */
 .feed-row.foldable {
   position: relative;
