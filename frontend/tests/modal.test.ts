@@ -59,4 +59,24 @@ describe('BaseModal', () => {
     expect(wrapper.emitted('close')).toBeUndefined()
     wrapper.unmount()
   })
+
+  it('没办成时焦点回到刚才那个按钮，回车就能再试', async () => {
+    const Busy = defineComponent({
+      components: { BaseModal },
+      setup: () => ({ open: ref(false), busy: ref(false) }),
+      template: `<BaseModal :open="open" :locked="busy" title="提交"><button>取消</button><button id="go" :disabled="busy">确认</button></BaseModal>`,
+    })
+    const wrapper = mount(Busy, { attachTo: document.body })
+    wrapper.vm.open = true
+    await flush()
+    const go = document.getElementById('go') as HTMLButtonElement
+    go.focus()
+    wrapper.vm.busy = true
+    await flush()
+    go.blur() // 浏览器里按钮一禁用焦点就掉了
+    wrapper.vm.busy = false
+    await flush()
+    expect(document.activeElement).toBe(go)
+    wrapper.unmount()
+  })
 })
