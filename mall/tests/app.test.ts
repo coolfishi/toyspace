@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
+import { XMLParser } from 'fast-xml-parser'
 import { describe, expect, it } from 'vitest'
 import type { AdminService } from '../src/admin/adminService.js'
-import { buildApp } from '../src/app.js'
+import { buildApp, type WechatLike } from '../src/app.js'
 import type { MallConfig } from '../src/config.js'
 import { createOrderService } from '../src/orders.js'
 import { createMockProvider } from '../src/pay/mock.js'
@@ -32,7 +35,7 @@ function config(overrides: Partial<MallConfig> = {}): MallConfig {
   }
 }
 
-function build(overrides: Partial<MallConfig> = {}) {
+function build(overrides: Partial<MallConfig> = {}, wechat: WechatLike | null = null) {
   const pay = createMockProvider('https://pay.example.com')
   const gbm = fakeGbm()
   const store = memoryStore([{ goodsId: 'TS-2001', goodsName: '星轨旅人·澪', originalPrice: 699 }], gbm.openedOrders)
@@ -45,7 +48,7 @@ function build(overrides: Partial<MallConfig> = {}) {
     payTimeoutMinutes: 30,
   })
   const admin = { dcc: async () => [] } as unknown as AdminService
-  return { app: buildApp({ config: config(overrides), orders, pay, admin, wechat: null }), store }
+  return { app: buildApp({ config: config(overrides), orders, pay, admin, wechat }), store }
 }
 
 const userToken = signToken(secret, { sub: 'oUserA', role: 'user', exp: Date.now() + 60_000 })
@@ -109,6 +112,41 @@ describe('商城接口', () => {
       payload: 'out_trade_no=123456789012&trade_status=TRADE_SUCCESS&sign=fake',
     })
     expect(res.body).toBe('fail')
+  })
+})
+
+describe('扫码后公众号的回复', () => {
+  async function scan(event: string, bound: boolean) {
+    const { app } = build(
+      { wechat: { appId: 'a', appSecret: 'b', token: 'tk' } },
+      { createTicket: async () => 't', bindScene: async () => bound, checkScene: async () => null },
+    )
+    const signature = createHash('sha1').update(['tk', '1', '2'].sort().join('')).digest('hex')
+    const key = event === 'subscribe' ? 'qrscene_ABC' : 'ABC'
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/v1/weixin/portal/receive?signature=${signature}&timestamp=1&nonce=2`,
+      headers: { 'content-type': 'text/xml' },
+      payload: `<xml><ToUserName>gh_1</ToUserName><FromUserName>oUser</FromUserName><MsgType>event</MsgType><Event>${event}</Event><EventKey>${key}</EventKey></xml>`,
+    })
+    return new XMLParser().parse(res.body).xml
+  }
+
+  it.each([
+    ['subscribe', '欢迎来到玩集', 'welcome'],
+    ['SCAN', '欢迎回来', 'login'],
+  ])('%s 登录成功回图文卡片', async (event, title, cover) => {
+    const xml = await scan(event, true)
+    expect(xml).toMatchObject({ ToUserName: 'oUser', FromUserName: 'gh_1', MsgType: 'news', ArticleCount: 1 })
+    expect(xml.Articles.item).toMatchObject({ PicUrl: `https://shop.example.com/wechat/${cover}.jpg`, Url: 'https://shop.example.com/' })
+    expect(xml.Articles.item.Title).toContain(title)
+    expect(existsSync(new URL(`../../frontend/public/wechat/${cover}.jpg`, import.meta.url))).toBe(true)
+  })
+
+  it('二维码失效回文字，不发成功卡片', async () => {
+    const xml = await scan('SCAN', false)
+    expect(xml.MsgType).toBe('text')
+    expect(xml.Content).toContain('已失效')
   })
 })
 
