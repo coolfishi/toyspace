@@ -163,6 +163,8 @@ const wantedTeam = computed(() => {
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
 const inviteState = computed(() => {
   if (!wantedId.value || wantedTeam.value?.isMine || joinedId.value === wantedId.value) return null
+  // 没加载出来也要让人知道是朋友喊来的
+  if (state.value === 'error') return invitedId.value ? 'unknown' : null
   if (state.value !== 'ready' && state.value !== 'login') return null
   const t = wantedTeam.value
   // 没登录时只有公开列表可查：没给全就不能说团没了
@@ -493,7 +495,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
     </div>
     <div v-else-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
       <p v-if="inviteState === 'open' && wantedTeam">
-        <span class="from">朋友喊你来拼团</span>
+        <span class="from">朋友喊你来拼团<template v-if="saving > 0">，<b>省 ¥{{ formatPrice(saving) }}</b></template></span>
         <strong>{{ wantedTeam.targetCount - wantedTeam.lockCount === 1 ? '就差你一个' : `还差 ${wantedTeam.targetCount - wantedTeam.lockCount} 人` }}</strong>
         <span class="when">
           <span>{{ wantedTeam.ownerLabel }} 的团</span>
@@ -502,7 +504,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </p>
       <p v-else-if="inviteState === 'unknown'">
         <strong>朋友喊你来拼团</strong>
-        <span>登录后就能看到这个团还差几人。</span>
+        <span>{{ state === 'error' ? '这个团的情况没加载出来，重新加载看看。' : '登录后就能看到这个团还差几人。' }}</span>
       </p>
       <p v-else>
         <strong>{{ inviteGone.head }}</strong>
