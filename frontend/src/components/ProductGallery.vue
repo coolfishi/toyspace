@@ -58,6 +58,8 @@ watch(
 
 function onKeydown(e: KeyboardEvent) {
   const n = props.images.length
+  // Alt + 方向键是浏览器的前进后退
+  if (e.altKey || e.ctrlKey || e.metaKey) return
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') go((current.value + 1) % n)
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') go((current.value - 1 + n) % n)
   else return
@@ -91,6 +93,15 @@ function onKeydown(e: KeyboardEvent) {
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" /></svg>
         看全图
       </button>
+      <!-- 鼠标移上来才出现；键盘和读屏用缩略图。到头了留在原处变淡：突然没了，连点的下一下会误开大图 -->
+      <template v-if="images.length > 1">
+        <button type="button" class="turn prev" :class="{ end: current === 0 }" tabindex="-1" aria-hidden="true" title="上一张" @click="current > 0 && go(current - 1)">
+          <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <button type="button" class="turn next" :class="{ end: current === images.length - 1 }" tabindex="-1" aria-hidden="true" title="下一张" @click="current < images.length - 1 && go(current + 1)">
+          <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
+      </template>
       <p class="counter num" aria-hidden="true">{{ current + 1 }}/{{ images.length }}</p>
     </div>
     <div class="thumbs" role="group" aria-label="切换商品图片" @keydown="onKeydown">
@@ -198,6 +209,53 @@ function onKeydown(e: KeyboardEvent) {
 .full:focus-visible {
   outline: 3px solid var(--sticker);
   outline-offset: 2px;
+}
+
+.turn {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 22px);
+  display: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--ink);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+.turn.prev {
+  left: 12px;
+}
+.turn.next {
+  right: 12px;
+}
+.turn svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (hover: hover) and (pointer: fine) {
+  .turn {
+    display: grid;
+  }
+  .main:hover .turn {
+    opacity: 1;
+  }
+  .turn:hover {
+    background: #fff;
+  }
+  .main:hover .turn.end {
+    opacity: 0.35;
+    cursor: default;
+  }
 }
 
 .counter {
