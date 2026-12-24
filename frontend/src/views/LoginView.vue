@@ -76,15 +76,18 @@ const steps = inWechat
     : ['打开手机微信“扫一扫”', '扫上面的二维码', '网页会自动登录']
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
+/** 图片要再从微信取一次，没出来之前也算在取，不留一个空框 */
+const qrShown = ref(false)
+const fetching = computed(() => qrState.value === 'loading' || (qrState.value === 'ready' && !qrShown.value))
 /** 几秒还没取到，和别的页面一样说一声 */
 const slow = ref(false)
 let slowTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  qrState,
-  (s) => {
+  fetching,
+  (on) => {
     slow.value = false
     clearTimeout(slowTimer)
-    if (s === 'loading' && !isDemo) slowTimer = setTimeout(() => (slow.value = true), 4000)
+    if (on && !isDemo) slowTimer = setTimeout(() => (slow.value = true), 4000)
   },
   { immediate: true },
 )
@@ -132,6 +135,7 @@ const poller = usePolling(async () => {
 function wait(s: LoginScene, resumed = false) {
   scene.value = s
   misses.value = 0
+  qrShown.value = false
   qrSrc.value = `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${encodeURIComponent(s.ticket)}`
   const left = s.at + QR_TTL_MS - Date.now()
   qrState.value = left > 0 ? 'ready' : 'expired'
@@ -246,15 +250,15 @@ onBeforeUnmount(() => {
 
         <div v-else class="method with-qr">
           <div class="qr">
-            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" @error="onQrImageError" />
-            <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
+            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" :class="{ pending: !qrShown }" @load="qrShown = true" @error="onQrImageError" />
+            <span v-if="fetching" class="spinner" aria-hidden="true" />
             <div v-if="qrState === 'expired'" class="qr-mask">
               <p>二维码已过期</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
           </div>
           <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
-          <p v-if="qrState === 'loading'" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}</p>
+          <p v-if="fetching && !back && misses < 2" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}<button v-if="slow && qrState === 'ready'" type="button" class="swap" @click="loadQr">换一个</button></p>
           <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
           <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
@@ -318,7 +322,8 @@ onBeforeUnmount(() => {
 }
 
 h1 {
-  font-size: clamp(2.75rem, 5vw, 4rem);
+  /* 字号调大时标题仍是一行，二维码才留得在第一屏 */
+  font-size: min(clamp(2.75rem, 5vw, 4rem), 14.5vw);
 }
 
 .lead {
@@ -362,6 +367,15 @@ h1 {
 .qr img {
   width: 220px;
   height: 220px;
+}
+
+.qr img,
+.qr .spinner {
+  grid-area: 1 / 1;
+}
+
+.qr img.pending {
+  visibility: hidden;
 }
 
 .qr .spinner {
@@ -440,7 +454,7 @@ h1 {
 
 .steps li {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-columns: min(1.375rem, 36px) minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   counter-increment: step;
@@ -455,13 +469,13 @@ h1 {
   content: counter(step);
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: min(1.375rem, 36px);
+  height: min(1.375rem, 36px);
   border-radius: 50%;
   background: var(--sticker);
   color: var(--ink);
   font-family: var(--font-num);
-  font-size: min(0.8125rem, 15px);
+  font-size: min(0.8125rem, 21px);
 }
 
 .other {
