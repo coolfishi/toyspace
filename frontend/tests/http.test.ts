@@ -39,7 +39,7 @@ describe('request', () => {
   })
 
   it('拼团服务写给开发看的说明不原样给买家', async () => {
-    for (const [code, info] of [['0001', '未知失败'], ['0004', '更新记录为0'], ['E0105', '更新记录为0']]) {
+    for (const [code, info] of [['0001', '未知失败'], ['0004', '更新记录为0'], ['E0105', '更新记录为0'], ['HTTP_500', '拼团服务不可用（500）']]) {
       mockFetch(async () => json({ code, info }))
       await expect(request('/x', { timeoutMs: 1000 })).rejects.toMatchObject({ code, message: '系统没有处理成功，请稍后再试。' })
     }

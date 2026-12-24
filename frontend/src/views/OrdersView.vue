@@ -510,7 +510,8 @@ async function doRefund() {
       return onUnauthorized()
     }
     const unsure = isUnsure(e)
-    if (unsure || (isApiError(e) && e.kind === 'http')) {
+    const failed = isApiError(e) && e.code === 'REFUND_FAILED'
+    if (unsure || failed || (isApiError(e) && (e.kind === 'http' || e.code === 'REFUND_REFUSED'))) {
       // 没等到结果不等于没受理：看一眼订单现在的状态
       rechecking.value = true
       const checked = await refreshLoaded().then(() => true, () => false)
@@ -526,7 +527,9 @@ async function doRefund() {
         return
       }
     }
-    refundError.value = errorMessage(e)
+    // 没凑齐的，买家不点系统也在一遍遍地退
+    const auto = failed && !canceling(target) && teamEnded(target, clock.value) && target.status === 'PAY_SUCCESS'
+    refundError.value = auto ? '退单这次没有成功，订单没有变。系统会继续自动退款，你也可以过几分钟再试，不会重复退款。' : errorMessage(e)
   } finally {
     refunding.value = false
     rechecking.value = false
@@ -784,7 +787,7 @@ onMounted(async () => {
         </button>
         <button type="button" class="btn btn-primary" :disabled="refunding" :aria-busy="refunding" @click="doRefund">
           <span v-if="refunding" class="spinner" aria-hidden="true" />
-          {{ rechecking ? '正在核对' : refunding ? '正在提交' : refundIsCancel ? '取消订单' : '确认退单' }}
+          {{ rechecking ? '正在核对' : refunding ? '正在提交' : refundError ? '再试一次' : refundIsCancel ? '取消订单' : '确认退单' }}
         </button>
       </template>
     </BaseModal>

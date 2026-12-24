@@ -161,8 +161,13 @@ describe('订单', () => {
     // 没付款的订单是取消，不能说成退款中
     mockFetch(() => ({ code: '0000', data: { success: true, message: '订单已取消' } }))
     await expect(api.refund(user, 'A2')).resolves.toBe('CLOSE')
-    mockFetch(() => ({ code: '0000', data: { success: false, message: '订单已发货' } }))
-    await expect(api.refund(user, 'A2')).rejects.toMatchObject({ kind: 'business', message: '订单已发货' })
+    mockFetch(() => ({ code: '0000', data: { success: false, message: '这笔订单当前不能退单。' } }))
+    await expect(api.refund(user, 'A2')).rejects.toMatchObject({ kind: 'business', message: '这笔订单当前不能退单。' })
+    // 拼团服务的报错写给开发看，不原样给买家
+    for (const message of ['fetch failed', '拼团服务不可用（500）', '未知失败', undefined]) {
+      mockFetch(() => ({ code: '0000', data: { success: false, message } }))
+      await expect(api.refund(user, 'A2')).rejects.toMatchObject({ code: 'REFUND_FAILED', message: expect.stringContaining('订单没有变') })
+    }
   })
 
   it('商城接口携带登录令牌；没有令牌时不发请求', async () => {
