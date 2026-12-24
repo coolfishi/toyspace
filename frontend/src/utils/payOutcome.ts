@@ -44,7 +44,7 @@ export function payOutcome(o: Order, now = Date.now(), cancelled = false): PayOu
     return { tone: 'success', title: '拼团成功', detail: '人已凑齐，等待发货。', seats: total ? { total, filled: total } : undefined }
   }
   if (teamEnded(o, now)) {
-    return { tone: 'closed', title: '拼团已结束', detail: `到期没有凑齐，${money}会自动原路退回。` }
+    return { tone: 'closed', title: '拼团已结束', detail: `到期没有凑齐，${money.trimStart()}会自动原路退回。` }
   }
   if (total) {
     const left = Math.max(0, total - paid)
