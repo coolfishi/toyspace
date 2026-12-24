@@ -48,6 +48,8 @@ const bulk = computed(() => bulkPick(rows.value))
 const idle = computed(() => bulk.value.sure)
 const allIdle = computed(() => idle.value.every((id) => picked.value.includes(id)))
 const toggleIdle = () => (picked.value = allIdle.value ? picked.value.filter((id) => !idle.value.includes(id)) : [...new Set([...picked.value, ...idle.value])])
+/** 满减没满到时，拼团价和原价一样：不划掉原价，免得看着像有优惠 */
+const cheaper = (r: { price: number | null; sku: BindSku }) => r.price === null || r.price < Number(r.sku.original_price)
 /** 从别的活动换过来的 */
 const moving = computed(() => rows.value.filter((r) => r.from && picked.value.includes(r.sku.goods_id)))
 /** 勾上了但价格看着不对的 */
@@ -106,8 +108,9 @@ async function save() {
                 <b>{{ r.sku.goods_name }}</b>
                 <small :class="{ warn: !r.from }">{{ r.state }}</small>
                 <small v-if="r.doubt" class="warn">{{ r.doubt }}</small>
+                <small v-else-if="!cheaper(r)" class="warn">拼团价不比原价便宜</small>
               </span>
-              <span class="cost num"><s>{{ fmtMoney(r.sku.original_price) }}</s><b>{{ r.price === null ? '—' : fmtMoney(r.price) }}</b></span>
+              <span class="cost num"><s v-if="cheaper(r)">{{ fmtMoney(r.sku.original_price) }}</s><b :class="{ flat: !cheaper(r) }">{{ r.price === null ? '—' : fmtMoney(r.price) }}</b></span>
             </label>
           </li>
         </ul>
@@ -196,6 +199,10 @@ li + li {
   color: var(--violet);
 }
 
+.cost b.flat {
+  color: var(--ink);
+}
+
 .all {
   min-height: 44px;
   margin-bottom: 4px;
@@ -251,5 +258,19 @@ li + li {
   margin: 8px 0;
   border-radius: 8px;
   background: var(--plinth);
+}
+/* 字号调得很大：价格放到名字下面，不把名字挤成一竖条 */
+@media (max-width: 17.4em) {
+  .pick {
+    grid-template-columns: 22px auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .cost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    grid-column: 3;
+    gap: 0 8px;
+  }
 }
 </style>
