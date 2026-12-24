@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import type { OrderTeam } from '@/types'
-import { formatCountdown } from '@/utils/format'
+import { endsSoon, formatCountdown } from '@/utils/format'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{
@@ -61,8 +61,8 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       <template v-else>
         <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，<span class="keep">还差 <strong class="num">{{ left }}</strong> 人，</span
         ><span class="keep"
-          >剩余
-          <time class="num countdown" :datetime="new Date(team.validEndTime).toISOString()">{{
+          >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
+          <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
           }}</time></span
         >
@@ -148,6 +148,10 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .state-failed .headline strong {
   color: var(--graphite);
+}
+
+.headline .countdown.soon {
+  color: var(--danger);
 }
 
 .headline .num {
