@@ -6,7 +6,7 @@ import { alipayConfigured, wechatConfigured, type MallConfig } from './config.js
 import { MallError, type OrderService } from './orders.js'
 import type { PayProvider } from './pay/types.js'
 import { bearer, safeEqual, signToken, verifyToken } from './tokens.js'
-import { checkSignature, parseMessage, textReply } from './wechat.js'
+import { checkSignature, loginCard, newsReply, parseMessage, SCENE_INVALID_TEXT, textReply } from './wechat.js'
 
 export interface WechatLike {
   createTicket(sceneStr: string): Promise<string>
@@ -107,8 +107,10 @@ export function buildApp(deps: AppDeps) {
     if (!msg || !deps.wechat) return reply.type('text/plain').send('success')
     if (msg.sceneStr && (msg.event === 'subscribe' || msg.event === 'scan')) {
       const bound = await deps.wechat.bindScene(msg.sceneStr, msg.openid)
-      const text = bound ? '登录成功，回到网页就可以继续逛了。' : '二维码已过期，请在网页上刷新后重新扫码。'
-      return reply.type('application/xml').send(textReply(msg.openid, msg.officialId, text))
+      const xml = bound
+        ? newsReply(msg.openid, msg.officialId, loginCard(config.publicBaseUrl, msg.event === 'subscribe'))
+        : textReply(msg.openid, msg.officialId, SCENE_INVALID_TEXT)
+      return reply.type('application/xml').send(xml)
     }
     return reply.type('text/plain').send('success')
   })

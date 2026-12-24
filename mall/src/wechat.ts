@@ -48,10 +48,41 @@ export function parseMessage(xml: string): WechatEvent | null {
   return { openid: String(m.FromUserName), officialId: String(m.ToUserName), msgType: String(m.MsgType), event, sceneStr }
 }
 
-export function textReply(to: string, from: string, content: string, now = Date.now()): string {
-  const cdata = (s: string) => `<![CDATA[${s.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`
-  return `<xml><ToUserName>${cdata(to)}</ToUserName><FromUserName>${cdata(from)}</FromUserName><CreateTime>${Math.floor(now / 1000)}</CreateTime><MsgType>${cdata('text')}</MsgType><Content>${cdata(content)}</Content></xml>`
+const cdata = (s: string) => `<![CDATA[${s.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`
+
+function reply(to: string, from: string, type: string, body: string, now: number): string {
+  return `<xml><ToUserName>${cdata(to)}</ToUserName><FromUserName>${cdata(from)}</FromUserName><CreateTime>${Math.floor(now / 1000)}</CreateTime><MsgType>${cdata(type)}</MsgType>${body}</xml>`
 }
+
+export function textReply(to: string, from: string, content: string, now = Date.now()): string {
+  return reply(to, from, 'text', `<Content>${cdata(content)}</Content>`, now)
+}
+
+export interface NewsCard {
+  title: string
+  description: string
+  picUrl: string
+  url: string
+}
+
+/** 图文卡片。微信规定被动回复只能带一条 */
+export function newsReply(to: string, from: string, card: NewsCard, now = Date.now()): string {
+  const item = `<item><Title>${cdata(card.title)}</Title><Description>${cdata(card.description)}</Description><PicUrl>${cdata(card.picUrl)}</PicUrl><Url>${cdata(card.url)}</Url></item>`
+  return reply(to, from, 'news', `<ArticleCount>1</ArticleCount><Articles>${item}</Articles>`, now)
+}
+
+/** 登录成功后公众号回的卡片；firstTime 是刚关注的人。封面由 frontend/scripts/build-wechat-covers.mjs 生成 */
+export function loginCard(baseUrl: string, firstTime: boolean): NewsCard {
+  return {
+    title: firstTime ? '欢迎来到玩集，你已登录成功' : '登录成功，欢迎回来',
+    description: '回到刚才的网页，就能接着开团、参团。',
+    picUrl: `${baseUrl}/wechat/${firstTime ? 'welcome' : 'login'}.jpg`,
+    url: `${baseUrl}/`,
+  }
+}
+
+/** 没登录成功用文字说清怎么办，不放卡片，免得看着像成功了 */
+export const SCENE_INVALID_TEXT = ['⚠️ 这个二维码已失效', '', '每个二维码 5 分钟内有效，只能用一次。', '请回到网页刷新二维码，再扫一次。'].join('\n')
 
 export function createWechatService(config: WechatConfig, db: Pool) {
   let accessToken: { value: string; expiresAt: number } | null = null
