@@ -13,7 +13,7 @@ import Loading from '@/components/Loading.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
 import TraceSteps from '@/components/TraceSteps.vue'
-import { readRun, traceRun } from '@/traceRun'
+import { markViewed, readRun, traceRun } from '@/traceRun'
 import { copyText } from '@/copy'
 import { resendMode } from '@/notifyStatus'
 import { resendOne } from '@/resend'
@@ -40,7 +40,10 @@ const router = useRouter()
 /** 从订单列表来的：带着这一批，能直接看下一笔 */
 watch(
   () => route.query.orderId,
-  (id) => (traceRun.value = readRun(window.history.state, String(id ?? ''))),
+  (id) => {
+    traceRun.value = readRun(window.history.state, String(id ?? ''))
+    markViewed(traceRun.value ? String(id) : '')
+  },
   { immediate: true },
 )
 onBeforeUnmount(() => (traceRun.value = null))

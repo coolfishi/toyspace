@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -20,7 +20,9 @@ import { pickKeyword } from '@/trace/advice'
 import { longestWaitFirst, orderStatuses, orderView } from '@/orderStatus'
 import { MAX_PAGE } from '@/teamStatus'
 import { useTodoCounts } from '@/todoCounts'
-import { runState } from '@/traceRun'
+import { cacheGeneration, recall, remember } from '@/pageCache'
+import { returnTo } from '@/revealRow'
+import { runState, takeViewed } from '@/traceRun'
 import { about, needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
 interface Order {
@@ -47,6 +49,10 @@ const status = ref(queryText(route.query.status))
 const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
+/** 看完链路返回：刚看的那一笔标出来 */
+const viewed = takeViewed()
+const seen = ref(memo.returned ? viewed : '')
+let settle = !!seen.value
 const data = ref<Page<Order> | null>(null)
 /** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
 const shownStatus = ref('')
@@ -85,16 +91,20 @@ const { loading, error, load: fetchList } = useLoader(
 )
 
 /** 付了款的拼团单，另查各自的队伍：在凑人还是卡住了。查不到就不写，不影响列表 */
-const teams = ref<Record<string, WaitTeam>>({})
+// 看完链路返回先用上次查到的，状态说明不会晚一步冒出来把列撑开
+const teams = ref<Record<string, WaitTeam>>({ ...recall<Record<string, WaitTeam>>('orderTeams')?.data })
 const asking = reactive(new Set<string>())
 function loadTeams(list: Order[]) {
   for (const id of new Set(list.filter(needsTeam).map((o) => o.team_id!))) {
     if (asking.has(id)) continue
     asking.add(id)
+    const born = cacheGeneration()
     api<Page<WaitTeam>>(`/teams?${new URLSearchParams({ page: '1', pageSize: '5', keyword: id })}`)
       .then(({ list }) => {
         const team = list.find((t) => String(t.team_id) === id)
-        if (team) teams.value[id] = team
+        if (!team) return
+        teams.value[id] = team
+        remember('orderTeams', { ...teams.value }, born)
       })
       .catch(() => undefined)
       .finally(() => asking.delete(id))
@@ -108,7 +118,12 @@ const wait = (o: Order) => orderWait(o, teams.value[o.team_id ?? ''], now.value)
 async function load() {
   memo.save()
   await fetchList()
-  memo.restoreScroll()
+  await memo.restoreScroll()
+  if (!settle) return
+  settle = false
+  await nextTick()
+  // 等浏览器自己恢复完位置
+  requestAnimationFrame(() => returnTo(document.querySelector<HTMLElement>('.seen')))
 }
 
 const box = ref<InstanceType<typeof SearchBox> | null>(null)
@@ -207,7 +222,8 @@ useQueryChange(() => {
         <h2 class="feed-day">{{ g.day }}</h2>
         <ul>
           <li v-for="{ row: o, time } in g.items" :key="o.order_id">
-            <RouterLink :to="traceOf(o)" class="feed-row with-thumb">
+            <RouterLink :to="traceOf(o)" class="feed-row with-thumb" :class="{ seen: seen === o.order_id }">
+              <span v-if="seen === o.order_id" class="visually-hidden">刚看过</span>
               <GoodsThumb :id="o.product_id" />
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
@@ -236,7 +252,7 @@ useQueryChange(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
+          <tr v-for="o in data.list" :key="o.order_id" class="go" :class="{ seen: seen === o.order_id }" @click="onRow($event, () => openTrace(o, $event))">
             <td class="with-pic">
               <GoodsThumb :id="o.product_id" />
               <b>{{ o.product_name }}</b>
@@ -263,7 +279,7 @@ useQueryChange(() => {
               <small>{{ owedFor(o) ? `付款已 ${owedFor(o)}` : o.pay_time ? `${fmtShortTime(o.pay_time)} 付款` : '未付款' }}</small>
             </td>
             <td>
-              <RouterLink :to="traceOf(o)" class="btn btn-link">链路</RouterLink>
+              <RouterLink :to="traceOf(o)" class="btn btn-link">链路<span v-if="seen === o.order_id" class="visually-hidden">，刚看过</span></RouterLink>
             </td>
           </tr>
         </tbody>
@@ -285,7 +301,7 @@ useQueryChange(() => {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
+          <tr v-for="o in data.list" :key="o.order_id" class="go" :class="{ seen: seen === o.order_id }" @click="onRow($event, () => openTrace(o, $event))">
             <td class="num"><CopyId :value="o.order_id" name="订单号" /></td>
             <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name">{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
@@ -311,7 +327,7 @@ useQueryChange(() => {
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
             <td class="muted">{{ fmtShortTime(o.pay_time) }}<span v-if="owedFor(o)" class="sub">已 {{ owedFor(o) }}</span></td>
             <td>
-              <RouterLink :to="traceOf(o)" class="btn btn-link">链路</RouterLink>
+              <RouterLink :to="traceOf(o)" class="btn btn-link">链路<span v-if="seen === o.order_id" class="visually-hidden">，刚看过</span></RouterLink>
             </td>
           </tr>
         </tbody>

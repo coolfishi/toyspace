@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { readRun, runState } from '@/traceRun'
+import { markViewed, takeViewed, readRun, runState } from '@/traceRun'
 
 describe('一批订单接着看', () => {
   const state = { back: '/orders', ...runState('退款处理中', ['1', '2', '3']) }
@@ -12,5 +12,13 @@ describe('一批订单接着看', () => {
   it('直接打开、记录不完整时没有', () => {
     expect(readRun(null, '1')).toBeNull()
     expect(readRun({ run: { ids: ['1'] } }, '1')).toBeNull()
+  })
+})
+
+describe('刚看的那一笔', () => {
+  it('取一次就没了，不会留到下次进列表', () => {
+    markViewed('200000000001')
+    expect(takeViewed()).toBe('200000000001')
+    expect(takeViewed()).toBe('')
   })
 })

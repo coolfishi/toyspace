@@ -7,6 +7,8 @@
   --panel: #ffffff;
   --plinth: #dfe3ea;
   --row-hover: #f4f6f9;
+  /* 刚看过的那一条 */
+  --seen: #eeeffb;
   --line: #d9dde6;
   --field-line: #8b90a6;
   --ink: #161a3a;
@@ -456,6 +458,16 @@ td.goods .goods-thumb {
   }
 }
 
+/* 看完详情返回：刚看的那一条 */
+tbody tr.seen,
+.feed-row.seen {
+  background: var(--seen);
+}
+tbody tr.seen > td:first-child,
+.feed-row.seen {
+  box-shadow: inset 4px 0 var(--violet);
+}
+
 .toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -657,6 +669,11 @@ td.goods .goods-thumb {
 
 .mid.wide > table > tbody > tr:not(.detail):hover > td:last-child {
   background: linear-gradient(90deg, transparent, var(--row-hover) 14px);
+}
+/* 固定在右边的那一列自己有底色，跟着整行一起标 */
+.table-wrap > table > tbody > tr.seen:not(.detail) > td:last-child:not(.num),
+.table-wrap > table > tbody > tr.seen:not(.detail):hover > td:last-child:not(.num) {
+  background: linear-gradient(90deg, transparent, var(--seen) 14px);
 }
 
 .mid small {

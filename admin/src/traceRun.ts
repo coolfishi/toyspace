@@ -11,6 +11,16 @@ export interface TraceRun {
 /** 正在看的这一批；不是从列表来的就是 null */
 export const traceRun = ref<TraceRun | null>(null)
 
+/** 这一批里最后看的是哪一笔：回到列表时标出来 */
+let lastId = ''
+export const markViewed = (orderId: string) => (lastId = orderId)
+/** 取走就没了：只有从链路返回的那一次用得上 */
+export function takeViewed(): string {
+  const id = lastId
+  lastId = ''
+  return id
+}
+
 /** 放在浏览记录里：刷新、后退都还在，另开标签页就没有 */
 export const runState = (label: string, ids: string[]) => ({ run: { label, ids: ids.map(String) } })
 

@@ -37,3 +37,22 @@ export async function followOpen(e: Event, loaded?: Promise<unknown>) {
   // 等的时候又收起来了、换了一页就算了
   if (row.isConnected && row.querySelector('[aria-expanded="true"]')) show()
 }
+
+/** 回到列表时那一条不在屏幕里（详情里往后翻了几笔）：放到中间。看得见就不动 */
+export function centerBy(row: { top: number; bottom: number }, area: { top: number; bottom: number }): number {
+  if (row.top >= area.top && row.bottom <= area.bottom) return 0
+  return (row.top + row.bottom) / 2 - (area.top + area.bottom) / 2
+}
+
+/** 露出刚看过的那一条，并把键盘焦点放回去 */
+export function returnTo(row: HTMLElement | null) {
+  if (!row) return
+  const area = visibleArea()
+  // 电脑上表头吸在顶上
+  const head = row.closest('table')?.tHead
+  if (head && head.offsetHeight) area.top += head.offsetHeight
+  const by = centerBy(row.getBoundingClientRect(), area)
+  if (by) window.scrollBy({ top: by })
+  const link = row.matches('a') ? row : row.querySelector<HTMLElement>('a.btn')
+  link?.focus({ preventScroll: true })
+}

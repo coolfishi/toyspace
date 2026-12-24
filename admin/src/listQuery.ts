@@ -35,6 +35,8 @@ export function rememberList(fields: Record<string, Ref<string> | Ref<number>>) 
     }
   }
   return {
+    /** 是不是返回到这条记录的，不是新点进来的 */
+    returned: !!saved,
     /** 发请求前调用 */
     save() {
       const list = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]))
