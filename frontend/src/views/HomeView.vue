@@ -159,6 +159,7 @@ async function foldAll() {
   const top = teamsSection.value?.getBoundingClientRect().top ?? 0
   if (top < 0) teamsSection.value?.scrollIntoView({ block: 'start' })
 }
+const noTeams = computed(() => teamsState.value === 'ready' && teams.value !== null && !liveTeams.value.length)
 const oneLeft = computed(() => liveTeams.value.some((t) => t.targetCount - t.lockCount === 1))
 
 onMounted(() => (teamsState.value === 'ready' ? refreshTeams() : loadTeams()))
@@ -247,11 +248,13 @@ watch(
   <section class="hero" aria-labelledby="hero-title">
     <div class="container hero-grid">
       <div class="hero-copy">
-        <h1 id="hero-title"><span>拉上朋友</span><span>拼团开盒</span></h1>
+        <h1 id="hero-title"><span>拉上朋友</span><span>拼团拆盒</span></h1>
         <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
         <div class="hero-actions">
           <a href="#shelf" class="btn btn-primary">看全部手办</a>
-          <a href="#teams" class="btn btn-secondary"><span>加入<span class="long">正在进行的</span>拼团</span></a>
+          <!-- 查过了确实没有团：不领人去看空的一栏 -->
+          <a v-if="noTeams" href="#how" class="btn btn-secondary">怎么拼团</a>
+          <a v-else href="#teams" class="btn btn-secondary"><span>加入<span class="long">正在进行的</span>拼团</span></a>
         </div>
       </div>
 
@@ -403,7 +406,7 @@ watch(
     </div>
   </section>
 
-  <section class="container how" aria-labelledby="how-title">
+  <section id="how" class="container how" aria-labelledby="how-title">
     <h2 id="how-title">怎么拼团</h2>
     <ol class="steps">
       <li>
