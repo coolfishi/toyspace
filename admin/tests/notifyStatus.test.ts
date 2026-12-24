@@ -28,12 +28,12 @@ describe('通知任务要不要人处理', () => {
   })
 
   it('写清没送达的影响；已送达不写', () => {
-    expect(notifyNote(task(3))).toMatchObject({ effect: expect.stringContaining('支付完成'), next: expect.stringContaining('手动重发') })
+    expect(notifyNote(task(3))).toMatchObject({ effect: expect.stringContaining('已付款'), next: expect.stringContaining('手动重发') })
     expect(notifyNote(task(3, 'MQ', 6, 'trade_paid2refund'))?.effect).toContain('名额')
     expect(notifyNote(task(0))?.effect).toBe('')
     expect(notifyNote(task(1))).toBeNull()
     const three = { ...task(3), parameter_json: '{"outTradeNoList":["100000000001","100000000002","100000000003"]}' }
-    expect(notifyNote(three)?.effect).toBe('队伍已成团，3 笔订单还停在“支付完成”')
+    expect(notifyNote(three)?.effect).toBe('队伍已成团，3 笔订单还停在“已付款”')
     // 同一笔订单不重复数；退单的不算在内
     const at = { create_time: '2026-12-22T10:00:00Z' }
     expect(undelivered([{ ...three, ...at }, { ...three, ...at }, { ...task(3, 'MQ', 6, 'trade_paid2refund'), ...at }])?.stuck).toBe(3)

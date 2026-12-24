@@ -34,6 +34,13 @@ describe('订单状态的说法', () => {
     expect(orderView({ ...paid, market_type: 0, settle_status: 0 }).note).toBe('')
   })
 
+  it('标签和买家看到的一致：单独购买付完款是待发货，拼团的查到队伍前只写已付款', () => {
+    for (const status of ['PAY_SUCCESS', 'DEAL_DONE']) expect(orderView({ status, market_type: 0 }).label).toBe('待发货')
+    expect(orderView({ status: 'PAY_SUCCESS', market_type: 1 }).label).toBe('已付款')
+    expect(orderView({ status: 'DEAL_DONE', market_type: 1 }).label).toBe('拼团成功')
+    expect(orderView({ status: 'PAY_WAIT' }).label).toBe('待付款')
+  })
+
   it('没见过的状态原样显示', () => {
     expect(orderView({ status: 'NEW_ONE' })).toEqual({ label: 'NEW_ONE', tone: 'muted', note: '' })
   })

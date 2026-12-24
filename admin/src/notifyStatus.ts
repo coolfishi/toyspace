@@ -37,7 +37,7 @@ export function notifyNote(t: NotifyLike): { effect: string; next: string } | nu
   let effect = ''
   const count = notifyOrders(t.parameter_json).length
   if (t.notify_status > 1) {
-    if (t.notify_category === 'trade_settlement' && t.notify_type === 'HTTP') effect = `队伍已成团，${count > 1 ? `${count} 笔` : ''}订单还停在“支付完成”`
+    if (t.notify_category === 'trade_settlement' && t.notify_type === 'HTTP') effect = `队伍已成团，${count > 1 ? `${count} 笔` : ''}订单还停在“已付款”`
     else if (t.notify_category === 'trade_unpaid2refund' || t.notify_category === 'trade_paid2refund') effect = '退出的名额还没放出来'
   }
   let next = '没发出去的，每天 0 点自动补发'
@@ -61,7 +61,7 @@ export function undelivered(list: (NotifyLike & { create_time: string })[]): { w
   return {
     where: !mq ? '都是发给商城的' : !http ? '都是发给消息队列的' : `${http} 条发给商城，${mq} 条发给消息队列`,
     when: !times.length ? '' : from === to ? `${from} 产生` : fromDay === toDay ? `${from} 到 ${toTime} 产生` : `${fromDay} 到 ${toDay} 产生`,
-    /** 因此还停在“支付完成”的订单一共几笔 */
+    /** 因此还停在“已付款”的订单一共几笔 */
     stuck: new Set(settle.flatMap((t) => notifyOrders(t.parameter_json))).size,
     check: `先确认${!mq ? '商城服务' : !http ? '消息队列' : '商城服务和消息队列'}正常，再重发`,
   }

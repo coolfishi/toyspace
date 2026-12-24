@@ -183,7 +183,7 @@ useQueryChange(() => {
     </p>
     <button v-if="batch" type="button" class="btn btn-secondary" :disabled="batch.stopping" @click="batch.stopping = true">停下</button>
     <button v-else type="button" class="btn btn-secondary" @click="retryAll">全部重发</button>
-    <p v-if="digest" class="digest"><b v-if="digest.stuck">有 {{ digest.stuck }} 笔订单因此还停在“支付完成”。</b><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
+    <p v-if="digest" class="digest"><b v-if="digest.stuck">有 {{ digest.stuck }} 笔订单因此还停在“已付款”。</b><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
     <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
   </div>
 
