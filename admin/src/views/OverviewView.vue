@@ -6,6 +6,8 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
 import OverviewTodo, { type Todo } from '@/components/OverviewTodo.vue'
+import SetupGuide from '@/components/SetupGuide.vue'
+import { setupSteps, type SetupStep } from '@/setupSteps'
 import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
 import { activityAlerts, type ActivityLike } from '@/activityStatus'
@@ -31,6 +33,14 @@ const data = ref<Overview | null>(null)
 
 /** 活动这边要提醒的；没查到就不提，不影响别的数字 */
 const plan = ref<ReturnType<typeof activityAlerts> | null>(null)
+
+/** 新店开张前的几步；没查全就不出，还用原来那句提醒 */
+const steps = ref<SetupStep[] | null>(null)
+/** 还没卖过东西：数字和列表全是空的，先收起来，只留开张要做的 */
+const fresh = computed(() => {
+  const d = data.value
+  return !!steps.value && !!d && !created.value && !d.teams.ongoing && !d.teams.complete && !d.teams.failed && !d.pendingRefunds && !d.failedNotifies
+})
 
 /** 付了款却卡住的订单：另外查，不拖慢上面的数字；没查到就留着上次的 */
 const stuck = ref<Stuck | null>(null)
@@ -62,9 +72,15 @@ const todos = computed<Todo[]>(() => {
 const recent = ref<InstanceType<typeof OverviewRecent> | null>(null)
 // 概览常开着看，每分钟更新一次
 const { loading, error, load } = useLoader(
-  () => Promise.all([api<Overview>('/overview'), api<(ActivityLike & { sku_count: number })[]>('/activities').catch(() => null)]),
-  ([d, activities]) => {
+  async () => {
+    const [d, activities] = await Promise.all([api<Overview>('/overview'), api<(ActivityLike & { sku_count: number })[]>('/activities').catch(() => null)])
+    // 只有新店才多查一次优惠
+    const discounts = activities && !(d.skuCount && activities.length) ? await api<unknown[]>('/discounts').catch(() => null) : null
+    return { d, activities, discounts }
+  },
+  ({ d, activities, discounts }) => {
     data.value = d
+    steps.value = activities && discounts && setupSteps({ skus: d.skuCount, activities: activities.length, discounts: discounts.length })
     plan.value = activities && activityAlerts(activities, d.skuCount, Date.now())
     recent.value?.refresh()
     void checkStuck()
@@ -151,19 +167,20 @@ onMounted(load)
       在服务器的 <code>/opt/toyspace-backend/mall.env</code> 中填写后重启商城服务即可。
     </div>
 
-    <div v-if="!data.skuCount" class="alert warn" role="note">
+    <SetupGuide v-if="steps && !fresh" :steps="steps" reopen />
+    <div v-else-if="!steps && !data.skuCount" class="alert warn" role="note">
       还没有商品，商城里现在买不了东西。
       <RouterLink to="/products">去新增商品</RouterLink>
     </div>
-    <div v-else-if="plan?.none" class="alert warn" role="note">
+    <div v-else-if="!steps && plan?.none" class="alert warn" role="note">
       现在没有生效中的活动，{{ plan.dead >= data.skuCount ? '商城里什么都买不了' : plan.dead ? `有 ${fmtCount(plan.dead)} 件商品买不了，其余的只能单独买` : '买家只能单独购买' }}{{ plan.next ? `；最近的一个 ${plan.next}` : '' }}。
       <RouterLink to="/activities">去拼团活动看看</RouterLink>
     </div>
 
     <!-- 手机上先看有没有事，再看数字 -->
-    <OverviewTodo v-if="phone && !(alerted && todos.every((x) => !x.count))" :items="todos" brief />
+    <OverviewTodo v-if="phone && !fresh && !(alerted && todos.every((x) => !x.count))" :items="todos" brief />
 
-    <section class="figures" aria-label="今日经营">
+    <section v-if="!fresh" class="figures" aria-label="今日经营">
       <div class="figure main">
         <p class="label">今日已付款</p>
         <p class="value num">{{ fmtMoney(paid.amount) }}</p>
@@ -181,8 +198,9 @@ onMounted(load)
       </RouterLink>
     </section>
 
-    <div class="columns">
-      <div class="stack">
+    <div class="columns" :class="{ fresh }">
+      <SetupGuide v-if="fresh && steps" :steps="steps" />
+      <div v-else class="stack">
         <section class="attention today" aria-labelledby="today-title">
           <h2 id="today-title">今日订单</h2>
           <ul v-if="breakdown.length" :style="columnWidths">
@@ -224,7 +242,7 @@ onMounted(load)
       </section>
 
       <!-- 手机上底部标签栏一点就到，不重复 -->
-      <OverviewRecent ref="recent" v-if="!phone" />
+      <OverviewRecent ref="recent" v-if="!phone && !fresh" />
     </div>
   </div>
 </template>
@@ -494,6 +512,21 @@ code {
 @media (min-width: 721px) and (max-width: 38em) {
   .columns {
     grid-template-areas: 'today' 'todo' 'teams' 'setup' 'orders';
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 新店：左边开张步骤，右边接入状态 */
+@media (min-width: 721px) {
+  .columns.fresh {
+    grid-template-areas: none;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
+  .fresh .setup {
+    grid-area: auto;
+  }
+}
+@media (min-width: 721px) and (max-width: 38em) {
+  .columns.fresh {
     grid-template-columns: minmax(0, 1fr);
   }
 }
