@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { fmtCount } from '@/api'
+import { shielded } from '@/router/doubleTap'
 
 /** 状态筛选：所有选项直接排出来，点一下就切换；放不下时横着滑 */
 const props = defineProps<{ modelValue: string; options: { value: string; label: string; /** 要处理的数量，有才显示 */ count?: number; tone?: 'warn' | 'danger' }[]; label: string }>()
@@ -10,6 +11,8 @@ const row = ref<HTMLElement | null>(null)
 
 function pick(value: string) {
   if (value === props.modelValue) return
+  // 标签条会滑动，旁边那个可能滑到手指底下：连点不会选过去
+  shielded()
   emit('update:modelValue', value)
   emit('change')
 }
