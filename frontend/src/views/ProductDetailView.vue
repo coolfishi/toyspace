@@ -615,8 +615,15 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <div v-else-if="state === 'loading' || state === 'idle'" class="ghost" role="status">
           <span class="visually-hidden">正在加载价格</span>
           <SlowNote />
-          <div class="price-box" aria-hidden="true"><i class="g-price" /><i class="g-sub" /><i class="g-rule" /></div>
-          <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
+          <!-- 用同样的字占位，只是看不见：字号调大、窄屏折行时也和加载后一样高 -->
+          <div class="price-box" aria-hidden="true">
+            <div class="price-main"><span class="price-label g-text">拼团价</span><PriceTag :value="169" size="lg" class="g-text" /></div>
+            <p class="price-sub"><span class="g-text">单买 <PriceTag :value="199" size="sm" /></span><span class="save g-text">拼团省 ¥30</span></p>
+            <p class="rule"><span class="g-text">3 人成团，到期没凑齐原路退款。</span></p>
+            <SeatRow class="price-seats g-seats" :total="3" :filled="0" />
+          </div>
+          <div class="actions" aria-hidden="true"><span class="btn g-btn">单独购买 ¥199</span><span class="btn g-btn">发起拼团 ¥169</span></div>
+          <p class="xray-line" aria-hidden="true" />
         </div>
 
         <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '这件暂时没有在卖，价格也查不到。先看看别的手办吧。'">
@@ -693,6 +700,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             已开团 {{ groupDigits(market.stats.teamCount) }} 个，参团 {{ groupDigits(market.stats.userCount) }} 人
             <span v-if="!isLive" class="demo-tag">演示数据</span>
           </p>
+          <p v-else-if="state === 'loading' || state === 'idle'" class="stats ghost" aria-hidden="true"><span class="g-text">已开团 12 个，参团 31 人</span></p>
           </div>
           <!-- 从首页点进来会直接滚到这里，提示就放在这里 -->
           <p v-if="inviteState === 'gone' && !invitedId" class="pick-gone" role="status">你选的团可能已经满员或结束了，看看别的团，或者自己发起一个。</p>
@@ -1188,37 +1196,30 @@ h1 {
   position: relative;
 }
 
-.ghost i {
-  display: block;
+.ghost .g-text,
+.ghost .g-btn {
   border-radius: 6px;
   background: var(--plinth);
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
   animation: breathe 1.4s ease-in-out infinite alternate;
 }
 
-.ghost .g-price {
-  width: 150px;
-  /* 跟价格的字号（PriceTag 的 lg）一起变 */
-  height: calc(clamp(2.75rem, 5.4vw, 3.75rem) * 0.92);
-  margin-block: 6px 8px;
+.stats.ghost .g-text {
+  background: var(--plinth-deep);
 }
 
-.ghost .g-sub {
-  width: 170px;
-  height: 14px;
-  margin-top: 16px;
-}
-
-.ghost .g-rule {
-  width: 230px;
-  max-width: 100%;
-  height: 14px;
-  margin-block: 20px 6px;
+.ghost .g-seats {
+  visibility: hidden;
 }
 
 .ghost .g-btn {
-  height: 48px;
+  border-color: transparent;
   border-radius: 12px;
   background: var(--plinth-deep);
+  box-shadow: none;
 }
 
 @keyframes breathe {
@@ -1627,9 +1628,6 @@ h1 {
   .price-seats:not(.many):not(.below) {
     position: absolute;
     margin: 0;
-  }
-  .ghost .g-price {
-    height: 33px;
   }
   /* 开团人数挪到按钮下面 */
   .buy,

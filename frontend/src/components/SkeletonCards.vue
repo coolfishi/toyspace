@@ -191,4 +191,15 @@ defineProps<{ kind: 'ticket' | 'order' | 'team'; count: number; label: string }>
     height: 107px;
   }
 }
+/* 字号调得很大时按钮在下面占一行 */
+@media (max-width: 17.4em) {
+  .as-team .card {
+    height: 8.875rem;
+  }
+}
+@media (max-width: 11em) {
+  .as-team .card {
+    height: 9.5625rem;
+  }
+}
 </style>
