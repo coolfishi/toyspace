@@ -4,7 +4,7 @@ import { api, fmtMoney } from '@/api'
 import AdminModal from '@/components/AdminModal.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import StateNote from '@/components/StateNote.vue'
-import { bindRows, type BindActivity, type BindSku } from '@/bindSkus'
+import { bindRows, bulkPick, type BindActivity, type BindSku } from '@/bindSkus'
 import { priceRefused } from '@/formCheck'
 import { editError } from '@/safeSave'
 import { toast } from '@/toast'
@@ -44,7 +44,8 @@ watch(
 
 const rows = computed(() => (props.activity && skus.value ? bindRows(skus.value, props.activities, props.activity, Date.now()) : []))
 const already = computed(() => (skus.value ?? []).length - rows.value.length)
-const idle = computed(() => rows.value.filter((r) => !r.from).map((r) => r.sku.goods_id))
+const bulk = computed(() => bulkPick(rows.value))
+const idle = computed(() => bulk.value.sure)
 const allIdle = computed(() => idle.value.every((id) => picked.value.includes(id)))
 const toggleIdle = () => (picked.value = allIdle.value ? picked.value.filter((id) => !idle.value.includes(id)) : [...new Set([...picked.value, ...idle.value])])
 /** 从别的活动换过来的 */
@@ -93,6 +94,7 @@ async function save() {
       <p v-else-if="!rows.length" class="muted">{{ skus.length ? '所有商品都已经用着这个活动。' : '还没有商品，先去“商品”页新增一件。' }}</p>
       <template v-else>
         <button v-if="idle.length > 1" type="button" class="all" :aria-pressed="allIdle" :disabled="busy" @click="toggleIdle">{{ allIdle ? '不选这' : '全选还不能拼团的' }} {{ idle.length }} 件</button>
+        <p v-if="idle.length > 1 && bulk.held" class="held">另有 {{ bulk.held }} 件价格看着不对，没算在内，核对后再自己勾。</p>
         <ul>
           <li v-for="r in rows" :key="r.sku.goods_id">
             <label class="pick">
@@ -198,6 +200,12 @@ li + li {
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.held {
+  margin: 4px 0 8px;
+  color: var(--graphite);
+  font-size: 0.8125rem;
 }
 
 .moving {
