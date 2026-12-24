@@ -45,6 +45,29 @@ export function exprError(plan: string, expr: string): string | undefined {
   if (plan === 'ZK') return /^0?\.\d{1,2}$/.test(expr.trim()) && Number(expr) > 0 ? undefined : '填 0 到 1 之间的小数，八折写 0.8'
   return isMoney(expr) ? undefined : '填大于 0 的数字，最多两位小数'
 }
+/** 打折按平时的说法填了 8、8.5、85 或“8折”：换成后端要的 0.8、0.85；看不出来的不猜 */
+export function meantRate(expr: string): string | null {
+  const t = expr.trim().replace(/\s*折$/, '')
+  const cents = /^[1-9](\.\d)?$/.test(t) ? Math.round(Number(t) * 10) : /^[1-9]\d$/.test(t) ? Number(t) : 0
+  return cents ? String(cents / 100) : null
+}
+
+const fieldNames: [keyof ActivityForm, string][] = [
+  ['target', '成团人数'],
+  ['takeLimitCount', '每人参与次数'],
+  ['validTime', '拼团时长'],
+  ['startTime', '开始时间'],
+  ['endTime', '结束时间'],
+]
+/** 有数字或时间没填对时，不拿它们去拼“这是个什么活动”那句话；都对返回空 */
+export function previewGap(f: ActivityForm): string {
+  const e = activityErrors(f)
+  const names = fieldNames.filter(([k]) => e[k]).map(([, name]) => name)
+  if (!names.length) return ''
+  const last = names.pop()
+  return `${names.length ? `${names.join('、')}和${last}` : last}填对后，这里会写出活动怎么进行。`
+}
+
 export function discountErrors(f: DiscountForm): Errors<DiscountForm> {
   const e: Errors<DiscountForm> = {}
   if (blank(f.discountName)) e.discountName = '还没填优惠名称'

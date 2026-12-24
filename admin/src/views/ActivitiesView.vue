@@ -8,7 +8,7 @@ import BindSkus from '@/components/BindSkus.vue'
 import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
-import { activityErrors, discountErrors, exprError, useFormCheck } from '@/formCheck'
+import { activityErrors, discountErrors, exprError, meantRate, previewGap, useFormCheck } from '@/formCheck'
 import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -44,11 +44,11 @@ interface Discount {
   activity_count: number
 }
 
-const plans: Record<string, { label: string; hint: string; placeholder: string }> = {
-  ZJ: { label: '直减', hint: '在原价上减去固定金额', placeholder: '20' },
-  MJ: { label: '满减', hint: '原价不到门槛的商品不优惠', placeholder: '' },
-  ZK: { label: '折扣', hint: '0 到 1 之间，0.8 表示八折', placeholder: '0.8' },
-  N: { label: 'N 元购', hint: '直接按这个价格成交', placeholder: '9.9' },
+const plans: Record<string, { label: string; ask: string; hint: string; placeholder: string }> = {
+  ZJ: { label: '直减', ask: '减多少（元）', hint: '在原价上减去固定金额', placeholder: '20' },
+  MJ: { label: '满减', ask: '满多少减多少（元）', hint: '原价不到门槛的商品不优惠', placeholder: '' },
+  ZK: { label: '折扣', ask: '打几折', hint: '填小数，0.8 表示八折', placeholder: '0.8' },
+  N: { label: 'N 元购', ask: '拼团价（元）', hint: '直接按这个价格成交', placeholder: '9.9' },
 }
 /** 规则里的金额原样写，只给上千的加逗号 */
 const yuan = (v: string) => v.trim().replace(/^\d+/, (n) => fmtCount(Number(n)))
@@ -137,8 +137,8 @@ const preview = computed(() => {
   // 不在今年的写上年份；日期不从中间断行
   const day = (v: string) => (v ? v.slice(v.startsWith(`${new Date().getFullYear()}-`) ? 5 : 0, 10).replace(/-/g, '\u2060-\u2060') : '—')
   return {
-    title: `${act.target || '—'} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
-    detail: `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount || '—'} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
+    title: `${activityErrors(act).target ? '—' : act.target} 人团，${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
+    detail: previewGap(act) || `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
 
@@ -182,7 +182,7 @@ watch(conflictBox, (el) => {
 /** 点一下就能用的名称，不用自己想 */
 const suggested = computed(() => {
   const d = discounts.value.find((x) => x.discount_id === act.discountId)
-  return d && Number(act.target) > 0 ? `${act.target} 人团${describe(d.market_plan, d.market_expr).replace(/ /g, '')}` : ''
+  return d && !activityErrors(act).target ? `${act.target} 人团${describe(d.market_plan, d.market_expr).replace(/ /g, '')}` : ''
 })
 
 function useSuggested() {
@@ -310,6 +310,12 @@ const disRows = computed(() => {
   return priceRows(skus.value.filter((s) => s.activity_id !== null && live.has(s.activity_id)), ruleOf(disEditing.value), next)
 })
 const disDoubt = computed(() => rowsDoubt(disRows.value))
+/** 八折填成了 8：给一个按钮直接改对 */
+const rateFix = computed(() => (disErr.value.marketExpr && dis.marketPlan === 'ZK' ? meantRate(dis.marketExpr) : null))
+function useRate() {
+  if (rateFix.value) dis.marketExpr = rateFix.value
+  if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#dis-form [name=marketExpr]')?.focus()
+}
 const planInfo = computed(() => plans[dis.marketPlan])
 
 function newDiscount() {
@@ -734,7 +740,7 @@ useDrafts(load, () => {
         </select>
       </label>
       <div v-if="dis.marketPlan === 'MJ'" class="field" role="group" aria-labelledby="mj-label">
-        <span id="mj-label">规则</span>
+        <span id="mj-label">{{ planInfo?.ask }}</span>
         <!-- 只填了前一格时先不说缺，等填到后一格 -->
         <span class="mj">
           <label>满 <input v-model="mjFull" name="marketExpr" class="input" inputmode="decimal" placeholder="100" maxlength="12" :aria-invalid="!!disErr.marketExpr && !(mjFull && !mjCut)" @change="!mjCut && $event.stopPropagation()" /></label>
@@ -744,13 +750,18 @@ useDrafts(load, () => {
         <small v-else-if="disDoubt" class="doubt" role="status">{{ disDoubt }}，看看是不是打错了。</small>
         <small v-else>{{ planInfo?.hint }}{{ disRows.length ? `；${disRows.length} 件商品在用` : '' }}</small>
       </div>
-      <label v-else class="field">
-        <span>规则</span>
+      <div v-else class="cell">
+      <label class="field">
+        <span>{{ planInfo?.ask }}</span>
         <input v-model="dis.marketExpr" name="marketExpr" :aria-invalid="!!disErr.marketExpr" class="input" inputmode="decimal" :placeholder="planInfo?.placeholder" maxlength="32" required />
         <small v-if="disErr.marketExpr" class="bad">{{ disErr.marketExpr }}</small>
         <small v-else-if="disDoubt" class="doubt" role="status">{{ disDoubt }}，看看是不是打错了。</small>
         <small v-else>{{ planInfo?.hint }}{{ disRows.length ? `；${disRows.length} 件商品在用` : '' }}</small>
       </label>
+        <div v-if="rateFix" class="extend">
+          <button type="button" class="suggest" @click="useRate">改成 {{ rateFix }}（{{ describe('ZK', rateFix) }}）</button>
+        </div>
+      </div>
       <label class="field">
         <span>说明（选填）</span>
         <input v-model="dis.discountDesc" autocomplete="off" enterkeyhint="done" class="input" maxlength="256" />
@@ -758,7 +769,7 @@ useDrafts(load, () => {
       <PriceImpact v-if="disRows.length" :rows="disRows" />
       <div v-else class="preview" aria-live="polite">
         <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，拼团价 <b>{{ fmtMoney(samplePrice) }}</b></p>
-        <p v-else class="muted">填好规则后，这里会算出拼团价。</p>
+        <p v-else class="muted">填好后，这里会算出拼团价。</p>
       </div>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
