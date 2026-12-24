@@ -14,6 +14,7 @@ import { asset } from '@/utils/asset'
 import { characterName } from '@/utils/format'
 import { peekIntent, safeRedirect } from '@/utils/intent'
 import { invitedTeamId } from '@/utils/invite'
+import { MIN_AWAY_MS, scanBack } from '@/utils/scanBack'
 import { clearLoginScene, QR_TTL_MS, readLoginScene, saveLoginScene, SCENE_LIFE_MS, type LoginScene } from '@/utils/loginScene'
 
 const route = useRoute()
@@ -70,6 +71,15 @@ const scene = ref<LoginScene | null>(null)
 const misses = ref(0)
 const now = useNow()
 const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil((scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
+/** 手机上要切到微信去扫：切回来还没登录上时说一声，别让人干等 */
+const returnedAt = ref(0)
+let leftAt = 0
+function onVisible() {
+  if (!touch || qrState.value !== 'ready') return
+  if (document.hidden) leftAt = Date.now()
+  else if (leftAt && Date.now() - leftAt >= MIN_AWAY_MS) returnedAt.value = Date.now()
+}
+const back = computed(() => scanBack(returnedAt.value, now.value))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
 
 function newScene() {
@@ -115,6 +125,8 @@ async function loadQr() {
   clearTimeout(expireTimer)
   clearLoginScene()
   scene.value = null
+  returnedAt.value = 0
+  leftAt = 0
   qrState.value = 'loading'
   error.value = ''
   try {
@@ -152,10 +164,17 @@ const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrS
 onMounted(() => {
   if (isDemo) return
   const saved = readLoginScene()
-  if (saved) wait(saved, true)
-  else loadQr()
+  document.addEventListener('visibilitychange', onVisible)
+  if (saved) {
+    wait(saved, true)
+    // 切去微信时浏览器把页面收走了，回来是重新打开的，一样算切回来
+    if (touch) returnedAt.value = Date.now()
+  } else loadQr()
 })
-onBeforeUnmount(() => clearTimeout(expireTimer))
+onBeforeUnmount(() => {
+  clearTimeout(expireTimer)
+  document.removeEventListener('visibilitychange', onVisible)
+})
 </script>
 
 <template>
@@ -217,6 +236,8 @@ onBeforeUnmount(() => clearTimeout(expireTimer))
           <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
           <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
+          <p v-else-if="back === 'checking'" class="qr-state calm" role="status">正在确认有没有登录</p>
+          <p v-else-if="back === 'missed'" class="qr-state" role="status">{{ inWechat ? '没登录上？再长按识别一次' : '没登录上？重新截屏再扫一次' }}</p>
           <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
           <div class="qr-tip">
             <p v-if="inWechat">长按二维码，选“识别图中二维码”，再回到这个页面就登录好了。第一次要先关注公众号。</p>
