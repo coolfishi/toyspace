@@ -289,7 +289,7 @@ async function refreshMarket() {
     const got = new Set(info.teams.map((t) => t.teamId))
     const before = market.value?.teams ?? []
     let open: { teams: Team[]; complete: boolean } | null = null
-    if (before.some((t) => isJoinable(t) && !got.has(t.teamId)) || (wantedId.value && !got.has(wantedId.value))) {
+    if (before.some((t) => (t.isMine || isJoinable(t)) && !got.has(t.teamId)) || (wantedId.value && !got.has(wantedId.value))) {
       const all = await api.listActiveTeams(PUBLIC_LIMIT).catch(() => null)
       if (all) open = { teams: all.filter((t) => t.productId === id && t.activityId === info.activityId), complete: all.length < PUBLIC_LIMIT }
     }

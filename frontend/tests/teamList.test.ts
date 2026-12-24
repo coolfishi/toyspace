@@ -45,6 +45,18 @@ describe('刷新正在拼团的列表', () => {
   })
 })
 
+describe('自己的团', () => {
+  const mine = team('M', { isMine: true, lockCount: 1 })
+  it('公开列表里有就只换人数，还是自己的；没有就是满员了，不从列表里消失', () => {
+    expect(mergeTeams([mine], [], { teams: [team('M', { lockCount: 2 })], complete: true }, null, NOW)[0]).toMatchObject({ isMine: true, lockCount: 2 })
+    expect(mergeTeams([mine], [], { teams: [], complete: true }, null, NOW)[0]).toMatchObject({ isMine: true, lockCount: 3 })
+    expect(mergeTeams([mine], [], null, null, NOW)).toEqual([mine])
+  })
+  it('到期的去掉', () => {
+    expect(mergeTeams([{ ...mine, validEndTime: NOW - 1 }], [], null, null, NOW)).toEqual([])
+  })
+})
+
 describe('首页拼团的位置', () => {
   const before = [team('A'), team('B'), team('C'), team('D')]
 
