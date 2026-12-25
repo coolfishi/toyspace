@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, type RouteLocationNormalized } from 'vue-router'
 import { AdminError, api } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { glance } from '@/formSync'
 import { useLoader } from '@/loader'
-import { buyerImpact, confirmFor, doneText, guardOff, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, mergeChannels, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
 
 interface Item {
@@ -62,8 +63,24 @@ const onUnload = (e: BeforeUnloadEvent) => {
 window.addEventListener('beforeunload', onUnload)
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
+/** 填到一半别人改了同一项：说清楚，保存时先停一次 */
+const theirs = ref<Record<string, string>>({})
+// 存好或还原了，这句就过去了
+watch(unsaved, (left) => {
+  for (const key of Object.keys(theirs.value)) if (!left.some((i) => i.key === key)) delete theirs.value[key]
+})
+function meet(item: Item, latest: string) {
+  if (!dirty(item) || latest === (item.value ?? '')) return
+  if (item.kind === 'text') {
+    const both = mergeChannels(item.value ?? '', drafts.value[item.key], latest)
+    drafts.value[item.key] = both
+    theirs.value[item.key] = both === latest ? '' : '刚刚有人改过名单，已经和你填的合在一起。'
+  } else theirs.value[item.key] = '刚刚有人改过。'
+}
+
 /** 换上新读到的值；还没保存的输入留着 */
 function take(list: Item[]) {
+  for (const i of items.value) meet(i, list.find((x) => x.key === i.key)?.value ?? '')
   const kept = items.value.filter(dirty).map((i) => [i.key, drafts.value[i.key]])
   items.value = list
   drafts.value = { ...Object.fromEntries(list.map((i) => [i.key, i.value ?? ''])), ...Object.fromEntries(kept) }
@@ -110,6 +127,32 @@ const impact = (item: Item) => buyerImpact(item, item.value, own.value)
 const impacts = computed(() => items.value.filter(impact))
 const notes = computed(() => items.value.filter((i) => !impact(i) && guardOff(i)))
 
+/** 正在核对最新值的那一项 */
+const looking = ref('')
+/** 保存前看一眼有没有人刚改过；改过就换上最新的，先停下让人看 */
+async function submit(item: Item) {
+  if (looking.value) return
+  // 自己刚存的还在下发，这时读到旧值不算别人改的
+  if (!(item.key in checking.value) && !verifying.has(item.key)) {
+    looking.value = item.key
+    const list = await glance(() => api<Item[]>('/dcc')).catch(() => undefined)
+    looking.value = ''
+    // 登录失效，已经去登录页了
+    if (list === undefined) return
+    const now = list?.find((i) => i.key === item.key)
+    if (now && (now.value ?? '') !== (item.value ?? '')) {
+      meet(item, now.value ?? '')
+      settleOne(now)
+      if (!dirty(item)) toast(`${item.label}已经是 ${shown(item, item.value)}，有人刚改过`, 'ok', undefined, item.key)
+      void keepFocus(item.key)
+      await nextTick()
+      // 小屏上这句可能在底部标签栏后面
+      return document.querySelector(`#sw-${item.key} .unsaved`)?.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  request(item, drafts.value[item.key])
+}
+
 /** 会影响买家的改动先确认；黑名单先整理成英文逗号 */
 function request(item: Item, raw: string) {
   failed.value = ''
@@ -150,11 +193,13 @@ async function verify(key: string, value: string) {
     if (now?.value === value) {
       settleOne(now)
       drafts.value[key] = value
+      verifying.delete(key)
       if (pending.value?.item.key === key) pending.value = null
       toast(doneText(now, value), 'ok', undefined, key)
       return void keepFocus(key)
     }
   }
+  verifying.delete(key)
   const now = list?.find((i) => i.key === key)
   if (now) {
     settleOne(now)
@@ -273,7 +318,7 @@ onMounted(() => {
             <span class="knob" />
           </button>
         </template>
-        <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="request(item, drafts[item.key])">
+        <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="submit(item)">
           <template v-if="item.kind === 'range'">
             <button type="button" class="nudge" aria-label="减 1%" :disabled="Number(drafts[item.key] || 0) <= 0" @click="nudge(item, -1)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
@@ -300,9 +345,10 @@ onMounted(() => {
           <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
             <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
           </div>
-          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)" :aria-busy="saving === item.key">{{ saving === item.key ? '保存中' : '保存' }}</button>
+          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || looking === item.key || !dirty(item)" :aria-busy="saving === item.key || looking === item.key">{{ saving === item.key || looking === item.key ? '保存中' : '保存' }}</button>
           <p v-if="dirty(item) && saving !== item.key" class="unsaved">
             <b v-if="item.kind === 'text' && buyerImpact(item, drafts[item.key], own)">{{ buyerImpact(item, drafts[item.key], own) }}。</b>
+            <b v-if="theirs[item.key]" role="alert">{{ theirs[item.key] }}</b>
             还没保存，现在是 {{ shown(item, item.value) }}
             <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
           </p>
@@ -461,6 +507,7 @@ code {
   display: block;
 }
 .unsaved {
+  scroll-margin-block: 80px;
   grid-column: 1 / -1;
   color: var(--warn);
   font-size: 0.8125rem;

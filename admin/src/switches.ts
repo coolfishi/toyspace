@@ -76,3 +76,9 @@ export function confirmFor(item: SwitchItem, value: string, own: string[] = []):
   if (item.key === 'cacheSwitch' && value === item.off) return { title: '关闭缓存？', action: '关闭缓存', body: '关闭后，每次查询都直接读数据库，买家多的时候会变慢。拼团照常进行。' }
   return null
 }
+
+/** 改名单时别人也改了：在最新的名单上，加上我加的、去掉我去掉的，谁的都不丢 */
+export function mergeChannels(before: string, mine: string, latest: string): string {
+  const [was, want, now] = [before, mine, latest].map(parseChannels)
+  return [...new Set([...now.filter((c) => !was.includes(c) || want.includes(c)), ...want.filter((c) => !was.includes(c))])].join(',')
+}

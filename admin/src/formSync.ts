@@ -21,16 +21,22 @@ export function mergeLatest<F extends object>(form: F, base: F, latest: F) {
 /** 核对最多等这么久：网慢就直接存，不让人多等 */
 const CHECK_MS = 3000
 
-/** 保存前去列表里看这一条的最新样子，换进页面上的列表；没连上就算了，照常保存 */
-export async function pullRow<R>(rows: Ref<R[]>, list: () => Promise<R[]>, mine: (r: R) => boolean) {
+/** 保存前看一眼最新的列表；慢了或没连上返回 null，照常保存 */
+export async function glance<R>(list: () => Promise<R[]>): Promise<R[] | null> {
   try {
-    const got = await Promise.race([list(), new Promise<null>((done) => setTimeout(done, CHECK_MS, null))])
-    if (!got) return
-    const latest = got.find(mine)
-    rows.value = latest ? rows.value.map((r) => (mine(r) ? latest : r)) : rows.value.filter((r) => !mine(r))
+    return await Promise.race([list(), new Promise<null>((done) => setTimeout(done, CHECK_MS, null))])
   } catch (e) {
     if (e instanceof AdminError && e.status === 401) throw e
+    return null
   }
+}
+
+/** 把这一条的最新样子换进页面上的列表 */
+export async function pullRow<R>(rows: Ref<R[]>, list: () => Promise<R[]>, mine: (r: R) => boolean) {
+  const got = await glance(list)
+  if (!got) return
+  const latest = got.find(mine)
+  rows.value = latest ? rows.value.map((r) => (mine(r) ? latest : r)) : rows.value.filter((r) => !mine(r))
 }
 
 /**
