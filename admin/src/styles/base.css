@@ -50,6 +50,45 @@
   color-scheme: light;
 }
 
+/* 深色外观：只管屏幕，打印照样是白纸黑字。用哪一种由 src/theme.ts 决定 */
+@media screen {
+  :root[data-theme='dark'] {
+    --paper: #10122a;
+    --panel: #1a1d3a;
+    --plinth: #2b2f52;
+    --row-hover: #22264a;
+    --seen: #252852;
+    --line: #31355c;
+    --field-line: #7d83ab;
+    --ink: #eceefa;
+    --ink-deep: #ffffff;
+    --graphite: #abb0cf;
+    --violet: #b4b7ff;
+    --violet-press: #6a6df0;
+    --violet-mist: #2c3064;
+    --ok: #6fd3a5;
+    --ok-bg: #17392f;
+    --warn: #f2bd68;
+    --warn-bg: #3d3018;
+    --danger: #ff9f8c;
+    --danger-bg: #47222a;
+    --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.05);
+    --bar: #080a1c;
+    --solid: #5458d6;
+    --violet-fill: #6468e2;
+    --violet-soft: #454a92;
+    --ok-fill: #1b7a53;
+    --warn-fill: #94590a;
+    --danger-fill: #c03b25;
+    --field: #131530;
+    --hover: rgba(255, 255, 255, 0.08);
+    --flash: #4a4320;
+    --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23eceefa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E");
+    --wall: radial-gradient(circle, #23274d 22%, transparent 24%) 0 0 / 16px 16px, var(--paper);
+    color-scheme: dark;
+  }
+}
+
 *,
 *::before,
 *::after {

@@ -11,6 +11,7 @@ import { setupDoubleTap } from './router/doubleTap'
 import { setupFocusReturn } from './router/focusReturn'
 import { setupLoadFailure } from './router/loadFailure'
 import { preloadPages, setupRouteProgress } from './router/routeProgress'
+import { setupTheme } from './theme'
 import { toast } from './toast'
 import './styles/base.css'
 import './styles/boot.css'
@@ -34,6 +35,7 @@ const router = createRouter({
   ],
 })
 
+setupTheme()
 setupBackClose(router, history)
 setupFocusReturn(router)
 setupDoubleTap(router)

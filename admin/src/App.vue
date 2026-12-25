@@ -9,6 +9,7 @@ import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
 import { clearNavTodo, navTodo, refreshNavTodo, todoText } from './todoCounts'
+import { nextTheme, setTheme, theme, themeName } from './theme'
 import { traceRun } from './traceRun'
 import { dismissToast, holdToasts, releaseToasts, toasts } from './toast'
 
@@ -178,6 +179,9 @@ function actToast(t: (typeof toasts)[number]) {
         </div>
       </nav>
       <div class="side-foot">
+        <button type="button" class="link as-btn look" @click="setTheme(nextTheme(theme))">
+          外观<span class="now" aria-live="polite">{{ themeName }}</span>
+        </button>
         <a href="/" target="_blank" rel="noopener" class="link">打开商城</a>
         <button type="button" class="link as-btn" @click="logout">退出登录</button>
       </div>
@@ -264,7 +268,7 @@ function actToast(t: (typeof toasts)[number]) {
   display: flex;
   flex-direction: column;
   padding: 22px 14px 22px calc(14px + env(safe-area-inset-left, 0px));
-  background: var(--ink);
+  background: var(--bar);
   color: rgba(255, 255, 255, 0.8);
 }
 
@@ -331,7 +335,7 @@ nav {
 
 .link.current {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 700;
 }
 
@@ -351,7 +355,7 @@ nav {
 }
 
 .side .link.current:focus-visible {
-  outline-color: var(--violet);
+  outline-color: var(--on-sticker);
 }
 
 .link:active {
@@ -360,6 +364,7 @@ nav {
 
 .link.current:active {
   background: var(--sticker);
+  color: var(--on-sticker);
 }
 
 .pill {
@@ -367,7 +372,7 @@ nav {
   margin-left: auto;
   padding: 0 6px;
   border-radius: 10px;
-  background: var(--danger);
+  background: var(--danger-fill);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
@@ -382,14 +387,23 @@ nav {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 0 2px var(--ink);
+  background: var(--danger-fill);
+  box-shadow: 0 0 0 2px var(--bar);
 }
 
 .as-btn {
   border: 0;
   background: transparent;
   cursor: pointer;
+}
+
+/* 外观：点一下换一种，现在是哪种写在右边。下面两个并排时它单独占一行 */
+.look {
+  grid-column: 1 / -1;
+}
+.look .now {
+  margin-left: auto;
+  font-size: 0.8125rem;
 }
 
 .side-foot {
@@ -434,7 +448,7 @@ nav {
 }
 @media (hover: hover) {
   .fresh:hover {
-    background: rgba(22, 26, 58, 0.07);
+    background: var(--hover);
     color: var(--ink);
   }
 }
@@ -475,7 +489,7 @@ nav {
   width: 40%;
   height: 100%;
   border-radius: 3px;
-  background: var(--violet);
+  background: var(--violet-fill);
   animation: slide 1.1s ease-in-out infinite;
 }
 @keyframes show {
@@ -527,7 +541,7 @@ nav {
   gap: 8px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
   box-shadow: 0 10px 28px rgba(5, 7, 28, 0.28);
 }
@@ -616,11 +630,11 @@ nav {
 }
 
 .toast.ok {
-  background: var(--ok);
+  background: var(--ok-fill);
 }
 
 .toast.error {
-  background: var(--danger);
+  background: var(--danger-fill);
 }
 
 .scrim,
@@ -670,7 +684,7 @@ nav {
     gap: 4px;
     height: 56px;
     padding: 0 var(--page-x) 0 calc(var(--page-x) - 10px);
-    background: var(--ink);
+    background: var(--bar);
     color: #fff;
   }
   .top h1 {
@@ -759,7 +773,7 @@ nav {
 @media (min-width: 45.0625em) {
   .side nav {
     background:
-      linear-gradient(var(--ink), var(--ink)) bottom / 100% 28px no-repeat local,
+      linear-gradient(var(--bar), var(--bar)) bottom / 100% 28px no-repeat local,
       linear-gradient(transparent, rgba(255, 255, 255, 0.16)) bottom / 100% 28px no-repeat scroll;
   }
 }
@@ -841,6 +855,7 @@ nav {
   }
   .tab.on .tab-icon {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
   /* 打开“更多”时只亮它一个 */
   .more-open a.tab.on {
@@ -849,6 +864,7 @@ nav {
   }
   .more-open a.tab.on .tab-icon {
     background: none;
+    color: inherit;
   }
   .tab:active .tab-icon {
     transform: scale(0.92);
@@ -894,6 +910,7 @@ nav {
   }
   .side nav .link.current {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
   /* 贴在右上角，不占文字的地方 */
   .side nav .link {
