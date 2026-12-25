@@ -584,6 +584,7 @@ html {
     display: none;
   }
   .order,
+  .teams li,
   .box {
     break-inside: avoid;
   }
