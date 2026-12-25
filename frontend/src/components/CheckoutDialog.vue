@@ -38,7 +38,7 @@ const props = defineProps<{
   /** 去登录的工夫已经满员或结束的团 */
   missedTeam?: string | null
 }>()
-const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'group-closed': [reason: string]; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
+const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'group-closed': [reason: string]; 'group-barred': [reason: string]; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
 
@@ -276,7 +276,7 @@ function handleCheckoutError(e: unknown) {
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
     refused.value = errorMessage(e).replace(/。$/, '')
     if (ACTIVITY_CLOSED.includes(e.code ?? '')) emit('group-closed', errorMessage(e))
-    else emit('stale')
+    else emit('group-barred', errorMessage(e))
   } else if (isServerDown(e)) {
     // 支付停了，单独买也付不了；只是拼团出故障时，单独购买不受影响
     const pay = isApiError(e) && e.code === 'PAY_UNAVAILABLE'

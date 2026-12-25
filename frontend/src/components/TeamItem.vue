@@ -34,6 +34,7 @@ const blockedLabel = computed(() => {
   if (props.team.isMine) return '已参团'
   if (expired.value) return '已结束'
   if (full.value) return '已满员'
+  if (props.disabledReason) return '不能参加'
   return null
 })
 </script>
@@ -77,7 +78,7 @@ const blockedLabel = computed(() => {
       type="button"
       class="btn btn-small"
       :class="blockedLabel ? 'btn-secondary' : 'btn-primary'"
-      :disabled="!!blockedLabel || busy || !!disabledReason"
+      :disabled="!!blockedLabel || busy"
       :title="disabledReason"
       @click="$emit('join', team)"
     >

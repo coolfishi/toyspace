@@ -193,6 +193,12 @@ const unpaid = computed(() => {
 const payMinutes = computed(() => (unpaid.value && payDeadline(unpaid.value, appConfig.payTimeoutMinutes, now.value)?.minutes) || 0)
 const unpaidTeam = computed(() => unpaid.value?.team?.teamId)
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
+interface Barred { goods: string; activity: number | string; reason: string }
+/** 刚被拒过的几分钟内再进来也记得，不用再点一次才知道 */
+const bar = ref<Barred | null>(null)
+watch(() => props.goodsId, (id) => (bar.value = recall<Barred>(`barred:${id}`) ?? null), { immediate: true })
+/** 这个人参加不了这件商品的拼团，为什么；商品换了活动就不算 */
+const barred = computed(() => (state.value === 'ready' && bar.value?.goods === props.goodsId && bar.value.activity === market.value?.activityId ? bar.value.reason : ''))
 const inviteState = computed(() => {
   if (!wantedId.value) return null
   if (unpaidTeam.value === wantedId.value) return invitedId.value ? 'unpaid' : null
@@ -207,7 +213,7 @@ const inviteState = computed(() => {
   const t = wantedTeam.value
   // 没登录时只有公开列表可查：没给全就不能说团没了
   if (!t && state.value === 'login' && publicLoad.value !== 'complete') return publicLoad.value === 'partial' && invitedId.value ? 'unknown' : null
-  return t && t.validEndTime > now.value && t.lockCount < t.targetCount ? (invitedId.value ? 'open' : null) : 'gone'
+  return t && t.validEndTime > now.value && t.lockCount < t.targetCount ? (invitedId.value ? (barred.value ? 'barred' : 'open') : null) : 'gone'
 })
 
 /** 还在查朋友的团：先占好位置，查到时下面不会被往下推 */
@@ -456,7 +462,7 @@ watch([() => inviteState.value === 'gone' && !invitedId.value, teamsPlaced], ([g
 })
 /** 有朋友的团要进、自己已经在拼时不提；首页点过来的那个优先 */
 const quickTeam = computed(() => {
-  if (!teamsAhead.value || invitedId.value || unpaid.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
+  if (!teamsAhead.value || barred.value || invitedId.value || unpaid.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
   if (allTeams.value.some((t) => t.isMine && t.validEndTime > now.value)) return undefined
   return nextBest(allTeams.value, new Set(), quickId.value ?? wantedId.value, now.value)
 })
@@ -536,6 +542,14 @@ function onGroupClosed(reason: string) {
   rememberPrice(props.goodsId, null)
   loadError.value = reason
   state.value = 'closed'
+}
+
+/** 次数用完了、不在活动人群里：团还在，只是这个人进不去。再点哪个团都一样，页面上也不再请他参团 */
+function onGroupBarred(reason: string) {
+  if (!market.value) return
+  bar.value = { goods: props.goodsId, activity: market.value.activityId, reason }
+  remember(`barred:${props.goodsId}`, bar.value)
+  refreshMarket()
 }
 
 /** 活动停了或次数用完了：同一个弹窗里改成按原价单买 */
@@ -640,7 +654,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </p>
       <RouterLink to="/orders" class="btn btn-small stay" :class="joined.going ? 'btn-primary' : 'btn-secondary'">看订单</RouterLink>
     </div>
-    <div v-else-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
+    <div v-else-if="inviteState && invitedId" class="invite" :class="inviteState === 'barred' ? 'gone' : inviteState" role="status">
       <p v-if="inviteState === 'open' && wantedTeam">
         <span class="from">朋友喊你来拼团<template v-if="saving > 0">，<b>省 ¥{{ formatPrice(saving) }}</b></template></span>
         <strong>{{ wantedTeam.targetCount - wantedTeam.lockCount === 1 ? '就差你一个' : `还差 ${wantedTeam.targetCount - wantedTeam.lockCount} 人` }}</strong>
@@ -665,16 +679,20 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <strong>朋友喊你来拼团</strong>
         <span>{{ state === 'error' ? '这个团的情况没加载出来，重新加载看看。' : '登录后就能看到这个团还差几人。' }}</span>
       </p>
+      <p v-else-if="inviteState === 'barred'">
+        <strong>朋友的团你加不进去</strong>
+        <span>{{ barred }}</span>
+      </p>
       <p v-else>
         <strong>{{ inviteGone.head }}</strong>
-        <span>{{ inviteGone.why }}{{ otherTeams ? `还有 ${otherTeams} 个团能加入，也能自己开一个。` : '可以自己发起一个，再喊朋友来。' }}</span>
+        <span>{{ inviteGone.why }}{{ barred ? '' : otherTeams ? `还有 ${otherTeams} 个团能加入，也能自己开一个。` : '可以自己发起一个，再喊朋友来。' }}</span>
       </p>
       <!-- 五人以内画座位，一眼看到自己补哪个位置 -->
       <SeatRow v-if="inviteTeam && inviteTeam.targetCount <= 5" class="invite-seats" :class="{ many: inviteTeam.targetCount > 3 }" :total="inviteTeam.targetCount" :filled="inviteTeam.lockCount" :you="inviteTeam.lockCount + 1" />
       <SeatRow v-if="inviteState === 'mine' && ownTeam && ownTeam.targetCount <= 5" class="invite-seats" :class="{ many: ownTeam.targetCount > 3 }" :total="ownTeam.targetCount" :filled="ownTeam.lockCount" />
       <RouterLink v-if="inviteState === 'unpaid'" to="/orders" class="btn btn-primary btn-small">去付款</RouterLink>
       <button v-if="inviteState === 'mine' && ownTeam" type="button" class="btn btn-primary btn-small" @click="inviteMore(ownTeam)">邀请朋友</button>
-      <button v-if="inviteState === 'gone' && otherTeams" type="button" class="btn btn-secondary btn-small stay" @click="seeTeams">看别的团</button>
+      <button v-if="inviteState === 'gone' && otherTeams && !barred" type="button" class="btn btn-secondary btn-small stay" @click="seeTeams">看别的团</button>
       <button
         v-if="inviteState === 'open'"
         type="button"
@@ -764,20 +782,21 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <template v-else-if="market">
           <div class="price-box">
             <div class="price-main">
-              <span class="price-label">拼团价</span>
-              <PriceTag :value="market.payPrice" size="lg" tone="violet" />
+              <span class="price-label">{{ barred ? '单买价' : '拼团价' }}</span>
+              <PriceTag :value="barred ? market.originalPrice : market.payPrice" size="lg" :tone="barred ? 'ink' : 'violet'" />
               <XrayNote
                 label="规则树试算"
                 text="价格不是写死的：拼团服务用规则树逐个节点算出来。限流 → 参数校验 → DCC 降级与切量 → 多线程查活动和折扣（直减、满减、折扣、N 元购四种策略）→ 人群标签 → 组装结果。"
               />
             </div>
-            <p class="price-sub">
+            <p v-if="!barred" class="price-sub">
               单买 <PriceTag :value="market.originalPrice" size="sm" tone="muted" strike />
               <span v-if="saving > 0" class="save">拼团省 ¥{{ formatPrice(saving) }}</span>
             </p>
-            <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
+            <p v-if="barred" class="rule barred" role="status">{{ barred }}</p>
+            <p v-else class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
-            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(inviteTeam ?? ownTeam)?.lockCount ?? 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
+            <SeatRow v-if="!barred && targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(inviteTeam ?? ownTeam)?.lockCount ?? 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
           <div class="actions" :class="{ invited: inviteTeam || unpaid || ownTeam }">
             <button v-if="inviteTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
@@ -787,10 +806,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <button v-else-if="ownTeam" type="button" class="btn btn-primary join" @click="inviteMore(ownTeam)">
               邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人
             </button>
-            <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
+            <button type="button" class="btn" :class="barred && !unpaid && !ownTeam ? 'btn-primary' : 'btn-secondary'" @click="startPurchase('single')">
               单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
-            <button type="button" class="btn" :class="inviteTeam || unpaid || ownTeam || staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
+            <button v-if="!barred" type="button" class="btn" :class="inviteTeam || unpaid || ownTeam || staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
               {{ ownTeam || unpaidTeam || staying ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
             </button>
           </div>
@@ -827,13 +846,14 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :key="t.teamId"
                 :team="t"
                 :busy="checkoutOpen"
+                :disabled-reason="barred"
                 :pay-minutes="t.teamId === unpaidTeam ? payMinutes : undefined"
                 :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
                 @invite="inviteMore($event)"
               />
             </ul>
-            <p v-else class="empty-teams">还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。</p>
+            <p v-else class="empty-teams">{{ barred ? '还没有人开团。' : '还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。' }}</p>
           </template>
           <ul v-else-if="state === 'login' && publicTeams?.length" class="teams">
             <TeamItem
@@ -902,7 +922,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <img :src="product.images[0].src" :style="{ backgroundImage: product.images[0].preview }" alt="" width="40" height="48" />
         <p>
           <strong>{{ characterName(product) }}</strong>
-          <span v-if="state === 'ready' && market">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ formatPrice(saving) }}</template></span>
+          <span v-if="state === 'ready' && market && !barred">{{ targetText }}<template v-if="saving > 0">，拼团省 ¥{{ formatPrice(saving) }}</template></span>
         </p>
       </div>
       <button v-if="loginToJoin" type="button" class="btn btn-primary" @click="loginThenJoin">登录后加入朋友的团</button>
@@ -910,12 +930,15 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <RouterLink v-else-if="unpaid" to="/orders" class="btn btn-primary">去付款，还剩 {{ payMinutes }} 分钟</RouterLink>
       <button v-else-if="ownTeam" type="button" class="btn btn-primary" @click="inviteMore(ownTeam)">邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人</button>
       <template v-else-if="state === 'ready' && market">
+        <button v-if="barred" type="button" class="btn btn-primary" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
+        <template v-else>
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ formatPrice(market.originalPrice) }}
         </button>
         <button type="button" class="btn" :class="staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
           {{ staying ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
         </button>
+        </template>
       </template>
       <RouterLink
         v-else-if="state === 'login'"
@@ -951,6 +974,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       @placed="loadMyOrders(true)"
       @stale="refreshMarket"
       @group-closed="onGroupClosed"
+      @group-barred="onGroupBarred"
       @open-own="openOwnTeam"
       @join-other="joinOtherTeam"
       @buy-single="switchToSingle"
@@ -1390,6 +1414,11 @@ h1 {
 .rule {
   margin-top: 10px;
   font-size: var(--t-sm);
+}
+
+.rule.barred {
+  color: var(--warn);
+  font-weight: 700;
 }
 
 .team-head {
