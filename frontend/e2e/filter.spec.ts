@@ -60,3 +60,16 @@ test('点首页清掉筛选后再返回，条件和位置都回来', async ({ pa
   await expect(page.locator('#shelf .chip.naruto')).toHaveAttribute('aria-pressed', 'true')
   await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(400)
 })
+
+test('筛选还没写进地址就点了首页：货架和地址一致', async ({ page }) => {
+  await page.goto('./')
+  await expect(page.locator('#shelf .slot')).toHaveCount(6)
+  await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('#shelf .chip.naruto')!.click()
+    await Promise.resolve()
+    document.querySelector<HTMLElement>('header.bar .brand')!.click()
+  })
+  await expect(page.locator('#shelf .chip').first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#shelf .slot')).toHaveCount(6)
+  await expect(page).not.toHaveURL(/c=/)
+})

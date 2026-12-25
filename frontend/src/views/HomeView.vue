@@ -51,17 +51,17 @@ watch([query, category], async ([q, c]) => {
     state: { filtering: true },
   })
   writing -= 1
+  // 写成了两边本来就一样；还没写完就点了“首页”会被取消，跟回地址，不然地址是首页、货架还筛着
+  followRoute(route.query)
 })
 
 // 从导航点“首页”、又返回等途径换了地址：筛选跟着地址走
-watch(
-  () => route.query,
-  (q) => {
-    if (route.name !== 'home' || writing) return
-    if (textOf(q) !== query.value.trim()) query.value = textOf(q)
-    category.value = categoryOf(q)
-  },
-)
+function followRoute(q: LocationQuery) {
+  if (route.name !== 'home' || writing) return
+  if (textOf(q) !== query.value.trim()) query.value = textOf(q)
+  category.value = categoryOf(q)
+}
+watch(() => route.query, followRoute)
 
 /** 搜的词在别的分类里有几件：这个分类没有时提示去看 */
 const elsewhere = computed(() => (query.value.trim() && category.value !== 'all' ? countOf('all') : 0))
