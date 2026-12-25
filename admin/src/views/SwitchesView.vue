@@ -119,8 +119,52 @@ function request(item: Item, raw: string) {
   else apply(item, value)
 }
 
+/** 没等到结果的，隔一会儿自己去看有没有生效，不用操作的人刷新页面猜。改动影响所有买家，不能停在“可能” */
+const VERIFY_AFTER = [1200, 2500, 4000]
+/** 每个开关各核对各的：核对着这个去改那个，互不打断 */
+const verifying = new Map<string, symbol>()
+onBeforeUnmount(() => verifying.clear())
+/** 只换这一项：别的可能正在保存或核对 */
+function settleOne(now: Item) {
+  const item = items.value.find((i) => i.key === now.key)
+  if (item) item.value = now.value
+}
+async function verify(key: string, value: string) {
+  const mine = Symbol()
+  verifying.set(key, mine)
+  // 弹窗开着就写在弹窗里，离按钮近；已经关掉的用提示条
+  const say = (text: string) => {
+    if (pending.value?.item.key === key) failed.value = text
+    else toast(text, 'error', undefined, key)
+  }
+  const nameOf = () => items.value.find((i) => i.key === key)?.label ?? ''
+  say(`${nameOf()}：没有等到服务器的结果，正在核对有没有生效`)
+  let list: Item[] | undefined
+  for (const ms of VERIFY_AFTER) {
+    await new Promise((done) => setTimeout(done, ms))
+    // 离开了页面，或者又点了一次：以后来的为准
+    if (verifying.get(key) !== mine) return
+    list = await api<Item[]>('/dcc').catch(() => undefined)
+    if (verifying.get(key) !== mine) return
+    const now = list?.find((i) => i.key === key)
+    if (now?.value === value) {
+      settleOne(now)
+      drafts.value[key] = value
+      if (pending.value?.item.key === key) pending.value = null
+      toast(doneText(now, value), 'ok', undefined, key)
+      return void keepFocus(key)
+    }
+  }
+  const now = list?.find((i) => i.key === key)
+  if (now) {
+    settleOne(now)
+    say(notAppliedText(now))
+  } else say(`${nameOf()}：还是连不上，可能已经生效。网络好了再刷新看看`)
+}
+
 async function apply(item: Item, value: string) {
   if (saving.value === item.key) return
+  verifying.delete(item.key)
   saving.value = item.key
   failed.value = ''
   try {
@@ -136,8 +180,9 @@ async function apply(item: Item, value: string) {
     const why = e instanceof Error ? e.message : '更新失败'
     // 弹窗开着就写在弹窗里，离按钮近，可以直接重试
     const unsure = e instanceof AdminError && e.unsure
-    if (pending.value) failed.value = unsure ? why : `没有改成：${why}`
-    else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error', undefined, item.key)
+    if (unsure) void verify(item.key, value)
+    else if (pending.value) failed.value = `没有改成：${why}`
+    else toast(`${item.label}没有改成：${why}`, 'error', undefined, item.key)
   } finally {
     saving.value = null
     void keepFocus(item.key)
