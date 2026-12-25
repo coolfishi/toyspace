@@ -248,12 +248,19 @@ const blockedLabel = computed(() => {
 @media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em), (min-width: 561px) and (max-width: 45em) and (orientation: landscape) {
   .team {
     --stub: 7.25rem;
-    grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 12px);
+    /* 左边的字停在撕线前 10px，不顶到虚线上 */
+    grid-template-columns: auto minmax(0, 1fr) var(--stub);
     gap: 6px 10px;
     padding-left: 14px;
   }
   .seats {
     grid-row: 1;
+    gap: 3px;
+    max-width: 92px;
+  }
+  .seat {
+    width: 16px;
+    height: 16px;
   }
   .left {
     align-self: center;
@@ -269,11 +276,28 @@ const blockedLabel = computed(() => {
   }
 }
 
+/* 手机横屏右栏只有两百多宽：方格和“还差几人”上下放，不钻到按钮底下 */
+@media (min-width: 36.0625em) and (max-width: 47em) and (orientation: landscape) {
+  .team {
+    row-gap: 4px;
+  }
+  .seats,
+  .left {
+    grid-column: 1 / 3;
+  }
+  .left {
+    grid-row: 2;
+  }
+  .team .btn {
+    grid-row: 1 / 4;
+  }
+}
+
 /* 最窄的手机：座位每行三格，给“还差几人”留够一行 */
 @media (max-width: 345px) {
   .seats,
   .gauge {
-    max-width: 62px;
+    max-width: 54px;
   }
 }
 
