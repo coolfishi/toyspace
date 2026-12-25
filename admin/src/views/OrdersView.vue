@@ -245,7 +245,7 @@ useQueryChange(() => {
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
               <span class="feed-sub">{{ refunding ? stateNote(o) : `${o.market_type === 1 ? '拼团' : '单独购买'}，${mask(o.user_id)}` }}</span>
               <span v-if="refunding" class="feed-state for">{{ owedFor(o) ? `付款已 ${owedFor(o)}` : '' }}</span>
-              <Badge v-else class="feed-state" :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
+              <Badge v-else class="feed-state" :tone="wait(o)?.tone ?? orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <!-- 在等什么、为什么关闭，单独一行写全 -->
               <span v-if="!refunding && whyNote(o)" class="feed-sub why" :class="{ alert: wait(o)?.alert }">{{ whyNote(o) }}</span>
               <span v-else-if="awaited(o)" class="feed-sub why hold" aria-hidden="true">{{ FILLER }}</span>
@@ -288,7 +288,7 @@ useQueryChange(() => {
             </td>
             <td v-if="refunding" class="reason">{{ stateNote(o) }}</td>
             <td v-else>
-              <Badge :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
+              <Badge :tone="wait(o)?.tone ?? orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <small v-if="stateNote(o)" class="note" :class="{ alert: wait(o)?.alert }">{{ stateNote(o) }}</small>
               <small v-else-if="awaited(o)" class="note hold" aria-hidden="true">{{ FILLER }}</small>
             </td>
@@ -343,7 +343,7 @@ useQueryChange(() => {
             </td>
             <td v-if="refunding" class="reason">{{ stateNote(o) }}</td>
             <td v-else>
-              <Badge :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
+              <Badge :tone="wait(o)?.tone ?? orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <span v-if="stateNote(o)" class="sub off-card note" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
               <span v-else-if="awaited(o)" class="sub off-card note hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
