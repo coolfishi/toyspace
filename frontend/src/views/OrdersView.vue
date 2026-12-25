@@ -797,7 +797,7 @@ onMounted(async () => {
                 >
                   {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
                 </button>
-                <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+                <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o) || (isUnpaid(o) && teamEnded(o, clock))) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
                   重新下单
                 </RouterLink>
               </div>

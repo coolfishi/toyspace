@@ -12,12 +12,13 @@ export const orderFilters: { id: OrderFilter; label: string }[] = [
   { id: 'refund', label: '退款' },
 ]
 
-/** 和订单上写的状态对得上；没付款就关闭的哪类都不算，只在“全部”里 */
+/** 和订单上写的状态对得上；没付款就关闭的、团结束了付不了的，哪类都不算，只在“全部”里 */
 export function orderGroup(o: Order, now = serverNow()): Exclude<OrderFilter, 'all'> | null {
   switch (o.status) {
     case 'CREATE':
     case 'PAY_WAIT':
-      return 'pay'
+      // 团已经结束的付不了，不算待付款，免得角标催人去付
+      return teamEnded(o, now) ? null : 'pay'
     case 'PAY_SUCCESS':
       if (teamEnded(o, now)) return 'refund'
       return o.purchaseType === 'single' || o.team?.state === 'done' ? 'ship' : 'team'

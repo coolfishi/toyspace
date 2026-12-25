@@ -69,7 +69,7 @@ export function orderStatusView(order: Order, now = serverNow()): StatusView {
     case 'CREATE':
     case 'PAY_WAIT':
       // 队伍已经结束，付款会被拒绝，不能再让人去付
-      if (teamEnded(order, now)) return { label: '待付款', tone: 'closed', note: '拼团已结束，不用再付款；取消后可以重新下单' }
+      if (teamEnded(order, now)) return { label: '拼团已结束', tone: 'closed', note: '不用再付款，可以重新下单' }
       return { label: '待付款', tone: 'wait', note: '还没付款，可以继续付款或取消订单' }
     case 'PAY_SUCCESS':
       if (teamEnded(order, now)) {

@@ -36,7 +36,7 @@ describe('订单状态说明', () => {
     expect(teamEnded(make('PAY_WAIT', 'open', 1), NOW)).toBe(false)
     // 接口还没刷新，也按截止时间算
     expect(teamEnded(make('PAY_WAIT', 'open', 0), NOW)).toBe(true)
-    expect(orderStatusView(make('PAY_WAIT', 'failed', -1), NOW).note).toContain('拼团已结束')
+    expect(orderStatusView(make('PAY_WAIT', 'failed', -1), NOW)).toMatchObject({ label: '拼团已结束', note: '不用再付款，可以重新下单' })
     expect(orderStatusView(make('PAY_WAIT', 'open', 1000), NOW).note).toContain('继续付款')
   })
 

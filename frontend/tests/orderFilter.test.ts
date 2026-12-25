@@ -10,6 +10,7 @@ const order = (o: Partial<Order>) => ({ orderId: '1', productName: 'x', payAmoun
 describe('订单按状态筛选', () => {
   it.each([
     ['没付款', { status: 'PAY_WAIT', team: team('open') }, 'pay'],
+    ['没付款、团已经结束，付不了', { status: 'PAY_WAIT', team: team('open', -1) }, null],
     ['付了款在等人', { status: 'PAY_SUCCESS', purchaseType: 'open', team: team('open') }, 'team'],
     ['人齐了、商城还没更新', { status: 'PAY_SUCCESS', purchaseType: 'open', team: team('done') }, 'ship'],
     ['到期没凑齐，等着退', { status: 'PAY_SUCCESS', purchaseType: 'open', team: team('open', -1) }, 'refund'],
