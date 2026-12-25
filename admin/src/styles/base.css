@@ -1077,6 +1077,13 @@ tbody tr.seen > td:first-child,
   -webkit-line-clamp: 2;
 }
 
+/* 小手机上光系列名就占满两行，后面的角色名不能截掉，否则几件商品分不出来 */
+@media (max-width: 22em) {
+  .feed-title.clip2 {
+    -webkit-line-clamp: 4;
+  }
+}
+
 .feed-end {
   justify-self: end;
   align-self: start;
