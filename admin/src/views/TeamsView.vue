@@ -202,7 +202,7 @@ useQueryChange(() => {
   </StateNote>
   <template v-else-if="data">
     <p v-if="shownStatus === '0' && data.list.length > 1" class="order-note">
-      {{ partial ? '这一页里先到期的排前面' : '先到期的排前面' }}<template v-if="soonCount">，<b>{{ soonCount }} 个半小时内到期</b></template>
+      {{ partial ? '这一页里先到期的排前面' : '先到期的排前面' }}<template v-if="soonCount">，<b>{{ soonCount }} 个队伍 30 分钟内到期</b></template>
     </p>
     <p v-else-if="shownStatus === 'timeout'" class="order-note">
       <template v-if="refundLeft"><b class="wait">{{ partial ? '这一页里有 ' : '' }}{{ refundLeft }} 个队伍的钱还没退完</b>{{ data.list.length > refundLeft ? '，排在最前面' : '' }}</template>
@@ -211,8 +211,8 @@ useQueryChange(() => {
     <!-- “全部”按最新的排，要留意的散在里面：先说有几个，点了直接看 -->
     <p v-else-if="!shownStatus && !shownKeyword && (soonCount || refundLeft)" class="order-note look">
       <span>{{ partial ? '这一页里' : '要留意' }}</span>
-      <button v-if="soonCount" type="button" class="soon" @click="only('0')">{{ soonCount }} 个半小时内到期</button>
-      <button v-if="refundLeft" type="button" class="wait" @click="only('timeout')">{{ refundLeft }} 个等退款</button>
+      <button v-if="soonCount" type="button" class="soon" @click="only('0')">{{ soonCount }} 个队伍 30 分钟内到期</button>
+      <button v-if="refundLeft" type="button" class="wait" @click="only('timeout')">{{ refundLeft }} 个队伍等退款</button>
     </p>
     <p v-if="data.via" class="order-note">订单 <span class="num">{{ data.via.orderId }}</span> 在这个队伍里</p>
     <!-- 手机：一队一行，点开看成员 -->
