@@ -32,7 +32,7 @@ import { useToastStore } from '@/stores/toast'
 import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
-import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
+import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded, openSeats } from '@/utils/format'
 import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
@@ -215,7 +215,7 @@ watch(orders, (list) => {
   if (told.length > 1) toast.show(`${told.length} 个拼团有朋友加入了`, 'success')
   else if (told.length) {
     const { order, labels } = told[0]
-    toast.show(`“${titleOf(order).name}”又有 ${labels.length} 人付款加入，${order.team!.lockCount >= order.team!.targetCount ? '就等' : '还差'} ${order.team!.targetCount - order.team!.completeCount} 人${order.team!.lockCount >= order.team!.targetCount ? '付款' : ''}`, 'success')
+    toast.show(`“${titleOf(order).name}”又有 ${labels.length} 人付款加入，${openSeats(order.team!) ? `还差 ${openSeats(order.team!)} 人` : `就等 ${order.team!.targetCount - order.team!.completeCount} 人付款`}`, 'success')
   }
 })
 

@@ -54,6 +54,11 @@ export function teamEnded(order: TeamClock, now = serverNow()): boolean {
   return !!team && (team.state === 'failed' || (team.state === 'open' && team.validEndTime <= now))
 }
 
+/** 还空着几个位子。各处“还差几人”都按它算：占了位还没付款的，再喊人也补不上，要另外说 */
+export function openSeats(team: { targetCount: number; lockCount: number; completeCount: number }): number {
+  return Math.max(0, team.targetCount - Math.max(team.lockCount, team.completeCount))
+}
+
 /** 付过款、退完了才关闭的订单 */
 export function isRefunded(order: Order): boolean {
   return order.status === 'CLOSE' && !!order.closeReason?.includes('退款')

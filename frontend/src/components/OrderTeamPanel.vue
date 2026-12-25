@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import type { OrderTeam } from '@/types'
-import { endsSoon, formatCountdown } from '@/utils/format'
+import { endsSoon, formatCountdown, openSeats } from '@/utils/format'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{
@@ -22,6 +22,8 @@ const remaining = computed(() => props.team.validEndTime - now.value)
 // 到期后即使接口还没刷新，也按已结束展示
 const state = computed(() => (props.team.state === 'open' && remaining.value <= 0 ? 'failed' : props.team.state))
 const left = computed(() => Math.max(0, props.team.targetCount - props.team.completeCount))
+/** 空位数，和首页、商品页、发给朋友的话一致；谁还没付款在下面逐个标着 */
+const open = computed(() => openSeats(props.team))
 // 自己还没付款时，“去付款”才是主按钮
 const mePaid = computed(() => props.team.members.some((m) => m.isMe && m.paid))
 // 十人以上的大团排成一行：自己、团长、再一位，其余的合成一格，空位也只留一个；进度看进度条
@@ -63,7 +65,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       <template v-else>
         <!-- 只说最要紧的两件事；付了几人写在上面的状态行里 -->
         <span v-if="full"><strong class="keep">{{ !mePaid && left === 1 ? '就等你付款了' : `就等 ${left} 人付款了` }}</strong>{{ !mePaid && left > 1 ? '（含你）' : '' }}</span>
-        <span v-else><strong class="keep">还差 <span class="num">{{ left }}</span> 人</strong>{{ mePaid ? '' : '（含你）' }}</span>
+        <span v-else><strong class="keep">还差 <span class="num">{{ open }}</span> 人</strong></span>
         <span class="keep"
           >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
           <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
