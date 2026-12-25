@@ -34,6 +34,7 @@
   --sidebar: clamp(220px, 13.5rem, max(220px, 20vw));
   /* 深底白字的大块（侧栏、顶栏、提示条）；实心按钮、选中的筛选；贴纸黄上的字。深色外观下和正文颜色不是一回事 */
   --bar: #161a3a;
+  --pop: #161a3a; /* 浮在页面上的提示条 */
   --solid: #161a3a;
   --on-sticker: #161a3a;
   --violet-fill: #2d2f8c;
@@ -74,6 +75,7 @@
     --danger-bg: #47222a;
     --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.05);
     --bar: #080a1c;
+    --pop: #3a3f78;
     --solid: #5458d6;
     --violet-fill: #6468e2;
     --violet-soft: #454a92;

@@ -541,9 +541,10 @@ nav {
   gap: 8px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: var(--bar);
+  background: var(--pop);
   color: #fff;
-  box-shadow: 0 10px 28px rgba(5, 7, 28, 0.28);
+  /* 手机和平板上会落在同色的顶栏上，靠一圈细边分开 */
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 10px 28px rgba(5, 7, 28, 0.28);
 }
 
 .toast svg {
