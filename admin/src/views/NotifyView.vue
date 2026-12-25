@@ -14,7 +14,7 @@ import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { rememberFocus } from '@/focusBack'
 import { shielded } from '@/router/doubleTap'
-import { notifyNote, notifyStatus, resendMode, undelivered } from '@/notifyStatus'
+import { notifyNote, notifyStatus, resendMode, sentText, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
 import { resendOne, sendNotify, settle } from '@/resend'
 import { resendAll, tallyText } from '@/resendAll'
@@ -212,11 +212,11 @@ useQueryChange(() => {
               <strong class="feed-title">{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '通知' }}</strong>
               <Badge class="feed-end" :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" />
               <!-- 送达了的不用再看怎么发的，收成两行；点开还有 -->
-              <span v-if="t.notify_status !== 1" class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，发送 {{ t.notify_count }} 次</span>
+              <span v-if="t.notify_status !== 1" class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，{{ sentText(t.notify_count) }}</span>
               <span class="feed-meta num"><time>{{ time }}</time>队伍 {{ t.team_id }}</span>
             </button>
             <div v-if="shown === t.id || t.notify_status > 1" class="feed-detail" :class="{ slim: shown !== t.id }">
-              <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders v-if="shown !== t.id" :task="t" /></p>
+              <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect"><span v-for="part in notifyNote(t)!.effect.match(/[^，]+，?/g)" :key="part">{{ part }}</span></b>{{ notifyNote(t)!.next }}<NotifyOrders v-if="shown !== t.id" :task="t" :max="1" /></p>
               <template v-if="shown === t.id">
                 <NotifyParams :json="t.parameter_json" />
                 <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}<template v-if="t.notify_status === 1">，{{ t.notify_type }} 发送 {{ t.notify_count }} 次</template></p>
@@ -253,7 +253,7 @@ useQueryChange(() => {
               </td>
               <td>
                 <Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" />
-                <small>{{ t.notify_type }}，发送 {{ t.notify_count }} 次</small>
+                <small>{{ t.notify_type }}，{{ sentText(t.notify_count) }}</small>
               </td>
               <td class="note">
                 <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders :task="t" :max="1" /></template>
@@ -304,7 +304,7 @@ useQueryChange(() => {
                 <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍">{{ t.team_id }}</RouterLink>
               </td>
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
-              <td><Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" /><span class="sub muted">发送 {{ t.notify_count }} 次</span></td>
+              <td><Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" /><span class="sub muted">{{ sentText(t.notify_count) }}</span></td>
               <td class="note">
                 <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders :task="t" /></template>
               </td>
@@ -323,7 +323,7 @@ useQueryChange(() => {
                 >
                   {{ resendText(t) }}
                 </button>
-                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">参数</button>
+                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">{{ shown === t.id ? '收起' : '参数' }}</button>
               </td>
             </tr>
             <tr v-if="shown === t.id" class="detail">
@@ -392,6 +392,24 @@ useQueryChange(() => {
   margin: 0;
   color: var(--graphite);
   line-height: 1.5;
+}
+/* 手机没展开时：说明在左、重发在右，一屏多看到几条；放不下就换到下一行 */
+.feed-detail.slim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.feed-detail.slim .note {
+  flex: 1 1 12.5em;
+}
+/* 放不下时在逗号处换行，不拆开词 */
+.feed-detail .note b span {
+  display: inline-block;
+}
+.feed-detail.slim .feed-actions {
+  flex: none;
+  margin-left: auto;
 }
 /* 队伍号不从中间断开，窄的时候让说明那一列去换行 */
 .mid > table > tbody > tr:not(.detail) > td.note {

@@ -17,6 +17,9 @@ export const notifyStatus: Record<number, { label: string; tone: Tone }> = {
   3: { label: '失败', tone: 'danger' },
 }
 
+/** 发过几次；还没发的不写“0 次” */
+export const sentText = (count: number) => (count ? `发送 ${count} 次` : '还没发送')
+
 /** 拼团服务第 6 次还发不出去就停（TradeTaskService：发送前次数大于 4 且失败，记为失败） */
 const MAX_SENDS = 6
 
