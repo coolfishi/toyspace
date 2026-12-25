@@ -27,6 +27,7 @@ import { MAX_PAGE } from '@/teamStatus'
 import { useTodoCounts } from '@/todoCounts'
 import { cacheGeneration, recall, remember } from '@/pageCache'
 import { returnTo } from '@/revealRow'
+import { STUCK_MS } from '@/trace/timeline'
 import { runState, takeViewed } from '@/traceRun'
 import { about, needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
@@ -155,6 +156,8 @@ const awaited = (o: Order) => needsTeam(o) && asking.has(o.team_id!) && !teams.v
 const FILLER = '还差 1 人'
 /** 还没退出去的：付款多久了，一眼看出谁等得最久 */
 const owedFor = (o: Order) => (o.status === 'WAIT_REFUND' ? about(o.pay_time, now.value) : '')
+/** 刚付款的，退款也才开始，不算慢 */
+const owedLong = (o: Order) => !!o.pay_time && now.value.getTime() - new Date(o.pay_time).getTime() > STUCK_MS
 /** 手机上一行写全：在等什么、为什么关闭，退款的带上付款多久了 */
 function whyNote(o: Order) {
   const note = wait(o)?.text || orderView(o).note
@@ -228,7 +231,7 @@ useQueryChange(() => {
   <template v-else-if="data">
     <div v-if="refunding" class="order-note">
       <p>
-        {{ data.total > data.list.length ? `这一页 ${data.list.length} 笔` : `${data.list.length} 笔` }}还没退出去，共 <b class="num">{{ fmtMoney(owed) }}</b><template v-if="data.list.length > 1">，付款早的排前面</template>
+        {{ data.total > data.list.length ? `这一页 ${data.list.length} 笔` : `${data.list.length} 笔` }}还没退出去，共 <b class="num">{{ fmtMoney(owed) }}</b><template v-if="data.list.length > 1">，<span class="keep">付款早的排前面</span></template>
       </p>
       <button type="button" class="btn btn-secondary sheet" title="订单号、金额、付款时间和原因，可以直接贴到表格里" @click="copySheet">复制清单</button>
     </div>
@@ -244,7 +247,7 @@ useQueryChange(() => {
               <strong class="feed-title clip2">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
               <span class="feed-sub">{{ refunding ? stateNote(o) : `${o.market_type === 1 ? '拼团' : '单独购买'}，${mask(o.user_id)}` }}</span>
-              <span v-if="refunding" class="feed-state for">{{ owedFor(o) ? `付款已 ${owedFor(o)}` : '' }}</span>
+              <span v-if="refunding" class="feed-state for" :class="{ late: owedLong(o) }">{{ owedFor(o) ? `付款已 ${owedFor(o)}` : '' }}</span>
               <Badge v-else class="feed-state" :tone="wait(o)?.tone ?? orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <!-- 在等什么、为什么关闭，单独一行写全 -->
               <span v-if="!refunding && whyNote(o)" class="feed-sub why" :class="{ alert: wait(o)?.alert }">{{ whyNote(o) }}</span>
@@ -293,7 +296,7 @@ useQueryChange(() => {
               <small v-else-if="awaited(o)" class="note hold" aria-hidden="true">{{ FILLER }}</small>
             </td>
             <td v-if="refunding">
-              <b>{{ owedFor(o) }}</b>
+              <b :class="{ late: owedLong(o) }">{{ owedFor(o) }}</b>
               <small>{{ fmtShortTime(o.pay_time) }}</small>
             </td>
             <td v-else>
@@ -348,7 +351,7 @@ useQueryChange(() => {
               <span v-else-if="awaited(o)" class="sub off-card note hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
-            <td v-if="refunding"><b>{{ owedFor(o) }}</b><span class="muted sub">{{ fmtShortTime(o.pay_time) }}</span></td>
+            <td v-if="refunding"><b :class="{ late: owedLong(o) }">{{ owedFor(o) }}</b><span class="muted sub">{{ fmtShortTime(o.pay_time) }}</span></td>
             <td v-else class="muted">{{ fmtShortTime(o.pay_time) }}</td>
             <td>
               <RouterLink :to="traceOf(o)" class="btn btn-link">链路<span v-if="seen === o.order_id" class="visually-hidden">，刚看过</span></RouterLink>
@@ -391,10 +394,17 @@ useQueryChange(() => {
   max-width: 15em;
   white-space: normal;
 }
+.keep {
+  display: inline-block;
+}
+/* 放在 .late 前面：等久了的盖过它 */
 .for {
-  color: var(--danger);
+  color: var(--graphite);
   font-size: 0.8125rem;
   font-weight: 700;
+}
+.late {
+  color: var(--danger);
 }
 .order-note b {
   color: var(--danger);
