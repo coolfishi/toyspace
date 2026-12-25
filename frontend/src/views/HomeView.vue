@@ -845,8 +845,9 @@ h2 {
   transform: translateY(14px);
 }
 
+/* 要走的立刻让位：虚线盒子在手机上另有 display，得压过它，不然页面会先长高再缩回来 */
 .sort-leave-active {
-  display: none;
+  display: none !important;
 }
 
 /* 正在拼团：整条墨蓝色带 */
