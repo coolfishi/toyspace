@@ -12,6 +12,7 @@ import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import SearchBox from '@/components/SearchBox.vue'
 import StateNote from '@/components/StateNote.vue'
+import TraceBones from '@/components/TraceBones.vue'
 import TraceSteps from '@/components/TraceSteps.vue'
 import { markViewed, readRun, traceRun } from '@/traceRun'
 import { copyText } from '@/copy'
@@ -54,6 +55,9 @@ const canRetry = ref(false)
 /** null 表示还没取到 */
 const recent = ref<TraceOrder[] | null>(null)
 const order = ref<TraceOrder | null>(null)
+/** 订单最先查到，队伍和通知还在查时先显示它 */
+const early = ref<TraceOrder | null>(null)
+const head = computed(() => order.value ?? early.value)
 const team = ref<TraceTeam | null>(null)
 const timeline = ref<Timeline | null>(null)
 
@@ -112,6 +116,7 @@ async function notFound(id: string) {
 }
 /** 正在看的订单；输入框里可能已经改成别的、还没点查询 */
 let current = ''
+const byTeamId = computed(() => /^\d{8}$/.test(String(route.query.orderId ?? '')))
 
 const { loading, error, load, refresh, reset } = useLoader(
   async () => {
@@ -124,6 +129,7 @@ const { loading, error, load, refresh, reset } = useLoader(
     if (several.length > 1) return { teamId: orderId, several }
     const o = byTeam ? several[0] : list.find((x) => x.order_id === orderId)
     if (!o) throw await notFound(orderId)
+    if (orderId === current) early.value = o
     let t: TraceTeam | null = null
     let members: TraceMember[] = []
     if (o.team_id) {
@@ -168,6 +174,7 @@ function clear() {
   miss.value = null
   near.value = []
   order.value = null
+  early.value = null
   team.value = null
   timeline.value = null
   advice.value = null
@@ -309,7 +316,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
       <SearchBox ref="box" v-model="input" placeholder="订单号或队伍号" label="订单号或队伍号" digits @paste="onPaste" />
       <button type="submit" class="btn btn-primary" :disabled="loading" :aria-busy="loading">{{ loading ? '正在查询' : '查询链路' }}</button>
       <span class="spacer" />
-      <span v-if="!order && !matches && !error" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
+      <span v-if="!loading && !order && !matches && !error" class="muted">把商城库、拼团库和通知任务里的记录串成一条时间线</span>
       <TraceSteps v-if="traceRun && !phone" :run="traceRun" :id="String(route.query.orderId)" />
     </form>
     <TraceSteps v-if="traceRun && phone" :run="traceRun" :id="String(route.query.orderId)" />
@@ -321,30 +328,36 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
     <StateNote v-else-if="error" kind="error" title="没有查出来" :detail="error">
       <button v-if="canRetry" type="button" class="btn btn-primary" @click="submit">重新查询</button>
     </StateNote>
-    <Loading v-else-if="loading" />
-    <Loading v-else-if="!order && !matches && !recent" bare pic :rows="5" />
+    <Loading v-else-if="loading && byTeamId && !head" />
+    <Loading v-else-if="!loading && !order && !matches && !recent" bare pic :rows="5" />
     <StateNote
-      v-else-if="!order && !matches && !recent?.length"
+      v-else-if="!loading && !order && !matches && !recent?.length"
       title="查一笔订单的全过程"
       detail="输入订单号，或在“商城订单”列表里点某一行的“链路”。"
     />
-    <div v-else-if="order && timeline" class="result">
+    <div v-else-if="loading || (order && timeline)" class="result">
       <section class="summary" aria-label="订单摘要">
-        <GoodsThumb v-if="order.product_id" :id="order.product_id" />
-        <div class="about">
-          <p class="muted">订单 <CopyId :value="order.order_id" name="订单号" /></p>
-          <h2>{{ order.product_name }}</h2>
+        <TraceBones v-if="!head" part="about" />
+        <GoodsThumb v-if="head?.product_id" :id="head.product_id" />
+        <div v-if="head" class="about">
+          <p class="muted">订单 <CopyId :value="head.order_id" name="订单号" /></p>
+          <h2>{{ head.product_name }}</h2>
           <p class="facts">
-            <span>{{ Number(order.market_type) === 1 ? '拼团' : '单独购买' }}</span>
-            <span>实付 {{ fmtMoney(order.pay_amount) }}</span>
+            <span>{{ Number(head.market_type) === 1 ? '拼团' : '单独购买' }}</span>
+            <span>实付 {{ fmtMoney(head.pay_amount) }}</span>
             <span v-if="team">
               队伍
               <RouterLink :to="{ path: '/teams', query: { keyword: team.team_id } }" class="num team-link" title="查看这个队伍">{{ team.team_id }}</RouterLink>：{{ team.complete_count }}/{{ team.target_count }} 人付款，<span class="until">截止 {{ fmtTime(team.valid_end_time) }}</span>
             </span>
+            <!-- 队伍信息后到，先按同样长短占住 -->
+            <span v-else-if="!timeline && head.team_id">
+              队伍 <span class="num">{{ head.team_id }}</span><span class="later" aria-hidden="true">：0/0 人付款，<span class="until">截止 2026-01-01 00:00</span></span>
+            </span>
             <button v-if="others.length" type="button" class="also" @click="goOthers">买家另有 {{ others.length === OTHERS ? '几' : others.length }} 笔</button>
           </p>
         </div>
-        <p class="now" :class="timeline.summaryTone">{{ keepDates(timeline.summary) }}</p>
+        <TraceBones v-if="!timeline" part="advice" />
+        <p v-else class="now" :class="timeline.summaryTone">{{ keepDates(timeline.summary) }}</p>
         <div v-if="advice" class="advice">
           <p class="act" :class="{ todo: advice.todo }">{{ advice.act }}</p>
           <div v-if="focus >= 0 || advice.resend" class="moves">
@@ -361,14 +374,15 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
       </section>
 
       <!-- 编号表示事件的先后顺序 -->
-      <ol class="timeline">
+      <TraceBones v-if="!timeline" part="steps" />
+      <ol v-else class="timeline">
         <li v-for="(s, i) in timeline.steps" :id="`step-${i}`" :key="s.key" :class="s.tone" tabindex="-1">
           <div class="head">
             <h3>{{ s.title }}</h3>
             <Badge :tone="toneBadge[s.tone]" :label="toneLabel[s.tone]" />
             <span class="source">{{ s.source }}</span>
           </div>
-          <p v-if="s.key === 'pay' && order.trade_no" class="detail">支付宝交易号 <CopyId class="long" :value="order.trade_no" name="交易号" /></p>
+          <p v-if="s.key === 'pay' && head?.trade_no" class="detail">支付宝交易号 <CopyId class="long" :value="head?.trade_no" name="交易号" /></p>
           <p v-else class="detail">{{ keepDates(s.detail) }}</p>
           <p v-if="s.tech && (!phone || showTech)" class="tech">{{ s.tech }}</p>
           <p v-if="s.at" class="at num">
@@ -379,7 +393,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
           <button v-if="s.resend" type="button" class="btn btn-soft resend" :disabled="resending" :aria-busy="resending" @click="resend(s.resend)">{{ resendLabel(s.resend) }}</button>
         </li>
       </ol>
-      <button v-if="phone && timeline.steps.some((s) => s.tech)" type="button" class="btn btn-link more" :aria-expanded="showTech" @click="showTech = !showTech">{{ showTech ? '收起系统细节' : '显示系统细节' }}</button>
+      <button v-if="phone && timeline?.steps.some((s) => s.tech)" type="button" class="btn btn-link more" :aria-expanded="showTech" @click="showTech = !showTech">{{ showTech ? '收起系统细节' : '显示系统细节' }}</button>
       <div v-if="others.length" ref="othersBox" class="others">
         <OrderPicks title="这位买家的其他订单" :orders="others" />
       </div>
@@ -481,6 +495,10 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   gap: 4px 16px;
   font-size: 0.875rem;
   color: var(--graphite);
+}
+
+.later {
+  visibility: hidden;
 }
 
 .until {

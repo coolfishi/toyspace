@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useSlow } from '@/slow'
 
 /** 首次加载占位，行高和真实内容一样，数据到了不跳：列表、概览、运行开关 */
 withDefaults(
@@ -18,11 +18,7 @@ withDefaults(
   { kind: 'list', rows: 6 },
 )
 
-// 几秒还没加载完就说一声还在等，不让人对着灰块猜
-const slow = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-onMounted(() => (timer = setTimeout(() => (slow.value = true), 4000)))
-onBeforeUnmount(() => clearTimeout(timer))
+const slow = useSlow()
 </script>
 
 <template>
