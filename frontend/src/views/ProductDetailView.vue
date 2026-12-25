@@ -713,7 +713,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <p class="rule"><span class="g-text">3 人成团，到期没凑齐原路退款。</span></p>
             <SeatRow class="price-seats g-seats" :total="3" :filled="0" />
           </div>
-          <div class="actions" aria-hidden="true"><span class="btn g-btn">单独购买 ¥199</span><span class="btn g-btn">发起拼团 ¥169</span></div>
+          <!-- 从朋友的链接进来：上面多一排“加入朋友的团” -->
+          <div class="actions" :class="{ invited: inviteLoading }" aria-hidden="true"><span v-if="inviteLoading" class="btn g-btn join">加入朋友的团 ¥169</span><span class="btn g-btn">单独购买 ¥199</span><span class="btn g-btn">发起拼团 ¥169</span></div>
           <p class="xray-line" aria-hidden="true" />
         </div>
 
