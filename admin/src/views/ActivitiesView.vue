@@ -11,6 +11,7 @@ import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { activityErrors, discountErrors, exprError, meantRate, namedTarget, previewGap, useFormCheck } from '@/formCheck'
+import { useFlash } from '@/flash'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -208,6 +209,9 @@ function useSuggested() {
   if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#act-form [name=activityName]')?.focus()
 }
 
+// 活动和优惠共用一个标记，编号前加字母区分
+const { savedId, flash } = useFlash()
+
 // ---- 给活动选商品 ----
 const binding = ref<Activity | null>(null)
 const justMade = ref(false)
@@ -217,6 +221,12 @@ function bindTo(a: Activity, fresh = false) {
   justMade.value = fresh
   actOpen.value = false
   binding.value = a
+  boundId = a.activity_id
+}
+let boundId = 0
+async function onBound() {
+  await load()
+  flash(`a${boundId}`)
 }
 
 function newActivity() {
@@ -281,6 +291,8 @@ async function saveActivity(ev: Event) {
     await load()
     // 没绑商品的活动买家看不到：趁热选好
     const made = isNew ? activities.value.find((a) => !known.has(a.activity_id) && a.activity_name.trim() === act.activityName.trim()) : undefined
+    const id = made?.activity_id ?? actEditing.value
+    if (id) flash(`a${id}`)
     // 弹窗里会说已经建好，不再另弹提示挡住按钮
     if (made && canBind(made)) bindTo(made, true)
     else if (isNew) toast('活动已创建')
@@ -413,6 +425,8 @@ async function saveDiscount(ev: Event) {
     toast(!disEditing.value ? '优惠已创建' : moved ? `优惠已保存，${moved} 件商品的拼团价已经变了` : '优惠已保存')
     disOpen.value = false
     await load()
+    const id = disEditing.value ?? discounts.value.find((d) => !known.has(d.discount_id) && d.discount_name.trim() === dis.discountName.trim())?.discount_id
+    if (id) flash(`d${id}`)
   } catch (e) {
     if (!(e instanceof AdminError && e.unsure)) disSent.value = 0
     keepDraft('discount', e, disEditing.value, dis)
@@ -533,7 +547,7 @@ useDrafts(load, () => {
       <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
       <div v-else-if="phone" class="feed">
         <ul>
-          <li v-for="a in activities" :key="a.activity_id" class="act">
+          <li v-for="a in activities" :key="a.activity_id" class="act" :class="{ saved: savedId === `a${a.activity_id}` }">
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editActivity(a)">
               <strong class="feed-title">{{ a.activity_name }}</strong>
               <Badge class="feed-end" :tone="activityView(a, now).tone" :label="activityView(a, now).label" />
@@ -559,7 +573,7 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in activities" :key="a.activity_id" class="go" @click="onRow($event, () => editActivity(a))">
+            <tr v-for="a in activities" :key="a.activity_id" class="go" :class="{ saved: savedId === `a${a.activity_id}` }" @click="onRow($event, () => editActivity(a))">
               <td class="name">
                 <b>{{ a.activity_name }}</b> <span class="muted num">#{{ a.activity_id }}</span>
                 <small class="when now" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }"><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /><span v-for="part in aside(a).match(/[^，]+，?/g)" :key="part" class="part">{{ part }}</span></small>
@@ -609,7 +623,7 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in activities" :key="a.activity_id">
+            <tr v-for="a in activities" :key="a.activity_id" :class="{ saved: savedId === `a${a.activity_id}` }">
               <td class="long">{{ a.activity_name }} <span class="muted num">#{{ a.activity_id }}</span></td>
               <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>{{ describe(a.market_plan, a.market_expr) }}</td>
@@ -655,7 +669,7 @@ useDrafts(load, () => {
       </StateNote>
       <div v-else-if="phone" class="feed">
         <ul>
-          <li v-for="d in discounts" :key="d.discount_id">
+          <li v-for="d in discounts" :key="d.discount_id" :class="{ saved: savedId === `d${d.discount_id}` }">
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editDiscount(d)">
               <strong class="feed-title">{{ d.discount_name }}</strong>
               <b class="feed-end">{{ describe(d.market_plan, d.market_expr) }}</b>
@@ -675,7 +689,7 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="d in discounts" :key="d.discount_id" class="go" @click="onRow($event, () => editDiscount(d))">
+            <tr v-for="d in discounts" :key="d.discount_id" class="go" :class="{ saved: savedId === `d${d.discount_id}` }" @click="onRow($event, () => editDiscount(d))">
               <td class="name">
                 <b>{{ d.discount_name }}</b> <span class="muted num">#{{ d.discount_id }}</span>
                 <small v-if="d.discount_desc">{{ d.discount_desc }}</small>
@@ -709,7 +723,7 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="d in discounts" :key="d.discount_id">
+            <tr v-for="d in discounts" :key="d.discount_id" :class="{ saved: savedId === `d${d.discount_id}` }">
               <td class="long">{{ d.discount_name }} <span class="muted num">#{{ d.discount_id }}</span></td>
               <td>{{ describe(d.market_plan, d.market_expr) }}</td>
               <td class="muted long">{{ d.discount_desc }}</td>
@@ -825,7 +839,7 @@ useDrafts(load, () => {
     </template>
   </AdminModal>
 
-  <BindSkus :activity="binding" :activities="activities" :fresh="justMade" @close="binding = null" @bound="load" />
+  <BindSkus :activity="binding" :activities="activities" :fresh="justMade" @close="binding = null" @bound="onBound" />
 
   <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" :dirty="disDirty" form @close="closeDiscount">
     <form id="dis-form" class="stack pair-land" novalidate @submit.prevent="saveDiscount" @change="disChange">

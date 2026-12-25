@@ -8,6 +8,7 @@ import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
+import { useFlash } from '@/flash'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -75,22 +76,14 @@ const doubt = computed(() => priceDoubt(next.value, was.value))
 const stops = computed(() => !!was.value?.sellable && !next.value.sellable)
 const moved = (a: number | null | undefined, b: number | null) => a !== null && a !== undefined && b !== a
 
-/** 刚存好的那一行亮一下，一眼找得到 */
-const savedId = ref('')
-let savedTimer: ReturnType<typeof setTimeout> | undefined
-function flash(id: string) {
-  savedId.value = id
-  clearTimeout(savedTimer)
-  savedTimer = setTimeout(() => (savedId.value = ''), 2400)
-}
-onBeforeUnmount(() => clearTimeout(savedTimer))
+const { savedId, flash } = useFlash()
 /** 存好后说清楚改成了多少 */
 function savedText() {
   const n = next.value
   const single = moved(was.value?.single, n.single) ? `原价 ${fmtMoney(was.value!.single)} 改为 ${fmtMoney(n.single)}` : ''
   const group = moved(was.value?.group, n.group) && n.group !== null ? `拼团价 ${fmtMoney(was.value!.group)} 改为 ${fmtMoney(n.group)}` : ''
-  const changes = [single, group].filter(Boolean).join('，')
-  return stops.value ? '商品已保存，买家现在买不了它' : changes ? `已保存：${changes.replace(/\.00/g, '')}` : '商品已保存'
+  const changes = [single, group].filter(Boolean).join('\n')
+  return stops.value ? '商品已保存，买家现在买不了它' : changes ? `已保存\n${changes.replace(/\.00/g, '')}` : '商品已保存'
 }
 
 /**
@@ -158,7 +151,7 @@ async function reload() {
 /** 买不了的、只能单独买的各几件，没有就不说 */
 const trouble = computed(() => {
   const count = (r: number) => rows.value.filter((s) => sellRank(activityOf(s), now.value) === r).length
-  return [count(0) && `${count(0)} 件买家买不了`, count(1) && `${count(1)} 件只能单独买`].filter(Boolean).join('，')
+  return [count(0) && `${count(0)} 件买家买不了`, count(1) && `${count(1)} 件只能单独买`].filter(Boolean).join('\n')
 })
 
 const { loading, error, load } = useLoader(
@@ -481,18 +474,6 @@ useDrafts(load, () => {
 }
 .cost {
   display: inline-block;
-}
-/* 刚存好的那一行亮一下再褪掉；操作那一格自己有底色，单独来 */
-.saved,
-.saved.saved > td:last-child {
-  animation: saved 2.4s ease-out;
-}
-@keyframes saved {
-  0%,
-  45% {
-    background-color: var(--flash);
-    background-image: none;
-  }
 }
 .trouble {
   display: flex;

@@ -1322,6 +1322,26 @@ small {
   }
 }
 
+/* 刚存好的那一行亮一下再褪掉；操作那一格自己有底色，单独来 */
+.saved,
+.saved.saved > td:last-child {
+  animation: saved 2.4s ease-out;
+}
+@keyframes saved {
+  0%,
+  45% {
+    background-color: var(--flash);
+    background-image: none;
+  }
+}
+/* 开了“减少动态效果”：不渐变，亮着停一会儿 */
+@media (prefers-reduced-motion: reduce) {
+  .saved,
+  .saved.saved > td:last-child {
+    background: var(--flash) !important;
+  }
+}
+
 /* 用键盘移动焦点时，停在吸顶顶栏和底部标签栏之间，不躲到它们后面 */
 @media (max-width: 62.5em) {
   html {
