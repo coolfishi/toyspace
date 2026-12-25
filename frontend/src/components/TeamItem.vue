@@ -13,6 +13,8 @@ const props = defineProps<{
   tag?: string
   /** 自己占了名额还没付款，还能付几分钟 */
   payMinutes?: number
+  /** 自己占了名额、付款时限已过；也可能刚付完还没到账，只说时限，去订单里看 */
+  lapsed?: boolean
 }>()
 defineEmits<{ join: [team: Team]; invite: [team: Team] }>()
 
@@ -27,7 +29,7 @@ const left = computed(() => Math.max(0, props.team.targetCount - props.team.lock
 const crowd = computed(() => props.team.targetCount > 10)
 
 /** 自己的团还缺人：按钮换成喊朋友来 */
-const canInvite = computed(() => !!props.team.isMine && !expired.value && !full.value && !done.value)
+const canInvite = computed(() => !!props.team.isMine && !props.lapsed && !expired.value && !full.value && !done.value)
 
 const blockedLabel = computed(() => {
   if (done.value) return '已成团'
@@ -62,16 +64,18 @@ const blockedLabel = computed(() => {
     </p>
     <p class="meta">
       <span v-if="payMinutes" class="mine">等你付款</span>
+      <span v-else-if="team.isMine && lapsed && !expired" class="mine">付款时限已过</span>
       <span v-else-if="team.isMine" class="mine">我的团</span>
       <span v-else>{{ team.ownerLabel }} 的团</span>
       <!-- 没付款的，时限以付款为准，不写拼团还剩几小时 -->
       <span v-if="payMinutes" class="countdown" :class="{ soon: payMinutes <= 5 }">还剩 {{ payMinutes }} 分钟</span>
-      <span v-else-if="!done && !expired && !full"
+      <span v-else-if="!done && !expired && !full && !(team.isMine && lapsed)"
         >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
         <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{ formatCountdown(remaining) }}</time></span
       >
     </p>
     <RouterLink v-if="payMinutes" to="/orders" class="btn btn-small btn-primary">去付款</RouterLink>
+    <RouterLink v-else-if="team.isMine && lapsed && !expired" to="/orders" class="btn btn-small btn-secondary">看订单</RouterLink>
     <button v-else-if="canInvite" type="button" class="btn btn-small btn-secondary" @click="$emit('invite', team)">邀请朋友</button>
     <button
       v-else

@@ -14,7 +14,7 @@ import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, nearProducts, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { useSessionStore } from '@/stores/session'
-import { joinedTeams, knownOrders, markMine, recentOrders, unpaidOf, waitingOf, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, lapsedOf, markMine, recentOrders, unpaidOf, waitingOf, within } from '@/utils/myTeams'
 import { appConfig } from '@/config/env'
 import { recall, remember } from '@/utils/pageCache'
 import { focusChip } from '@/utils/focusBack'
@@ -159,6 +159,8 @@ const myOrders = ref<Order[]>(knownOrders(session.user))
 const unpaidTeams = computed(
   () => new Map(unpaidOf(myOrders.value, appConfig.payTimeoutMinutes, now.value).map((o) => [o.team?.teamId, payDeadline(o, appConfig.payTimeoutMinutes, now.value)!.minutes])),
 )
+/** 没赶上付款、还没关掉的：不叫人喊朋友，去订单里看 */
+const lapsed = computed(() => lapsedOf(myOrders.value, appConfig.payTimeoutMinutes, now.value))
 /** 自己等着的团，放在主视觉里：没付款的最急，其次是最快到期的 */
 const heroTeams = computed(() => {
   const known = (o: Order) => !!o.team && !!findProduct(o.productId ?? '')
@@ -450,14 +452,14 @@ watch(
       <ul class="team-strip" :style="{ '--per': teamsPerRow }">
         <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
-            :to="unpaidTeams.has(t.teamId) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: teamHash }"
+            :to="unpaidTeams.has(t.teamId) || (t.isMine && lapsed.has(t.teamId)) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: teamHash }"
             class="team-card"
             :data-team="t.teamId"
             :class="findProduct(t.productId)?.category"
           >
             <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
-              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">{{ unpaidTeams.has(t.teamId) ? '待付款' : '我的团' }}</span></span>
+              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">{{ unpaidTeams.has(t.teamId) ? '待付款' : lapsed.has(t.teamId) ? '付款超时' : '我的团' }}</span></span>
               <span class="team-meta">
                 <!-- 十人以上的大团只写还差几人 -->
                 <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
@@ -471,7 +473,7 @@ watch(
             </span>
             <span class="team-go">
               <span v-if="t.payPrice" class="team-price" :class="{ long: formatPrice(t.payPrice).length > 5 }"><span class="visually-hidden">拼团价</span><b class="num">¥{{ formatPrice(t.payPrice) }}</b></span>
-              <span class="go">{{ unpaidTeams.has(t.teamId) ? '去付款' : t.isMine ? '去邀请' : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
+              <span class="go">{{ unpaidTeams.has(t.teamId) ? '去付款' : t.isMine ? (lapsed.has(t.teamId) ? '看订单' : '去邀请') : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
             </span>
           </RouterLink>
         </li>

@@ -15,6 +15,10 @@ export const markMine = <T extends Team>(teams: T[], joined: ReadonlySet<string>
 export const unpaidOf = (orders: Order[], limit: number, now = serverNow()): Order[] =>
   orders.filter((o) => (payDeadline(o, limit, now)?.minutes ?? 0) > 0).sort((a, b) => a.orderTime - b.orderTime)
 
+/** 占了名额、付款时限已过、商城还没来得及关掉的团：付不了，也不该再叫朋友进来 */
+export const lapsedOf = (orders: Order[], limit: number, now = serverNow()): Set<string> =>
+  new Set(orders.flatMap((o) => (o.team && payDeadline(o, limit, now)?.minutes === 0 ? [o.team.teamId] : [])))
+
 /** 付过款、还在等人的团，快到期的在前。名额占满、只等别人付款的不算，没有人可以再喊 */
 export const waitingOf = (orders: Order[], now = serverNow()): Order[] =>
   orders

@@ -33,7 +33,7 @@ import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/util
 import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId, isCutTeamId } from '@/utils/invite'
 import { useJoinedTeam } from '@/composables/useJoinedTeam'
-import { joinedTeams, knownOrders, recentOrders, unpaidOf, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, lapsedOf, recentOrders, unpaidOf, within } from '@/utils/myTeams'
 import { payDeadline } from '@/utils/payDeadline'
 import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
@@ -172,7 +172,7 @@ const wantedTeam = computed(() => {
 /** 自己正在等人的团：这一页最该做的是喊朋友来，不是再开一个。想看的那个优先 */
 const ownTeam = computed(() => {
   if (state.value !== 'ready') return undefined
-  const waiting = (market.value?.teams ?? []).filter((t) => t.isMine && t.validEndTime > now.value && t.lockCount < t.targetCount)
+  const waiting = (market.value?.teams ?? []).filter((t) => t.isMine && !lapsed.value.has(t.teamId) && t.validEndTime > now.value && t.lockCount < t.targetCount)
   return waiting.find((t) => t.teamId === wantedId.value) ?? waiting[0]
 })
 const inviteMore = (t: Team) => invite(props.goodsId, t.teamId, { ...t, price: market.value?.payPrice })
@@ -190,6 +190,7 @@ const unpaid = computed(() => {
   const list = unpaidOf(myOrders.value.filter((o) => o.productId === props.goodsId), appConfig.payTimeoutMinutes, now.value)
   return list.find((o) => o.team?.teamId === wantedId.value) ?? list[0]
 })
+const lapsed = computed(() => lapsedOf(myOrders.value, appConfig.payTimeoutMinutes, now.value))
 const payMinutes = computed(() => (unpaid.value && payDeadline(unpaid.value, appConfig.payTimeoutMinutes, now.value)?.minutes) || 0)
 /** 参加不了，自己也没有这件的团在拼或等付款：这一页只剩单独购买 */
 const singleOnly = computed(() => !!barred.value && !unpaid.value && !ownTeam.value)
@@ -465,7 +466,7 @@ watch([() => inviteState.value === 'gone' && !invitedId.value, teamsPlaced], ([g
 /** 有朋友的团要进、自己已经在拼时不提；首页点过来的那个优先 */
 const quickTeam = computed(() => {
   if (!teamsAhead.value || barred.value || invitedId.value || unpaid.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
-  if (allTeams.value.some((t) => t.isMine && t.validEndTime > now.value)) return undefined
+  if (allTeams.value.some((t) => t.isMine && !lapsed.value.has(t.teamId) && t.validEndTime > now.value)) return undefined
   return nextBest(allTeams.value, new Set(), quickId.value ?? wantedId.value, now.value)
 })
 /** 露出来的还能加入就不换，免得手指要点时变成别的 */
@@ -850,6 +851,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :busy="checkoutOpen"
                 :disabled-reason="barred"
                 :pay-minutes="t.teamId === unpaidTeam ? payMinutes : undefined"
+                :lapsed="lapsed.has(t.teamId)"
                 :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
                 @invite="inviteMore($event)"
