@@ -18,7 +18,7 @@ import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityProblem, activityStatus, activityView, endAfter, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
+import { activityProblem, activityStatus, activityView, endAfter, extendEnd, extensions, formConflict, savedChange, stopImpact } from '@/activityStatus'
 import { groupPrice, priceRows, rowsDoubt } from '@/price'
 import { safeCreate, safeEdit, safeRemove, sameForm } from '@/safeSave'
 import { toast } from '@/toast'
@@ -290,6 +290,10 @@ function editActivity(a: Activity) {
 }
 
 const newAct = safeCreate(async () => (await api<Activity[]>('/activities')).map((a) => ({ id: a.activity_id, name: a.activity_name })))
+const router = useRouter()
+/** 商品页把买不了的排在最前，过去就能接着换活动 */
+const toSwap = { label: '去换', run: () => void router.push('/products') }
+
 async function saveActivity(ev: Event) {
   if (busy.value) return
   if (!actPass(ev.target as Element)) return
@@ -302,6 +306,7 @@ async function saveActivity(ev: Event) {
       actSent.value = 0
       return
     }
+    const before = activities.value.find((a) => a.activity_id === actEditing.value)
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
     if (actEditing.value)
       await safeEdit(
@@ -311,7 +316,9 @@ async function saveActivity(ev: Event) {
     else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
     const moved = actRows.value.filter((x) => x.now !== x.was).length
     const isNew = !actEditing.value
-    if (!isNew) toast(moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
+    const change = before && savedChange(before, { status: act.status, start_time: act.startTime, end_time: act.endTime }, serverNow())
+    if (change) toast(`活动已保存，${change.text}`, 'ok', change.swap ? toSwap : undefined)
+    else if (!isNew) toast(moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
     actOpen.value = false
     await load()
     // 没绑商品的活动买家看不到：趁热选好
@@ -496,7 +503,6 @@ watch(confirm, (c) => {
   if (c) void ensureTitleFont(c.name)
 })
 const removeError = ref('')
-const router = useRouter()
 async function remove() {
   if (busy.value) return
   const c = confirm.value
@@ -510,8 +516,7 @@ async function remove() {
         c.kind === 'activity' ? (await api<Activity[]>('/activities')).some((a) => a.activity_id === c.id) : (await api<Discount[]>('/discounts')).some((d) => d.discount_id === c.id),
     )
     if (c.kind === 'discount') toast('优惠已删除')
-    // 商品页把买不了的排在最前，过去就能接着换活动
-    else if (c.skus) toast(`活动已删除，${c.skus} 件商品要换活动`, 'ok', { label: '去换', run: () => void router.push('/products') })
+    else if (c.skus) toast(`活动已删除，${c.skus} 件商品要换活动`, 'ok', toSwap)
     else toast('活动已删除')
     confirm.value = null
     await load()

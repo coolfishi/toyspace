@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityAlerts, activityProblem, activityView, endAfter, extendEnd, formConflict, stopImpact, troubleFirst, whyNoTeam } from '@/activityStatus'
+import { activityAlerts, activityProblem, activityView, endAfter, extendEnd, formConflict, savedChange, stopImpact, troubleFirst, whyNoTeam } from '@/activityStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const DAY = 86_400_000
@@ -101,4 +101,15 @@ it('商品列表：买不了的在最前，其次只能单独买，其余保持�
     f: live,
   }
   expect(troubleFirst(['a', 'b', 'c', 'd', 'e', 'f'], (x) => acts[x], now)).toEqual(['d', 'e', 'b', 'a', 'c', 'f'])
+})
+
+it('存完活动后说清绑着的商品怎么样了', () => {
+  const live = act(1, -1, 30, 2)
+  expect(savedChange(live, act(3, -1, 30), NOW)).toEqual({ text: '2 件商品买不了了', swap: true })
+  expect(savedChange(live, act(1, -9, -1), NOW)).toEqual({ text: '2 件商品只能单独买了', swap: true })
+  expect(savedChange(live, act(1, 3, 30), NOW)).toEqual({ text: '2 件商品暂时不能拼团', swap: false })
+  expect(savedChange(act(1, -9, -1, 2), live, NOW)).toEqual({ text: '2 件商品可以拼团了', swap: false })
+  expect(savedChange(live, act(1, -1, 60), NOW)).toBeNull()
+  expect(savedChange(act(3, -1, 30, 2), act(0, -1, 30), NOW)).toBeNull()
+  expect(savedChange(act(1, -1, 30, 0), act(3, -1, 30), NOW)).toBeNull()
 })
