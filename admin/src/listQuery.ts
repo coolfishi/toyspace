@@ -37,6 +37,8 @@ export function useListReset() {
   const stop = router.afterEach((to, from, failure) => {
     if (failure || to.path !== from.path || !to.meta.list) return
     if (to.fullPath === from.fullPath || savedList()) round.value += 1
+    // 返回来的列表，地址带着条件：再点菜单换成不带条件的，同样从顶上看
+    else window.scrollTo({ top: 0 })
   })
   onScopeDispose(stop)
 
@@ -78,6 +80,25 @@ export function tabTo(path: string, here: string, now = Date.now()): RouteLocati
   return { path, state: { list: was.list, scroll: { left: 0, top: was.top } } }
 }
 
+/**
+ * 条件记进这条记录，地址也跟着换：复制链接、收藏、在新标签页打开，看到的是现在这份列表。
+ * 只换地址栏，不走路由，不会重新加载。state.current 是 vue-router 离开时写回来的地址，要一起换。
+ */
+function syncAddress(list: ListState) {
+  const state = { ...window.history.state, list } as { current?: unknown }
+  if (typeof state.current !== 'string') return window.history.replaceState(state, '')
+  const [path, query] = state.current.split('?')
+  const params = new URLSearchParams(query)
+  for (const [key, v] of Object.entries(list)) {
+    if (key === 'page') continue
+    if (v) params.set(key, String(v))
+    else params.delete(key)
+  }
+  const qs = params.toString()
+  const now = qs ? `${path}?${qs}` : path
+  window.history.replaceState({ ...state, current: now }, '', window.location.pathname + (qs ? `?${qs}` : ''))
+}
+
 /** 换页后该停在哪：切标签带回来的位置，没有就是顶上 */
 export const tabTop = () => (window.history.state as { scroll?: { top?: number } | null } | null)?.scroll?.top ?? 0
 
@@ -104,7 +125,7 @@ export function rememberList(fields: Record<string, Ref<string> | Ref<number>>) 
     save() {
       const list = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]))
       current = list
-      window.history.replaceState({ ...window.history.state, list }, '')
+      syncAddress(list)
     },
     /** 列表出来后调用，只在返回后的第一次生效 */
     async restoreScroll() {
