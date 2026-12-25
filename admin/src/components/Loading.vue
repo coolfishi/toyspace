@@ -14,6 +14,8 @@ withDefaults(
     quiet?: boolean
     /** 上面是标题、每行两行字的小列表 */
     bare?: boolean
+    /** 每行多高：手机、电脑；平板每格两行字，都是 65 */
+    height?: [phone: number, wide: number]
   }>(),
   { kind: 'list', rows: 6 },
 )
@@ -22,7 +24,7 @@ const slow = useSlow()
 </script>
 
 <template>
-  <div class="loading" :class="[kind, { pic, day, bare }]" role="status">
+  <div class="loading" :class="[kind, { pic, day, bare }]" :style="height && { '--line-s': `${height[0]}px`, '--line-l': `${height[1]}px` }" role="status">
     <span class="visually-hidden">正在加载…</span>
     <p v-if="slow && !quiet" class="slow">网络有点慢，还在加载</p>
     <template v-if="kind === 'overview'">
@@ -89,7 +91,7 @@ const slow = useSlow()
   grid-template-columns: 1.4fr 1.6fr 1fr 0.7fr;
   gap: 28px;
   align-items: center;
-  min-height: 65px;
+  min-height: var(--line-l, 65px);
 }
 .pic .line {
   grid-template-columns: 36px 1.4fr 1.6fr 1fr 0.7fr;
@@ -117,6 +119,9 @@ i {
 @media (min-width: 45.0625em) and (max-width: 78.75em) {
   .thead {
     height: 39px;
+  }
+  .list .line {
+    min-height: 65px;
   }
 }
 
@@ -321,7 +326,7 @@ i {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.6fr);
     gap: 14px 40px;
     align-content: center;
-    min-height: 101px;
+    min-height: var(--line-s, 101px);
   }
   .list.pic .line {
     grid-template-columns: 52px minmax(0, 1.6fr) minmax(0, 0.6fr);

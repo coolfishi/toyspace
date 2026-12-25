@@ -530,7 +530,7 @@ useDrafts(load, () => {
         <span class="spacer" />
         <button type="button" class="btn btn-primary" disabled>新增活动</button>
       </div>
-      <Loading :rows="3" />
+      <Loading :rows="3" :height="[125, 65]" />
     </section>
     <section>
       <div class="toolbar">
@@ -538,7 +538,7 @@ useDrafts(load, () => {
         <span class="spacer" />
         <button type="button" class="btn btn-secondary" disabled>新增优惠</button>
       </div>
-      <Loading quiet :rows="2" />
+      <Loading quiet :rows="2" :height="[73, 53]" />
     </section>
   </div>
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">

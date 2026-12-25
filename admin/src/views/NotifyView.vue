@@ -195,7 +195,7 @@ useQueryChange(() => {
     <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
   </div>
 
-  <Loading v-if="loading && !data" day />
+  <Loading v-if="loading && !data" day :height="[75, 65]" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
