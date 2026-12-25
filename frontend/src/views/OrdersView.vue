@@ -403,7 +403,8 @@ useBackOnline(() => {
 })
 
 useFreshOnReturn(() => {
-  if (state.value === 'ready' && !loadingMore.value) refreshLoaded().catch(() => undefined)
+  // 有订单在等结果时，轮询自己会马上查一次
+  if (state.value === 'ready' && !loadingMore.value && !watcher.isActive()) refreshLoaded().catch(() => undefined)
 })
 useFreshOnReturn(() => state.value === 'error' && loadFirst(), RETRY_AWAY_MS)
 
