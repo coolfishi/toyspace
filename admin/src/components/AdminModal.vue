@@ -110,10 +110,10 @@ watch(
   },
 )
 
-// 出错原因写在表单末尾，表单长时可能在滚动区外；一出现就滚到看得见的地方
+// 出错原因、别人刚改过的提醒写在表单末尾，表单长时可能在滚动区外；一出现就滚到看得见的地方
 let shownError = ''
 onUpdated(() => {
-  const line = panel.value?.querySelector<HTMLElement>('.error-line')
+  const line = panel.value?.querySelector<HTMLElement>('.error-line, .sync-line')
   const text = line?.textContent ?? ''
   if (text && text !== shownError) line?.scrollIntoView?.({ block: 'nearest' })
   shownError = text

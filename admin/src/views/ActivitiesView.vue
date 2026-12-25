@@ -12,6 +12,7 @@ import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { activityErrors, discountErrors, exprError, meantRate, namedTarget, previewGap, useFormCheck } from '@/formCheck'
 import { useFlash } from '@/flash'
+import { useFormSync } from '@/formSync'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -130,7 +131,7 @@ const act = reactive({
   endTime: '',
 })
 
-const { errors: actErr, dirty: actDirty, onChange: actChange, pass: actPass, markDirty: actMark } = useFormCheck(act, actOpen, () => activityErrors(act), { startTime: 'endTime' })
+const { errors: actErr, dirty: actDirty, onChange: actChange, pass: actPass, markDirty: actMark, rebase: actRebase } = useFormCheck(act, actOpen, () => activityErrors(act), { startTime: 'endTime' })
 
 /** 分钟数换成好读的说法 */
 function duration(min: number) {
@@ -262,6 +263,20 @@ const actForm = (a: Activity) => ({
   startTime: toLocalInput(a.start_time),
   endTime: toLocalInput(a.end_time),
 })
+const { note: actNote } = useFormSync<ReturnType<typeof actForm>>(act, actOpen, {
+  what: '个活动',
+  editing: () => !!actEditing.value,
+  latest: () => (editingActivity.value ? actForm(editingActivity.value) : null),
+  names: { activityName: '名称', discountId: '优惠规则', takeLimitCount: '每人次数', target: '成团人数', validTime: '拼团时长', status: '状态', startTime: '开始时间', endTime: '结束时间' },
+  show: (k, v) => {
+    if (k === 'activityName') return `“${v}”`
+    if (k === 'discountId') return `“${discounts.value.find((d) => d.discount_id === v)?.discount_name ?? v}”`
+    if (k === 'status') return `“${activityStatus[Number(v)]?.label ?? v}”`
+    if (k === 'validTime') return `${v} 分钟`
+    return String(v).replace('T', ' ')
+  },
+  rebase: actRebase,
+})
 function editActivity(a: Activity) {
   actSent.value = 0
   used = ''
@@ -315,7 +330,7 @@ const disOpen = ref(false)
 const disEditing = ref<string | null>(null)
 const disError = ref('')
 const dis = reactive({ discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
-const { errors: disErr, dirty: disDirty, onChange: disChange, pass: disPass, markDirty: disMark } = useFormCheck(dis, disOpen, () => {
+const { errors: disErr, dirty: disDirty, onChange: disChange, pass: disPass, markDirty: disMark, rebase: disRebase } = useFormCheck(dis, disOpen, () => {
   const e = discountErrors(dis)
   // 新建时名称可以不填，存的时候按规则起
   if (!disEditing.value) delete e.discountName
@@ -394,6 +409,17 @@ function newDiscount() {
 }
 
 const disForm = (d: Discount) => ({ discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
+const { note: disNote } = useFormSync<ReturnType<typeof disForm>>(dis, disOpen, {
+  what: '条优惠',
+  editing: () => !!disEditing.value,
+  latest: () => {
+    const d = discounts.value.find((x) => x.discount_id === disEditing.value)
+    return d ? disForm(d) : null
+  },
+  names: { discountName: '名称', discountDesc: '说明', marketPlan: '优惠方式', marketExpr: '优惠力度' },
+  show: (k, v) => (k === 'marketPlan' ? `“${plans[String(v)]?.label ?? v}”` : `“${v}”`),
+  rebase: disRebase,
+})
 function editDiscount(d: Discount) {
   disSent.value = 0
   fromAct.value = false
@@ -840,6 +866,7 @@ useDrafts(load, () => {
         <p>{{ conflict.text }}</p>
         <button v-if="conflict.fix" type="button" class="btn" @click="act.status = 1">{{ conflict.back ? '改回生效中' : '改成生效中' }}</button>
       </div>
+      <p v-if="actNote" class="sync-line" role="status">{{ actNote }}</p>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
     <template #actions="{ close }">
@@ -897,6 +924,7 @@ useDrafts(load, () => {
         <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，<span class="whole">拼团价 <b>{{ fmtMoney(samplePrice) }}</b></span></p>
         <p v-else class="muted">填好后，这里会算出拼团价。</p>
       </div>
+      <p v-if="disNote" class="sync-line" role="status">{{ disNote }}</p>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions="{ close }">

@@ -9,6 +9,7 @@ import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
 import { useFlash } from '@/flash'
+import { useFormSync } from '@/formSync'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { lastTrouble, saveTrouble } from '@/lastTrouble'
 import { useLoader } from '@/loader'
@@ -49,7 +50,7 @@ const busy = ref(false)
 const formError = ref('')
 const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityId: '' as string | number })
 
-const { errors: err, dirty, onChange, pass, markDirty } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
+const { errors: err, dirty, onChange, pass, markDirty, rebase } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
 
 /** 没填对的原价不拿去算，免得把 19.999 写成 ¥20.00，像是替人改好了 */
 const goodPrice = computed(() => (skuErrors(form).originalPrice ? NaN : Number(form.originalPrice)))
@@ -182,10 +183,22 @@ function create() {
   open.value = true
 }
 
+const skuForm = (s: Sku) => ({ goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: String(s.original_price), activityId: s.activity_id ?? '' })
+const { note: syncNote } = useFormSync<ReturnType<typeof skuForm>>(form, open, {
+  what: '件商品',
+  editing: () => !!editing.value,
+  latest: () => {
+    const s = rows.value.find((r) => r.goods_id === editing.value)
+    return s ? skuForm(s) : null
+  },
+  names: { goodsName: '名称', originalPrice: '原价', activityId: '活动' },
+  show: (k, v) => (k === 'originalPrice' ? fmtMoney(Number(v)) : k === 'activityId' ? (v ? `“${activities.value.find((a) => a.activity_id === v)?.activity_name ?? v}”` : '不绑活动') : `“${v}”`),
+  rebase,
+})
 function edit(s: Sku) {
   sent.value = 0
   editing.value = s.goods_id
-  Object.assign(form, { goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: String(s.original_price), activityId: s.activity_id ?? '' })
+  Object.assign(form, skuForm(s))
   formError.value = ''
   open.value = true
 }
@@ -447,6 +460,7 @@ useDrafts(load, () => {
           <span v-if="preview.note" class="muted">（{{ preview.note }}）</span>
         </p>
       </div>
+      <p v-if="syncNote" class="sync-line" role="status">{{ syncNote }}</p>
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions="{ close }">

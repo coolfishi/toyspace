@@ -560,6 +560,13 @@ tbody tr.seen > td:first-child,
   }
 }
 
+.sync-line {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-weight: 500;
+}
 .error-line {
   padding: 10px 14px;
   border-radius: 10px;
