@@ -273,9 +273,12 @@ onMounted(load)
       </div>
 
       <section class="attention setup" aria-labelledby="int-title">
-        <h2 id="int-title" :class="{ fold: phone }">
-          <template v-if="!phone">接入状态</template>
-          <button v-else type="button" :aria-expanded="setupOpen" aria-controls="int-list" @click="setupToggled = !setupToggled">
+        <div v-if="!phone" class="top">
+          <h2 id="int-title">接入状态</h2>
+          <RouterLink v-if="data.dcc.length" to="/switches">改开关</RouterLink>
+        </div>
+        <h2 v-else id="int-title" class="fold">
+          <button type="button" :aria-expanded="setupOpen" aria-controls="int-list" @click="setupToggled = !setupToggled">
             接入状态
             <span class="sum-up" :class="{ odd }">{{ odd ? `${odd} 项要留意` : '都正常' }}</span>
           </button>
@@ -297,6 +300,7 @@ onMounted(load)
             <Badge v-if="dccView(d).tone" :tone="dccView(d).tone!" :label="dccView(d).text" />
             <span v-else class="num">{{ dccView(d).text }}</span>
           </li>
+          <li v-if="phone && data.dcc.length" class="more"><RouterLink to="/switches" class="row">改开关</RouterLink></li>
         </ul>
       </section>
 
@@ -422,6 +426,40 @@ onMounted(load)
 }
 .attention li:last-child {
   border-bottom: 0;
+}
+/* 标题右边的入口，和“最近订单”那几块一样 */
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.top a {
+  position: relative;
+  color: var(--violet);
+  font-weight: 700;
+  text-decoration: none;
+}
+/* 点击区域外扩，视觉大小不变 */
+.top a::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+@media (hover: hover) {
+  .top a:hover {
+    text-decoration: underline;
+  }
+}
+/* 手机上展开后，入口排在最后一行 */
+.setup .more {
+  display: block;
+  padding: 0;
+}
+.setup .more .row {
+  grid-template-columns: 1fr 8px;
+  color: var(--violet);
+  font-weight: 700;
 }
 /* 整行都能点，左右撑到卡片边 */
 .attention.today li {
