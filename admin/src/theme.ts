@@ -25,7 +25,6 @@ function read(): Theme {
 export const theme = ref<Theme>(read())
 export const themeName = computed(() => NAMES[theme.value])
 
-
 function paint() {
   const dark = theme.value === 'dark' || (theme.value === 'auto' && !!system()?.matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
