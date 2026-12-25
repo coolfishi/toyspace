@@ -305,7 +305,7 @@ useDrafts(load, () => {
       <li v-for="s in rows" :key="s.goods_id">
         <button type="button" class="feed-row with-thumb" :class="{ saved: savedId === s.goods_id }" aria-haspopup="dialog" @click="edit(s)">
           <GoodsThumb :id="s.goods_id" @art="onArt" />
-          <strong class="feed-title">{{ s.goods_name }}</strong>
+          <strong class="feed-title clip2">{{ s.goods_name }}</strong>
           <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
           <span class="feed-sub" :class="{ blocked: !s.activity_id }">{{ s.activity_id ? s.activity_name : blocked(s) }}</span>
           <Badge v-if="s.activity_id && blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
@@ -331,7 +331,7 @@ useDrafts(load, () => {
         <tr v-for="s in rows" :key="s.goods_id" class="go" :class="{ saved: savedId === s.goods_id }" @click="onRow($event, () => edit(s))">
           <td class="with-pic">
             <GoodsThumb :id="s.goods_id" @art="onArt" />
-            <b>{{ s.goods_name }}</b>
+            <b class="clip2" :title="s.goods_name">{{ s.goods_name }}</b>
             <small class="num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></small>
           </td>
           <td class="num"><b>{{ fmtMoney(s.original_price) }}</b></td>
@@ -368,7 +368,7 @@ useDrafts(load, () => {
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id" :class="{ saved: savedId === s.goods_id }">
           <td class="goods">
-            <GoodsThumb :id="s.goods_id" @art="onArt" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></span></span>
+            <GoodsThumb :id="s.goods_id" @art="onArt" /><span class="goods-name"><span class="clip2" :title="s.goods_name">{{ s.goods_name }}</span> <span class="muted num sub">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></span></span>
           </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td class="long">

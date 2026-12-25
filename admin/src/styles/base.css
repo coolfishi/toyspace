@@ -1069,6 +1069,14 @@ tbody tr.seen > td:first-child,
   overflow-wrap: anywhere;
 }
 
+/* 列表里的商品名最多两行，不让一件长名商品占掉半屏；点进去看得到全名 */
+.clip2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .feed-end {
   justify-self: end;
   align-self: start;
@@ -1363,6 +1371,12 @@ small {
 @media print {
   @page {
     margin: 12mm;
+  }
+  /* 纸上点不开，名称写全 */
+  .clip2 {
+    display: inline;
+    overflow: visible;
+    -webkit-line-clamp: none;
   }
   * {
     -webkit-print-color-adjust: exact;

@@ -239,7 +239,7 @@ useQueryChange(() => {
             <RouterLink :to="traceOf(o)" class="feed-row with-thumb" :class="{ seen: seen === o.order_id }">
               <span v-if="seen === o.order_id" class="visually-hidden">刚看过</span>
               <GoodsThumb :id="o.product_id" />
-              <strong class="feed-title">{{ o.product_name }}</strong>
+              <strong class="feed-title clip2">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
               <span class="feed-sub">{{ refunding ? stateNote(o) : `${o.market_type === 1 ? '拼团' : '单独购买'}，${mask(o.user_id)}` }}</span>
               <span v-if="refunding" class="feed-state for">{{ owedFor(o) ? `付款已 ${owedFor(o)}` : '' }}</span>
@@ -270,7 +270,7 @@ useQueryChange(() => {
           <tr v-for="o in data.list" :key="o.order_id" class="go" :class="{ seen: seen === o.order_id }" @click="onRow($event, () => openTrace(o, $event))">
             <td class="with-pic">
               <GoodsThumb :id="o.product_id" />
-              <b>{{ o.product_name }}</b>
+              <b class="clip2" :title="o.product_name">{{ o.product_name }}</b>
               <small class="num"><CopyId :value="o.order_id" name="订单号" /></small>
             </td>
             <td>
@@ -323,7 +323,7 @@ useQueryChange(() => {
         <tbody>
           <tr v-for="o in data.list" :key="o.order_id" class="go" :class="{ seen: seen === o.order_id }" @click="onRow($event, () => openTrace(o, $event))">
             <td class="num"><CopyId :value="o.order_id" name="订单号" /></td>
-            <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name">{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></span></td>
+            <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name"><span class="clip2" :title="o.product_name">{{ o.product_name }}</span> <span class="muted sub">{{ o.product_id }}</span></span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
             <td>
               <template v-if="o.market_type === 1">拼团

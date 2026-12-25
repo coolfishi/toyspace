@@ -88,7 +88,7 @@ defineExpose({
     <ul v-else :style="{ '--most': `${teams.rows.length * 104}px` }">
       <li v-for="t in teams.rows" :key="t.team_id">
         <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" class="line">
-          <span class="name">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</span>
+          <span class="name" :title="t.activity_name ?? undefined">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</span>
           <span class="num end"><b>{{ t.complete_count }}/{{ t.target_count }}</b> 人付款</span>
           <span class="bar" aria-hidden="true">
             <i class="lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
@@ -116,7 +116,7 @@ defineExpose({
       <li v-for="o in orders.rows" :key="o.order_id">
         <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="line">
           <GoodsThumb :id="o.product_id" />
-          <span class="name">{{ o.product_name }}</span>
+          <span class="name" :title="o.product_name">{{ o.product_name }}</span>
           <span class="muted kind">{{ o.market_type === 1 ? '拼团' : '单独购买' }}</span>
           <span class="state"><Badge :tone="orderView(o).tone" :label="orderView(o).label" /></span>
           <span class="num sum">{{ fmtMoney(o.pay_amount) }}</span>
