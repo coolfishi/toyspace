@@ -258,12 +258,13 @@ async function onPayRefused(o: Order, e: unknown) {
     toast.show(code === 'TEAM_ENDED' ? '拼团已经结束，不用再付款。' : '已过付款时限，可以重新下单。', 'info')
     return
   }
-  toast.show(errorMessage(e), 'error')
+  toast.show(errorMessage(e), 'error', undefined, 'pay')
 }
 
 async function payOrder(o: Order) {
   if (!session.user || paying.value) return
   paying.value = o.orderId
+  toast.clear('pay')
   // 真实模式：在点击当下打开支付窗口，避免被浏览器拦截
   const payWindow = api.mode === 'live' ? openPayWindow() : null
   try {
@@ -290,11 +291,11 @@ async function payOrder(o: Order) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     // 没连上：马上说，不等刷新列表。支付页没打开，钱没有动过
     if (isApiError(e) && (e.kind === 'network' || e.kind === 'timeout')) {
-      toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error')
+      toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error', undefined, 'pay')
       return
     }
     if (isServerDown(e)) {
-      toast.show('服务暂时出了故障，支付页没打开，这次没有扣款。请稍后再点“去付款”。', 'error')
+      toast.show('服务暂时出了故障，支付页没打开，这次没有扣款。请稍后再点“去付款”。', 'error', undefined, 'pay')
       return
     }
     await onPayRefused(o, e)
@@ -381,10 +382,11 @@ async function refreshSeen() {
   try {
     await refreshLoaded()
     outdated.value = false
+    toast.clear('stale')
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     outdated.value = true
-    toast.show('没能更新，显示的是刚才的订单。', 'error')
+    toast.show('没能更新，显示的是刚才的订单。', 'error', undefined, 'stale')
   }
 }
 const owner = session.user?.userId

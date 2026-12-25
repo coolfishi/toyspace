@@ -134,6 +134,7 @@ async function updateSeen(id: string) {
     const around = lookAround()
     const info = await withTeams(await api.getMarket(id, session.user), [wantedId.value, checkoutOpen.value ? pending.value?.teamId : null], around)
     if (id === props.goodsId) market.value = info
+    toast.clear('stale')
   } catch (e) {
     if (id !== props.goodsId) return
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
@@ -145,7 +146,7 @@ async function updateSeen(id: string) {
       return
     }
     outdated.value = true
-    toast.show('没能更新，显示的是刚才的价格和拼团。', 'error')
+    toast.show('没能更新，显示的是刚才的价格和拼团。', 'error', undefined, 'stale')
   }
 }
 // 每次拿到新的都记下，返回时先用它
