@@ -49,8 +49,10 @@ const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityI
 
 const { errors: err, dirty, onChange, pass, markDirty } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
 
+/** 没填对的原价不拿去算，免得把 19.999 写成 ¥20.00，像是替人改好了 */
+const goodPrice = computed(() => (skuErrors(form).originalPrice ? NaN : Number(form.originalPrice)))
 const preview = computed(() => {
-  const price = Number(form.originalPrice)
+  const price = goodPrice.value
   const activity = activities.value.find((a) => a.activity_id === form.activityId)
   return {
     single: price > 0 ? fmtMoney(price) : '—',
@@ -66,7 +68,7 @@ const was = computed(() => {
 const next = computed(() => {
   const activity = activities.value.find((a) => a.activity_id === form.activityId)
   const live = !!activity && activityView(activity, now.value).live
-  return { single: Number(form.originalPrice), group: live ? preview.value.group : null, sellable: hasPrice(activity) }
+  return { single: goodPrice.value, group: live ? preview.value.group : null, sellable: hasPrice(activity) }
 })
 const doubt = computed(() => priceDoubt(next.value, was.value))
 /** 正在卖的商品改完就买不了了 */
