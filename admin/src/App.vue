@@ -273,6 +273,7 @@ function actToast(t: (typeof toasts)[number]) {
 /* 平时收在屏幕上边，Tab 到了才出来 */
 .skip:not(:focus) {
   transform: translateY(calc(-100% - 24px));
+  opacity: 0;
 }
 @media print {
   .skip {
@@ -987,13 +988,11 @@ nav {
     font-size: 0.8125rem;
   }
   .tab-icon {
-    width: 36px;
+    width: 40px;
   }
-  /* 文字在右边，数字挪到图标左上角 */
+  /* 和竖屏一样在图标右上角，收进来一点，不碰右边的文字 */
   .tab .pill {
-    left: auto;
-    right: 50%;
-    margin: 0 6px 0 0;
+    right: -1px;
   }
   .side {
     padding-bottom: calc(56px + env(safe-area-inset-bottom));
