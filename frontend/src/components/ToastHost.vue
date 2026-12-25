@@ -201,6 +201,17 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
     right: max(calc(var(--xray-w) + var(--gutter)), calc((100vw + var(--xray-w) - var(--maxw)) / 2 + var(--gutter)));
   }
 }
+/* 手机横屏时面板在右侧，提示只占左边 */
+@media (min-width: 35.0625em) and (max-width: 68.6875em) and (max-height: 500px) {
+  :global(html.xray-open .toasts) {
+    right: var(--xray-side);
+  }
+}
+@media (min-width: 47.5625em) and (max-width: 68.6875em) and (max-height: 500px) {
+  :global(html.xray-open .toasts) {
+    right: calc(var(--xray-side) + 12px);
+  }
+}
 
 .toast-enter-active,
 .toast-leave-active {

@@ -751,7 +751,7 @@ pre {
   .xray {
     top: 0;
     left: auto;
-    width: calc(min(380px, 50vw) + env(safe-area-inset-right, 0px));
+    width: var(--xray-side);
     max-height: none;
     padding: 0 env(safe-area-inset-right, 0px) 0 0;
     border-radius: 0;

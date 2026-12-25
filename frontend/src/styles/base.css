@@ -69,6 +69,8 @@
   /* 手机底部标签栏高度；电脑上没有标签栏，为 0 */
   --tabbar-h: 0px;
   --xray-w: 400px;
+  /* 手机横屏时侧栏的宽度 */
+  --xray-side: calc(min(380px, 50vw) + env(safe-area-inset-right, 0px));
   --xray-max: min(58vh, 520px);
   /* 实际高度由面板写入 */
   --xray-h: var(--xray-max);
@@ -412,6 +414,13 @@ input {
   html.xray-open .buy-bar,
   html.xray-open .tabbar {
     bottom: var(--xray-h) !important;
+  }
+}
+/* 手机横屏：面板在右侧，底部的标签栏和购买栏缩到左边，按钮都还点得到 */
+@media (min-width: 35.0625em) and (max-width: 68.6875em) and (max-height: 500px) {
+  html.xray-open .buy-bar,
+  html.xray-open .tabbar {
+    right: var(--xray-side) !important;
   }
 }
 
