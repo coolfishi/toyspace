@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useBackClose } from '@/router/backClose'
 import { clearToken, session } from './api'
 import { clearDrafts } from './formDraft'
-import { useListReset } from './listQuery'
+import { tabTo, useListReset } from './listQuery'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
@@ -223,7 +223,7 @@ function actToast(t: (typeof toasts)[number]) {
       </main>
     </div>
     <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
-      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on" @click="onNav($event, t.to)">
+      <RouterLink v-for="t in tabs" :key="t.to" :to="tabTo(t.to, route.path)" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on" @click="onNav($event, t.to)">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg><span v-if="todoOf(t.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(t.to)) }}</span><span class="visually-hidden">，{{ todoOf(t.to) }} 条待处理</span></span></span>
         {{ shortName[t.to] ?? t.name }}
       </RouterLink>

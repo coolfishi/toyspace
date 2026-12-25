@@ -1,5 +1,5 @@
-import { nextTick, onBeforeUnmount, onScopeDispose, ref, watch, type Ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { nextTick, onBeforeUnmount, onScopeDispose, ref, shallowReactive, watch, type Ref } from 'vue'
+import { useRoute, useRouter, type RouteLocationRaw, type Router } from 'vue-router'
 
 /** 地址栏里的筛选条件，重复或不是文字的当没有 */
 export function queryText(v: unknown): string {
@@ -54,9 +54,36 @@ export function useListReset() {
   return { round, again }
 }
 
+type ListState = Record<string, string | number>
+/** 离开时的样子，只放内存里；隔太久就当新打开的 */
+const left = shallowReactive(new Map<string, { list: ListState; top: number; at: number }>())
+const LEFT_MAX_AGE = 15 * 60_000
+let current: ListState | undefined
+
+/** 记下离开每个列表时的条件、页码和位置，手机上切标签回来时用 */
+export function setupTabMemory(router: Router) {
+  router.beforeEach((to, from) => {
+    if (from.meta.list && to.path !== from.path && current) {
+      left.set(from.path, { list: current, top: window.scrollY, at: Date.now() })
+    }
+    if (to.path !== from.path) current = undefined
+    if (to.name === 'login') left.clear()
+  })
+}
+
+/** 手机底部标签的地址：列表页带上离开时的样子。正看着这一页时用原地址，再点一次照常清掉筛选 */
+export function tabTo(path: string, here: string, now = Date.now()): RouteLocationRaw {
+  const was = path === here ? undefined : left.get(path)
+  if (!was || now - was.at > LEFT_MAX_AGE) return path
+  return { path, state: { list: was.list, scroll: { left: 0, top: was.top } } }
+}
+
+/** 换页后该停在哪：切标签带回来的位置，没有就是顶上 */
+export const tabTop = () => (window.history.state as { scroll?: { top?: number } | null } | null)?.scroll?.top ?? 0
+
 /**
  * 把筛选和页码记在这一条浏览记录里：看完链路点返回，还在原来那一页、那个位置。
- * 从侧栏重新进来是新记录，照常从第一页开始。
+ * 从侧栏重新进来是新记录，照常从第一页开始；手机底部标签见 tabTo。
  */
 export function rememberList(fields: Record<string, Ref<string> | Ref<number>>) {
   const state = window.history.state as { list?: Record<string, unknown>; scroll?: { top?: number } } | null
@@ -76,6 +103,7 @@ export function rememberList(fields: Record<string, Ref<string> | Ref<number>>) 
     /** 发请求前调用 */
     save() {
       const list = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]))
+      current = list
       window.history.replaceState({ ...window.history.state, list }, '')
     },
     /** 列表出来后调用，只在返回后的第一次生效 */
