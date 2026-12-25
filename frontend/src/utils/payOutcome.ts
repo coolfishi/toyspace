@@ -48,13 +48,15 @@ export function payOutcome(o: Order, now = serverNow(), cancelled = false): PayO
   }
   if (total) {
     const left = Math.max(0, total - paid)
+    // 名额都占上了，只是有人还没付款：再喊人来也进不了这个团
+    const full = left > 0 && (o.team?.lockCount ?? paid) >= total
     return {
       tone: 'success',
       title: '付款成功',
-      lead: left ? `还差 ${left} 人就成团` : undefined,
-      detail: left ? '你的名额已锁定，到期没凑齐原路退款。' : '人已凑齐，马上成团。',
+      lead: full ? `就等 ${left} 人付款了` : left ? `还差 ${left} 人就成团` : undefined,
+      detail: full ? '名额已经占满，他们付完就成团；到期没凑齐原路退款。' : left ? '你的名额已锁定，到期没凑齐原路退款。' : '人已凑齐，马上成团。',
       seats: { total, filled: Math.min(total, paid) },
-      waiting: left > 0,
+      waiting: left > 0 && !full,
     }
   }
   return { tone: 'success', title: '付款成功', detail: '已经付好，可以在“我的订单”里查看。' }

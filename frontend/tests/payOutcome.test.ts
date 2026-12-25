@@ -19,6 +19,16 @@ describe('付款后的结果', () => {
     expect(r.lead).toBe('还差 2 人就成团')
   })
 
+  it('名额占满、有人没付款：说等谁，不再让邀请', () => {
+    const o = make('PAY_SUCCESS', 2)
+    o.team!.lockCount = 3
+    const r = payOutcome(o, NOW)
+    expect(r.lead).toBe('就等 1 人付款了')
+    expect(r.waiting).toBe(false)
+    o.team!.lockCount = 2
+    expect(payOutcome(o, NOW).waiting).toBe(true)
+  })
+
   it('人齐但商城还没更新：说成团，不写还差 0 人', () => {
     for (const r of [payOutcome(make('PAY_SUCCESS', 3, 'done'), NOW), payOutcome(make('PAY_SUCCESS', 3), NOW)]) {
       expect(r.tone).toBe('success')

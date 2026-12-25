@@ -36,6 +36,8 @@ const more = computed(() => props.team.members.length - shown.value.length)
 const moreUnpaid = computed(
   () => props.team.members.filter((m) => !m.paid).length - shown.value.filter((m) => !m.paid).length,
 )
+/** 名额都占上了，只差有人没付款；再喊人也进不来 */
+const full = computed(() => state.value === 'open' && left.value > 0 && props.team.lockCount >= props.team.targetCount)
 /** 微信用户的编号都以 o 开头，取末两位才分得出是谁 */
 const initial = (label: string) => (label.includes('*') ? label.slice(-2) : label.slice(0, 1).toUpperCase())
 const empty = computed(() => Math.max(0, props.team.targetCount - props.team.members.length))
@@ -60,7 +62,8 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </template>
       <template v-else>
         <!-- 只说最要紧的两件事；付了几人写在上面的状态行里 -->
-        <span><strong class="keep">还差 <span class="num">{{ left }}</span> 人</strong>{{ mePaid ? '' : '（含你）' }}</span>
+        <span v-if="full"><strong class="keep">{{ !mePaid && left === 1 ? '就等你付款了' : `就等 ${left} 人付款了` }}</strong>{{ !mePaid && left > 1 ? '（含你）' : '' }}</span>
+        <span v-else><strong class="keep">还差 <span class="num">{{ left }}</span> 人</strong>{{ mePaid ? '' : '（含你）' }}</span>
         <span class="keep"
           >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
           <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
@@ -108,7 +111,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </li>
     </ul>
     <!-- 还差人时最该做的就是喊人，单独给一个按钮 -->
-    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId, { ...team, price })">
+    <button v-if="state === 'open' && empty && !full && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId, { ...team, price })">
       邀请朋友
     </button>
 
