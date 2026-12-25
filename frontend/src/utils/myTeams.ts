@@ -8,6 +8,16 @@ import { payDeadline } from './payDeadline'
 export const teamsOf = (orders: Order[]) =>
   new Set(orders.flatMap((o) => (o.team && o.status !== 'CLOSE' && o.status !== 'WAIT_REFUND' ? o.team.teamId : [])))
 
+/** 订单关了或退了，已经不在里面的团；同一个团后来又参加了的不算 */
+export function leftOf(orders: Order[]): Set<string> {
+  const still = teamsOf(orders)
+  return new Set(orders.flatMap((o) => (o.team && !still.has(o.team.teamId) ? [o.team.teamId] : [])))
+}
+
+/** 退出来的团不再标成自己的；人也满了或到期的（多半是散了），不留在列表里 */
+export const withoutLeft = <T extends Team>(teams: T[], left: ReadonlySet<string>, now = serverNow()): T[] =>
+  teams.flatMap((t) => (!t.isMine || !left.has(t.teamId) ? [t] : t.lockCount < t.targetCount && t.validEndTime > now ? [{ ...t, isMine: false }] : []))
+
 export const markMine = <T extends Team>(teams: T[], joined: ReadonlySet<string>): T[] =>
   teams.map((t) => (joined.has(t.teamId) ? { ...t, isMine: true } : t))
 

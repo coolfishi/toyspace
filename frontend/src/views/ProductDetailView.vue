@@ -33,7 +33,7 @@ import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/util
 import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId, isCutTeamId } from '@/utils/invite'
 import { useJoinedTeam } from '@/composables/useJoinedTeam'
-import { joinedTeams, knownOrders, lapsedOf, recentOrders, unpaidOf, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, lapsedOf, leftOf, recentOrders, teamsOf, unpaidOf, withoutLeft, within } from '@/utils/myTeams'
 import { payDeadline } from '@/utils/payDeadline'
 import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
@@ -167,12 +167,12 @@ const wantedLabel = computed(() => (invitedId.value ? '朋友的团' : '你选�
 const joinedId = ref<string | null>(null)
 const wantedTeam = computed(() => {
   if (!wantedId.value) return undefined
-  return (market.value?.teams ?? publicTeams.value ?? []).find((t) => t.teamId === wantedId.value)
+  return (market.value ? allTeams.value : (publicTeams.value ?? [])).find((t) => t.teamId === wantedId.value)
 })
 /** 自己正在等人的团：这一页最该做的是喊朋友来，不是再开一个。想看的那个优先 */
 const ownTeam = computed(() => {
   if (state.value !== 'ready') return undefined
-  const waiting = (market.value?.teams ?? []).filter((t) => t.isMine && !lapsed.value.has(t.teamId) && t.validEndTime > now.value && t.lockCount < t.targetCount)
+  const waiting = allTeams.value.filter((t) => t.isMine && !lapsed.value.has(t.teamId) && t.validEndTime > now.value && t.lockCount < t.targetCount)
   return waiting.find((t) => t.teamId === wantedId.value) ?? waiting[0]
 })
 const inviteMore = (t: Team) => invite(props.goodsId, t.teamId, { ...t, price: market.value?.payPrice })
@@ -181,7 +181,9 @@ const inviteMore = (t: Team) => invite(props.goodsId, t.teamId, { ...t, price: m
 const myOrders = ref<Order[]>(knownOrders(session.user))
 async function loadMyOrders(fresh = false) {
   const who = session.user?.userId
-  const got = await recentOrders(session.user, fresh)
+  let got = await recentOrders(session.user, fresh)
+  // 没有订单在等就不会去查；可原来还有团，得知道是付了还是关了
+  if (got && !got.length && session.user && teamsOf(myOrders.value).size) got = await api.listOrders(session.user, null, 20).then((page) => page.orders, () => null)
   // 查不到就沿用原来的
   if (got && who === session.user?.userId) myOrders.value = got
 }
@@ -190,6 +192,7 @@ const unpaid = computed(() => {
   const list = unpaidOf(myOrders.value.filter((o) => o.productId === props.goodsId), appConfig.payTimeoutMinutes, now.value)
   return list.find((o) => o.team?.teamId === wantedId.value) ?? list[0]
 })
+const left = computed(() => leftOf(myOrders.value))
 const lapsed = computed(() => lapsedOf(myOrders.value, appConfig.payTimeoutMinutes, now.value))
 const payMinutes = computed(() => (unpaid.value && payDeadline(unpaid.value, appConfig.payTimeoutMinutes, now.value)?.minutes) || 0)
 /** 参加不了，自己也没有这件的团在拼或等付款：这一页只剩单独购买 */
@@ -332,7 +335,7 @@ async function loadPublicTeams(quiet = false) {
 /** 团多时先收着，点一下再全部列出来 */
 const teamsOpen = ref(false)
 watch(() => props.goodsId, () => (teamsOpen.value = false))
-const allTeams = computed<Team[]>(() => (state.value === 'login' ? publicTeams.value : market.value?.teams) ?? [])
+const allTeams = computed<Team[]>(() => (state.value === 'login' ? publicTeams.value : withoutLeft(market.value?.teams ?? [], left.value)) ?? [])
 const shownTeams = computed(() => foldTeams(allTeams.value, teamsOpen.value))
 /** 展开后接着停在新出来的第一个团上，键盘和读屏不用从头找 */
 async function openTeams() {
@@ -410,7 +413,11 @@ function dropGone() {
   if (publicTeams.value?.some((t) => !keep(t))) publicTeams.value = publicTeams.value.filter(keep)
 }
 const countsWatcher = usePolling(async () => {
-  if (!document.hidden && !xrayEnabled.value) await refreshCounts()
+  if (!document.hidden && !xrayEnabled.value) {
+    // 过了付款时限的，商城一两分钟内会关掉
+    if (lapsed.value.size) void loadMyOrders(true)
+    await refreshCounts()
+  }
   return false
 }, 30_000)
 let teamsSeen: IntersectionObserver | undefined
@@ -843,7 +850,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <!-- 从首页点进来会直接滚到这里，提示就放在这里 -->
           <p v-if="inviteState === 'gone' && !invitedId" class="pick-gone" role="status">你选的团可能已经满员或结束了，看看别的团，或者自己发起一个。</p>
           <template v-if="state === 'ready' && market">
-            <ul v-if="market.teams.length" class="teams">
+            <ul v-if="allTeams.length" class="teams">
               <TeamItem
                 v-for="t in shownTeams"
                 :key="t.teamId"
