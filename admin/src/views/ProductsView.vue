@@ -16,7 +16,7 @@ import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityView, hasPrice, sellRank, troubleFirst, whyNoTeam } from '@/activityStatus'
 import { groupPrice, priceDoubt } from '@/price'
-import { editError, safeCreate, safeRemove } from '@/safeSave'
+import { safeCreate, safeEdit, safeRemove } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -195,17 +195,30 @@ onBeforeUnmount(() => (alive = false))
 const bodyOf = (s: Sku) => ({ goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: Number(s.original_price), activityId: s.activity_id })
 type Body = ReturnType<typeof bodyOf>
 const sameSku = (a: Body, b: Body) => a.goodsName === b.goodsName && a.originalPrice === b.originalPrice && a.activityId === b.activityId
+/** 改一件商品；没等到结果就去列表里看有没有改成 */
+const putSku = (id: string, body: Body) =>
+  safeEdit(
+    () => api(`/skus/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+    async () => {
+      const now = (await api<Sku[]>('/skus')).find((s) => s.goods_id === id)
+      return !!now && sameSku(bodyOf(now), { ...body, goodsName: body.goodsName.trim() })
+    },
+  )
 /** 撤销刚才的保存：先看它是不是还是刚存的样子，又被改过就不动 */
 async function undo(before: Body, saved: Body) {
+  const about = `sku${saved.goodsId}`
   try {
     const latest = (await api<Sku[]>('/skus')).find((s) => s.goods_id === saved.goodsId)
-    if (!latest || !sameSku(bodyOf(latest), saved)) toast('没有撤销：这件商品后来又改过，请打开看看', 'error')
+    // 上次没等到结果，其实已经改回去了
+    const back = !!latest && sameSku(bodyOf(latest), before)
+    if (!back && (!latest || !sameSku(bodyOf(latest), saved))) toast('没有撤销：这件商品后来又改过，请打开看看', 'error', undefined, about)
     else {
-      await api(`/skus/${encodeURIComponent(saved.goodsId)}`, { method: 'PUT', body: before })
-      toast(`已撤销，${before.goodsName}改回原来的样子`)
+      if (!back) await putSku(saved.goodsId, before)
+      toast(`已撤销，${before.goodsName}改回原来的样子`, 'ok', undefined, about)
     }
   } catch (e) {
-    toast(e instanceof AdminError && e.unsure ? '撤销没有等到结果，请核对列表里的价格' : `没有撤销成功：${editError(e)}`, 'error')
+    const unsure = e instanceof AdminError && e.unsure
+    toast(`${unsure ? '撤销' : '没有撤销成功'}：${(e as Error).message}`, 'error', { label: '再撤销', run: () => void undo(before, saved) }, about)
   }
   if (!alive) return
   await reload()
@@ -222,13 +235,13 @@ async function save(ev: Event) {
   try {
     const id = form.goodsId.trim()
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
-    if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
+    if (editing.value) await putSku(editing.value, body)
     else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
     const old = editing.value && rows.value.find((s) => s.goods_id === editing.value)
     const before = old ? bodyOf(old) : null
     const saved = { ...body, goodsId: id, goodsName: form.goodsName.trim() }
     const action = before && !sameSku(before, saved) ? { label: '撤销', run: () => void undo(before, saved) } : undefined
-    if (editing.value) toast(savedText(), 'ok', action)
+    if (editing.value) toast(savedText(), 'ok', action, `sku${id}`)
     else toast(unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
     await reload()
@@ -236,7 +249,7 @@ async function save(ev: Event) {
   } catch (e) {
     if (!(e instanceof AdminError && e.unsure)) sent.value = 0
     keepDraft('sku', e, editing.value, form)
-    formError.value = priceRefused(Number(form.originalPrice), editing.value ? editError(e) : (e as Error).message)
+    formError.value = priceRefused(Number(form.originalPrice), (e as Error).message)
   } finally {
     busy.value = false
   }

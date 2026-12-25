@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AdminError } from '../src/api'
-import { editError, safeCreate, safeRemove } from '../src/safeSave'
+import { safeCreate, safeEdit, safeRemove, sameForm } from '../src/safeSave'
 
 const lost = () => Promise.reject(new AdminError('x', 0, true))
 const old = { id: 1, name: '五条悟 2 人团' }
@@ -25,9 +25,22 @@ describe('新增时没等到结果', () => {
     await expect(safeCreate(list).run('a', [], () => Promise.reject(new AdminError('商品 ID 已存在。', 400)))).rejects.toThrow('已存在')
     expect(list).not.toHaveBeenCalled()
   })
-  it('编辑时可以放心再点', () => {
-    expect(editError(new AdminError('x', 0, true))).toContain('不会重复')
-    expect(editError(new AdminError('填得不对', 400))).toBe('填得不对')
+})
+
+describe('编辑时没等到结果', () => {
+  it('已经改成了就当存好；没改成请再点；查不了就说清楚', async () => {
+    await expect(safeEdit(lost, async () => true)).resolves.toBeUndefined()
+    await expect(safeEdit(lost, async () => false)).rejects.toThrow('还没改成')
+    await expect(safeEdit(lost, () => Promise.reject(new Error('断网')))).rejects.toThrow('不会重复')
+  })
+  it('服务器明确拒绝时原样报错，不去核对', async () => {
+    const look = vi.fn()
+    await expect(safeEdit(() => Promise.reject(new AdminError('填得不对', 400)), look)).rejects.toThrow('填得不对')
+    expect(look).not.toHaveBeenCalled()
+  })
+  it('比较时不分数字和文字，也不管前后空格', () => {
+    expect(sameForm({ target: 3, name: '两人团', desc: null }, { target: '3', name: ' 两人团 ', desc: '' })).toBe(true)
+    expect(sameForm({ target: 3 }, { target: '2' })).toBe(false)
   })
 })
 

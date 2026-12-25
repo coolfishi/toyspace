@@ -18,7 +18,7 @@ import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityProblem, activityStatus, activityView, endAfter, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
 import { groupPrice, priceRows, rowsDoubt } from '@/price'
-import { editError, safeCreate, safeRemove } from '@/safeSave'
+import { safeCreate, safeEdit, safeRemove, sameForm } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Activity {
@@ -251,21 +251,22 @@ function newActivity() {
   actOpen.value = true
 }
 
+const actForm = (a: Activity) => ({
+  activityName: a.activity_name,
+  discountId: a.discount_id,
+  groupType: a.group_type,
+  takeLimitCount: a.take_limit_count,
+  target: a.target,
+  validTime: a.valid_time,
+  status: a.status,
+  startTime: toLocalInput(a.start_time),
+  endTime: toLocalInput(a.end_time),
+})
 function editActivity(a: Activity) {
   actSent.value = 0
   used = ''
   actEditing.value = a.activity_id
-  Object.assign(act, {
-    activityName: a.activity_name,
-    discountId: a.discount_id,
-    groupType: a.group_type,
-    takeLimitCount: a.take_limit_count,
-    target: a.target,
-    validTime: a.valid_time,
-    status: a.status,
-    startTime: toLocalInput(a.start_time),
-    endTime: toLocalInput(a.end_time),
-  })
+  Object.assign(act, actForm(a))
   actError.value = ''
   actOpen.value = true
   countOngoing(a)
@@ -282,7 +283,11 @@ async function saveActivity(ev: Event) {
   const known = new Set(activities.value.map((a) => a.activity_id))
   try {
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
-    if (actEditing.value) await api(`/activities/${actEditing.value}`, { method: 'PUT', body })
+    if (actEditing.value)
+      await safeEdit(
+        () => api(`/activities/${actEditing.value}`, { method: 'PUT', body }),
+        async () => (await api<Activity[]>('/activities')).some((a) => a.activity_id === actEditing.value && sameForm(actForm(a), act)),
+      )
     else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
     const moved = actRows.value.filter((x) => x.now !== x.was).length
     const isNew = !actEditing.value
@@ -299,7 +304,7 @@ async function saveActivity(ev: Event) {
   } catch (e) {
     if (!(e instanceof AdminError && e.unsure)) actSent.value = 0
     keepDraft('activity', e, actEditing.value, act)
-    actError.value = actEditing.value ? editError(e) : (e as Error).message
+    actError.value = (e as Error).message
   } finally {
     busy.value = false
   }
@@ -388,11 +393,12 @@ function newDiscount() {
   disOpen.value = true
 }
 
+const disForm = (d: Discount) => ({ discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
 function editDiscount(d: Discount) {
   disSent.value = 0
   fromAct.value = false
   disEditing.value = d.discount_id
-  Object.assign(dis, { discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
+  Object.assign(dis, disForm(d))
   disError.value = ''
   disOpen.value = true
   loadSkus()
@@ -408,7 +414,11 @@ async function saveDiscount(ev: Event) {
   disSent.value ||= sameName(discounts.value.map((d) => d.discount_name), dis.discountName) + 1
   const known = new Set(discounts.value.map((d) => d.discount_id))
   try {
-    if (disEditing.value) await api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis })
+    if (disEditing.value)
+      await safeEdit(
+        () => api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis }),
+        async () => (await api<Discount[]>('/discounts')).some((d) => d.discount_id === disEditing.value && sameForm(disForm(d), dis)),
+      )
     else await newDis.run(dis.discountName, discounts.value.map((d) => d.discount_id), () => api('/discounts', { method: 'POST', body: dis }))
     const moved = disRows.value.filter((x) => x.now !== x.was).length
     if (fromAct.value) {
@@ -431,7 +441,7 @@ async function saveDiscount(ev: Event) {
     if (!(e instanceof AdminError && e.unsure)) disSent.value = 0
     keepDraft('discount', e, disEditing.value, dis)
     if (fromAct.value) keepDraft('activity', e, actEditing.value, act)
-    disError.value = disEditing.value ? editError(e) : (e as Error).message
+    disError.value = (e as Error).message
   } finally {
     busy.value = false
   }
