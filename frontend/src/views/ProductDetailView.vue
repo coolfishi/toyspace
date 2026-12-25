@@ -759,14 +759,14 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         </div>
 
         <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '这件暂时没有在卖，价格也查不到。先看看别的手办吧。'">
-          <div class="ways">
+          <div class="ways" data-focus-row>
             <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
             <button v-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
           </div>
         </StateBlock>
 
         <StateBlock v-else-if="state === 'error' && unclear" class="dead" kind="error" title="价格没有加载出来" :detail="loadError">
-          <div class="ways">
+          <div class="ways" data-focus-row>
             <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
             <button type="button" class="btn btn-primary btn-small" @click="loadMarket">重新加载</button>
           </div>
@@ -800,7 +800,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <!-- 开团后自己占一个位置，其余等朋友来 -->
             <SeatRow v-if="!singleOnly && targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(inviteTeam ?? ownTeam)?.lockCount ?? 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
-          <div class="actions" :class="{ invited: inviteTeam || unpaid || ownTeam }">
+          <div class="actions" data-focus-row :class="{ invited: inviteTeam || unpaid || ownTeam }">
             <button v-if="inviteTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
               加入朋友的团 ¥{{ formatPrice(market.payPrice) }}
             </button>
@@ -914,7 +914,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
     </section>
 
     <!-- 购买栏：手机固定在底部；电脑上滚过价格后出现在顶栏下面 -->
-    <div v-if="purchasability.ok" class="buy-bar" :class="{ passed: buyPassed }" role="region" aria-label="购买">
+    <div v-if="purchasability.ok" class="buy-bar" data-focus-row :class="{ passed: buyPassed }" role="region" aria-label="购买">
       <button v-if="quickTeam && !xrayEnabled" type="button" class="quick" :disabled="checkoutOpen" @click="startPurchase('join', quickTeam)">
         <span class="quick-left">{{ quickTeam.teamId === wantedId ? '你选的团' : '' }}还差 <b>{{ quickTeam.targetCount - quickTeam.lockCount }}</b> 人{{ quickTeam.teamId === wantedId ? '' : '就成团' }}</span>
         <time class="num" :class="{ soon: endsSoon(quickTeam.validEndTime - now) }">{{ formatCountdown(quickTeam.validEndTime - now) }}</time>
