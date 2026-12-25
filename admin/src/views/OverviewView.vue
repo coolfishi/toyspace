@@ -697,6 +697,18 @@ code {
     grid-template-rows: auto;
   }
 }
+/* 展开的折叠屏、横屏手机：三个数字排一行，今日订单早点露出来 */
+@media (min-width: 40em) and (max-width: 45em) {
+  .figures {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+  .figure.main {
+    grid-column: auto;
+  }
+  .value {
+    font-size: 2.25rem;
+  }
+}
 @media (max-width: 480px) {
   .today .row {
     grid-template-columns: auto minmax(0, 1fr) auto 8px;

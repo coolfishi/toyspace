@@ -414,4 +414,16 @@ i {
   width: 36px;
   height: 44px;
 }
+/* 展开的折叠屏、横屏手机：三个数字排一行 */
+@media (min-width: 40em) and (max-width: 45em) {
+  .figures {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+  .figure:nth-of-type(1),
+  .figure:not(:nth-of-type(1)) {
+    grid-column: auto;
+    min-height: 144px;
+    padding-block: 18px;
+  }
+}
 </style>
