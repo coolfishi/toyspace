@@ -87,6 +87,12 @@ async function showResults() {
 watch(query, () => {
   if (document.activeElement === searchInput.value) showResults()
 })
+/** 有的手机弹出键盘会压矮页面，上面的内容跟着变矮，搜索框会滑到顶栏底下 */
+function keepSearch() {
+  if (query.value && document.activeElement === searchInput.value && window.matchMedia?.('(pointer: coarse)').matches) showResults()
+}
+onMounted(() => window.addEventListener('resize', keepSearch))
+onBeforeUnmount(() => window.removeEventListener('resize', keepSearch))
 /** 回车：手机上收起键盘看结果 */
 function onEnter(e: KeyboardEvent) {
   if (e.isComposing) return
