@@ -721,6 +721,8 @@ h2 {
 .search input:focus {
   border-color: var(--ink);
   outline: none;
+  /* 旁边的筛选按钮一直是深边框，光换边框颜色分不出来 */
+  box-shadow: 0 0 0 3px var(--sticker);
 }
 
 .chips {
