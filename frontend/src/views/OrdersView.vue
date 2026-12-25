@@ -612,10 +612,15 @@ const accountLabel = computed(() => {
 // 已经下架、前端不认识的商品，名字用的是后端给的字
 watch(orders, (list) => ensureTitleFont(list.map((o) => o.productName).join('')))
 
+const productLines = [...new Set(products.map((p) => p.name.slice(0, -characterName(p).length).trim()))].filter(Boolean)
 function titleOf(order: Order) {
   const p = order.productId ? findProduct(order.productId) : undefined
   const name = p && characterName(p)
-  if (!name || !order.productName.endsWith(name)) return { line: '', name: order.productName }
+  if (!name || !order.productName.endsWith(name)) {
+    // 商城里已经没有的商品：认得出系列名就同样分成两行
+    const line = productLines.find((l) => order.productName.startsWith(`${l} `)) ?? ''
+    return { line, name: order.productName.slice(line.length).trim() }
+  }
   return { line: order.productName.slice(0, -name.length).trim(), name }
 }
 
@@ -735,7 +740,7 @@ onMounted(async () => {
                 <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`">
                   <span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}
                 </RouterLink>
-                <template v-else>{{ o.productName }}</template>
+                <template v-else><span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}</template>
               </p>
               <p class="meta">
                 <time :datetime="new Date(o.orderTime).toISOString()"><span :class="{ 'this-year': formatDateTime(o.orderTime).startsWith(thisYear) }">{{ formatDateTime(o.orderTime).slice(0, 5) }}</span>{{ formatDateTime(o.orderTime).slice(5) }}</time>
@@ -1085,6 +1090,9 @@ h1 {
   font-family: var(--font-display);
   font-size: 1.5rem;
   line-height: 1.25;
+  /* 在空格处换行，不把角色名拆开 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .name a {
@@ -1394,8 +1402,12 @@ h1 {
     top: 14px;
     right: 14px;
   }
-  .name {
-    padding-right: calc(4rem + 28px);
+  /* 只让开状态那一块，名字长到第三行时用满整行 */
+  .name::before {
+    content: '';
+    float: right;
+    width: calc(4rem + 28px);
+    height: 28px;
   }
   .status {
     margin-top: 4px;
@@ -1450,6 +1462,11 @@ h1 {
     padding-top: 0;
     border-top: 0;
   }
+  /* 空盒没有图可看，不跟着拉长 */
+  .slim .thumb.gone {
+    align-self: start;
+    height: 92px;
+  }
   .slim.tone-closed .side {
     margin: 4px 0 -2px;
   }
@@ -1471,8 +1488,8 @@ h1 {
   .badge {
     position: static;
   }
-  .name {
-    padding-right: 0;
+  .name::before {
+    content: none;
   }
 }
 
