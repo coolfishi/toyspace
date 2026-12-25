@@ -15,6 +15,7 @@ import { useInvite } from '@/composables/useInvite'
 import PriceTag from '@/components/PriceTag.vue'
 import ResultBar from '@/components/ResultBar.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
+import { hadOrderFilter, saveOrderFilter } from '@/utils/orderFilterSeen'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { usePolling } from '@/composables/usePolling'
@@ -81,6 +82,8 @@ const todoCount = computed(() => {
   return { pay: count('pay') || '', team: team ? `${team}${hasMore.value ? '+' : ''}` : '' } as Partial<Record<OrderFilter, string | number>>
 })
 const canFilter = computed(() => orders.value.length >= FILTER_FROM || hasMore.value || filter.value !== 'all')
+/** 上次有筛选按钮：加载时就摆着，也能先选好 */
+const hadFilter = hadOrderFilter()
 const listed = computed(() => pinnedFirst(orders.value, pins.value).filter((o) => inFilter(o, filter.value, clock.value)))
 const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')
 const loadingMore = ref(false)
@@ -356,6 +359,7 @@ async function loadFirst() {
     lastId.value = page.lastId
     hasMore.value = page.hasMore
     state.value = 'ready'
+    saveOrderFilter(canFilter.value)
     settlePending()
     // 地址里的订单号不是这个账号的，就不等了
     if (justPaid.value && !orders.value.some(isConfirming)) stopWaiting()
@@ -704,6 +708,11 @@ onMounted(async () => {
         </ul>
       </ResultBar>
 
+      <div v-if="state === 'loading' ? hadFilter : state === 'ready' && orders.length && canFilter" class="chips" role="group" aria-label="按状态筛选订单">
+        <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">
+          {{ f.label }}<span v-if="todoCount[f.id]" class="num">{{ todoCount[f.id] }}</span>
+        </button>
+      </div>
       <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
       <StateBlock
         v-else-if="state === 'error'"
@@ -718,11 +727,6 @@ onMounted(async () => {
       </EmptyPanel>
 
       <template v-else>
-        <div v-if="canFilter" class="chips" role="group" aria-label="按状态筛选订单">
-          <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">
-            {{ f.label }}<span v-if="todoCount[f.id]" class="num">{{ todoCount[f.id] }}</span>
-          </button>
-        </div>
         <p v-if="!listed.length && !hasMore" class="nothing" role="status">
           没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="filter = 'all'">看全部订单</button>
         </p>

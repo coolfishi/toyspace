@@ -292,6 +292,11 @@
   box-shadow: var(--shadow-box);
 }
 
+/* 有筛选按钮的：按钮加下面的间距 */
+.boot-orders.many h1 {
+  padding-bottom: calc(max(40px, 2.5rem) + 16px);
+}
+
 /* 大屏右边留给货架，和 OrdersView 一致 */
 @media (min-width: 75em) {
   .boot-orders {
@@ -515,6 +520,9 @@
   }
   .boot-orders h1 {
     margin-bottom: 18px;
+  }
+  .boot-orders.many h1 {
+    padding-bottom: calc(max(44px, 2.75rem) + 16px);
   }
   .boot-orders i {
     height: 155px;
