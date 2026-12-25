@@ -1378,12 +1378,53 @@ small {
   .tabbar,
   .menu,
   .fresh svg,
-  .toolbar,
   .btn,
   .pager button,
   .copy,
-  .toasts {
+  .toasts,
+  .toolbar .intro,
+  .toolbar .about,
+  .batch,
+  .chip .n,
+  .chip:not([aria-pressed='true']),
+  .search > :not(.input),
+  .search .input:placeholder-shown,
+  .pager .jump,
+  .pager .nums,
+  .pager .at {
     display: none !important;
+  }
+  /* 纸上写明筛了什么、搜了什么、是第几页 */
+  .chips,
+  .chip,
+  .search .input {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    color: var(--ink) !important;
+  }
+  .chips {
+    align-items: baseline;
+  }
+  .chips::before {
+    content: attr(aria-label) '：';
+  }
+  .search.filled {
+    display: flex;
+    align-items: baseline;
+  }
+  .search.filled::before {
+    content: '搜索：';
+    flex: none;
+  }
+  .pager:not(.single) .visually-hidden {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
   }
   .shell {
     display: block !important;

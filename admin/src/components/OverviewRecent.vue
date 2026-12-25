@@ -74,7 +74,7 @@ defineExpose({
 </script>
 
 <template>
-  <section class="recent teams" aria-labelledby="recent-teams">
+  <section class="recent teams" :class="{ blank: !teams.rows }" aria-labelledby="recent-teams">
     <div class="top">
       <h2 id="recent-teams">进行中的队伍</h2>
       <RouterLink :to="{ path: '/teams', query: { status: '0' } }">全部队伍</RouterLink>
@@ -101,7 +101,7 @@ defineExpose({
     </ul>
   </section>
 
-  <section class="recent orders" aria-labelledby="recent-orders">
+  <section class="recent orders" :class="{ blank: !orders.rows }" aria-labelledby="recent-orders">
     <div class="top">
       <h2 id="recent-orders">最近订单</h2>
       <RouterLink to="/orders">全部订单</RouterLink>
@@ -128,6 +128,12 @@ defineExpose({
 </template>
 
 <style scoped>
+/* 手机上不显示这两块，打印时才临时加载：来不及就不印，不留灰条 */
+@media print {
+  .blank {
+    display: none !important;
+  }
+}
 .recent {
   grid-column: 1 / -1;
   padding: 20px 20px 8px;
