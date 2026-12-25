@@ -58,11 +58,11 @@ const checkStuck = (refunds: number) =>
   ]).then(() => (checked.value = true))
 // 查完以后才记；字体晚到、转屏会改变折行，跟着实际高度更新
 let sized: ResizeObserver | undefined
-/** 平板上会被旁边的卡片撑高，只记内容自己要的高度：各行一样高，按最高的一行算（OverviewTodo 的行距和留白） */
+/** 平板上会被旁边的卡片撑高，只记内容自己要的高度：各行加起来（OverviewTodo 的行距和留白） */
 function needs(el: HTMLElement) {
   if (phone.value) return el.getBoundingClientRect().height
   const rows = [...el.querySelectorAll('.row')].map((r) => Math.max(53, (r.firstElementChild?.getBoundingClientRect().height ?? 0) + 13))
-  return 62 + rows.length * Math.max(...rows, 0)
+  return 62 + rows.reduce((sum, h) => sum + h, 0)
 }
 restoreTodoSpace()
 watch(
