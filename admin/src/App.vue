@@ -145,7 +145,7 @@ function onToastDown(e: PointerEvent) {
   swipeY = e.clientY
 }
 function onToastUp(e: PointerEvent, id: number) {
-  if (e.pointerType === 'touch' && swipeY - e.clientY > 20) dismissToast(id)
+  if (e.pointerType === 'touch' && swipeY - e.clientY > 20) closeToast(id)
 }
 
 function logout() {
@@ -154,9 +154,22 @@ function logout() {
   clearDrafts()
   router.push('/login')
 }
+// 从哪里进到提示里的，点完就把焦点还回去，不掉到页面开头
+let beforeToast: HTMLElement | null = null
+function onToastFocus(e: FocusEvent) {
+  holdToasts()
+  const from = e.relatedTarget
+  if (from instanceof HTMLElement && !from.closest('.toasts')) beforeToast = from
+}
+function closeToast(id: number) {
+  const inside = document.activeElement?.closest('.toasts')
+  dismissToast(id)
+  // 输入框就不还了：触屏上会弹键盘
+  if (inside && beforeToast?.isConnected && !beforeToast.matches('input, textarea, select')) beforeToast.focus({ preventScroll: true })
+}
 /** 点提示里的“撤销” */
 function actToast(t: (typeof toasts)[number]) {
-  dismissToast(t.id)
+  closeToast(t.id)
   t.action?.run()
 }
 </script>
@@ -234,14 +247,14 @@ function actToast(t: (typeof toasts)[number]) {
     aria-live="polite"
     @pointerenter="holdToasts"
     @pointerleave="releaseToasts"
-    @focusin="holdToasts"
+    @focusin="onToastFocus"
     @focusout="releaseToasts"
   >
     <div
       v-for="t in toasts"
       :key="t.id"
       class="toast"
-      :class="t.tone"
+      :class="[t.tone, { lines: t.text.includes('\n') }]"
       @pointerdown="onToastDown"
       @pointerup="onToastUp($event, t.id)"
     >
@@ -250,7 +263,7 @@ function actToast(t: (typeof toasts)[number]) {
       </svg>
       <span>{{ t.text }}</span>
       <button v-if="t.action" type="button" class="act" @click="actToast(t)">{{ t.action.label }}</button>
-      <button type="button" class="x" aria-label="关闭提示" @click="dismissToast(t.id)">
+      <button type="button" class="x" aria-label="关闭提示" @click="closeToast(t.id)">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
@@ -584,6 +597,8 @@ nav {
 
 .toast > span {
   min-width: 0;
+  /* 改了几项价格：一项一行 */
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
@@ -766,6 +781,10 @@ nav {
     min-height: 44px;
     padding-block: 8px;
     touch-action: none;
+  }
+  /* 有好几行时，对勾跟着第一行 */
+  .toast.lines > svg {
+    align-self: flex-start;
   }
 }
 
