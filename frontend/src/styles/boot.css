@@ -218,14 +218,14 @@
 
 .boot-info i {
   width: 42%;
-  height: 104px;
+  height: clamp(3.25rem, 6vw, 5rem);
   margin-top: 41px;
 }
 
 .boot-info i + i {
   width: 76%;
   height: 24px;
-  margin-top: 16px;
+  margin-top: 13px;
 }
 
 .boot-info i + i + i {
@@ -341,6 +341,9 @@
 @media (min-width: 500px) and (max-width: 53.75em) and (orientation: portrait) {
   .boot-shelf {
     margin-top: 64px;
+  }
+  .boot-shelf i {
+    padding-bottom: calc(115% + 114px);
   }
 }
 
@@ -516,12 +519,43 @@
     height: 52px;
     margin-top: 0;
   }
+  .boot-info i + i + i {
+    height: 157px;
+  }
 }
 
 @media (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
   .boot-box i {
     height: auto;
     aspect-ratio: 3 / 4.6;
+  }
+  /* 座位排在价格下面 */
+  .boot-info i + i + i {
+    height: 212px;
+  }
+}
+
+/* 窄手机介绍也折两行，最窄的座位排在价格下面 */
+@media (max-width: 370px) {
+  .boot-info i + i {
+    height: 56px;
+  }
+}
+@media (max-width: 360px) {
+  .boot-info i + i + i {
+    height: 212px;
+  }
+}
+
+/* 右栏窄，介绍折成两行 */
+@media (min-width: 40em) and (max-width: 55em) and (orientation: portrait) {
+  .boot-info i + i {
+    height: 56px;
+  }
+}
+@media (min-width: 45.0625em) and (max-width: 55em) and (orientation: portrait) {
+  .boot-info i + i + i {
+    height: 156px;
   }
 }
 
