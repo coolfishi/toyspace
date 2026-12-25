@@ -203,6 +203,8 @@ onMounted(() => {
       </div>
       <div class="control" :class="{ wide: item.kind !== 'switch' }" :aria-busy="saving === item.key">
         <template v-if="item.kind === 'switch'">
+          <!-- 文字在前，开关贴右边，和下面的“保存”对齐；改成“保存中”时开关也不动 -->
+          <span class="state">{{ saving === item.key ? '保存中' : item.value === item.on ? '开启' : '关闭' }}</span>
           <button
             type="button"
             role="switch"
@@ -214,7 +216,6 @@ onMounted(() => {
           >
             <span class="knob" />
           </button>
-          <span class="state">{{ saving === item.key ? '保存中' : item.value === item.on ? '开启' : '关闭' }}</span>
         </template>
         <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="request(item, drafts[item.key])">
           <template v-if="item.kind === 'range'">
@@ -496,6 +497,7 @@ code {
 }
 .state {
   width: 3em;
+  text-align: right;
   font-size: 0.8125rem;
 }
 /* 平板、横屏手机也是用手点的 */
