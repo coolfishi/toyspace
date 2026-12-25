@@ -101,13 +101,15 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', countTodo)
 })
 
+/** 键盘操作：越过左边一长列导航。不走地址里的 #main，免得多一条后退记录 */
+const toMain = () => document.querySelector<HTMLElement>('main.content')?.focus({ preventScroll: true })
 // 登录成功等跳转后，原来的按钮没了、焦点掉到页面开头；接到正文上，再按 Tab 就从内容开始
 watch(
   () => route.path,
   async () => {
     await nextTick()
     if (document.activeElement && document.activeElement !== document.body) return
-    document.querySelector<HTMLElement>('main.content')?.focus({ preventScroll: true })
+    toMain()
   },
   { flush: 'post' },
 )
@@ -161,6 +163,7 @@ function actToast(t: (typeof toasts)[number]) {
 
 <template>
   <div v-if="inShell" class="shell" @keydown.esc="navOpen = false">
+    <a class="skip" href="#main" @click.prevent="toMain">跳到主要内容</a>
     <div v-if="navOpen" class="scrim" @click="navOpen = false" />
     <aside id="side-nav" class="side" :class="{ open: navOpen }">
       <div class="brand">
@@ -199,7 +202,7 @@ function actToast(t: (typeof toasts)[number]) {
         </button>
         <span v-if="freshness.loading" class="progress" aria-hidden="true" />
       </header>
-      <main class="content" tabindex="-1">
+      <main id="main" class="content" tabindex="-1">
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
           <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
         </StateNote>
@@ -255,6 +258,27 @@ function actToast(t: (typeof toasts)[number]) {
 </template>
 
 <style scoped>
+.skip {
+  position: fixed;
+  z-index: 300;
+  top: 12px;
+  left: 16px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--sticker);
+  color: var(--on-sticker);
+  font-weight: 700;
+  text-decoration: none;
+}
+/* 平时收在屏幕上边，Tab 到了才出来 */
+.skip:not(:focus) {
+  transform: translateY(calc(-100% - 24px));
+}
+@media print {
+  .skip {
+    display: none;
+  }
+}
 .shell {
   display: grid;
   grid-template-columns: calc(var(--sidebar) + env(safe-area-inset-left, 0px)) minmax(0, 1fr);
