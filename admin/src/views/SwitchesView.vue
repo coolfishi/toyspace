@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter, type RouteLocationNormalized } from 'vue-router'
 import { AdminError, api } from '@/api'
 import Loading from '@/components/Loading.vue'
@@ -140,9 +140,20 @@ async function apply(item: Item, value: string) {
     else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error')
   } finally {
     saving.value = null
+    void keepFocus(item.key)
     // 这次没存成，前一项的核对被打断过，接着核对
     if (Object.keys(checking.value).length) recheck()
   }
+}
+
+/** 存好后“保存”变灰，焦点会掉回页首：留在这一行，接着按 Tab 就是它的控件。不直接进输入框，免得手机弹出键盘 */
+async function keepFocus(key: string) {
+  await nextTick()
+  // 确认弹窗关上时先由它还焦点，还不回去（按钮已变灰）再接手
+  await new Promise((done) => setTimeout(done, 60))
+  const at = document.activeElement
+  if ((at && at !== document.body) || document.querySelector('[role=dialog]')) return
+  document.getElementById(`sw-${key}`)?.focus({ preventScroll: true })
 }
 
 /** 后台给的说明偏技术，这里按对买家的影响写 */
@@ -196,7 +207,7 @@ onMounted(() => {
     <span v-for="i in notes" :key="i.key">{{ i.label }}已关：{{ guardOff(i) }}</span>
   </p>
   <ul class="list">
-    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item), plain: item.kind === 'switch' }">
+    <li v-for="item in items" :id="`sw-${item.key}`" :key="item.key" tabindex="-1" :class="{ hot: impact(item), plain: item.kind === 'switch' }">
       <div class="text">
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
         <p class="muted">{{ hint(item) }}</p>
@@ -211,8 +222,8 @@ onMounted(() => {
             class="switch"
             :aria-checked="item.value === item.on"
             :aria-label="item.label"
-            :disabled="saving === item.key"
-            @click="request(item, item.value === item.on ? item.off! : item.on!)"
+            :aria-disabled="saving === item.key || undefined"
+            @click="saving !== item.key && request(item, item.value === item.on ? item.off! : item.on!)"
           >
             <span class="knob" />
           </button>
