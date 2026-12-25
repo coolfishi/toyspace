@@ -5,6 +5,7 @@ import { AdminError, api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from 
 import { ensureTitleFont } from '@/titleFont'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
+import CountField from '@/components/CountField.vue'
 import BindSkus from '@/components/BindSkus.vue'
 import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
@@ -14,7 +15,7 @@ import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityProblem, activityStatus, activityView, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
+import { activityProblem, activityStatus, activityView, endAfter, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
 import { groupPrice, priceRows, rowsDoubt } from '@/price'
 import { editError, safeCreate, safeRemove } from '@/safeSave'
 import { toast } from '@/toast'
@@ -759,18 +760,14 @@ useDrafts(load, () => {
         </label>
           <button type="button" class="btn btn-link new-dis" :disabled="busy" @click="discountForAct">新建优惠</button>
         </div>
-        <label class="field c3">
-          <span>成团人数</span>
-          <input v-model.number="act.target" name="target" inputmode="numeric" :aria-invalid="!!actErr.target" class="input" type="number" min="1" max="20" required />
+        <CountField v-model="act.target" class="c3" label="成团人数" name="target" :min="1" :max="20" :invalid="!!actErr.target">
           <small v-if="actErr.target" class="bad">{{ actErr.target }}</small>
           <small v-else-if="Number(act.target) === 1" class="doubt" role="status">1 人付款就成团。</small>
-        </label>
-        <label class="field c3">
-          <span>每人参与次数</span>
-          <input v-model.number="act.takeLimitCount" name="takeLimitCount" inputmode="numeric" :aria-invalid="!!actErr.takeLimitCount" class="input" type="number" min="1" max="100" required />
+        </CountField>
+        <CountField v-model="act.takeLimitCount" class="c3" label="每人参与次数" name="takeLimitCount" :min="1" :max="100" :invalid="!!actErr.takeLimitCount">
           <small v-if="actErr.takeLimitCount" class="bad">{{ actErr.takeLimitCount }}</small>
           <small v-else>取消和退款的也算。</small>
-        </label>
+        </CountField>
         <div class="c3 spread">
         <label class="field">
           <span>拼团时长（分钟）</span>
@@ -783,7 +780,7 @@ useDrafts(load, () => {
             <button v-for="m in [60, 720, 1440]" :key="m" type="button" :aria-pressed="Number(act.validTime) === m" @click="act.validTime = m">{{ duration(m) }}</button>
           </div>
         </div>
-        <label class="field c3">
+        <label class="field c3 state">
           <span>状态</span>
           <select v-model.number="act.status" class="input">
             <option v-for="(s, k) in activityStatus" :key="k" :value="Number(k)">{{ s.label }}</option>
@@ -800,8 +797,11 @@ useDrafts(load, () => {
           <input v-model="act.endTime" name="endTime" :aria-invalid="!!actErr.endTime" class="input" type="datetime-local" required />
           <small v-if="actErr.endTime" class="bad">{{ actErr.endTime }}</small>
         </label>
-          <!-- 快到期时最常做的就是往后延，不用去拨日期 -->
-          <div v-if="actEditing" class="extend" role="group" aria-label="延长结束时间">
+          <!-- 日期一格格拨太慢：新建时从开始那天算，编辑时往后延 -->
+          <div v-if="!actEditing" class="extend" role="group" aria-label="活动开多久">
+            <button v-for="x in extensions" :key="x.label" type="button" :aria-label="`开 ${x.label}`" :aria-pressed="!!act.endTime && act.endTime === endAfter(act.startTime, x.days)" @click="act.endTime = endAfter(act.startTime, x.days)">{{ x.label }}</button>
+          </div>
+          <div v-else class="extend" role="group" aria-label="延长结束时间">
             <button v-for="x in extensions" :key="x.label" type="button" :aria-label="`结束时间延长 ${x.label}`" @click="act.endTime = extendEnd(act.endTime, x.days)">+ {{ x.label }}</button>
           </div>
         </div>
@@ -952,30 +952,48 @@ useDrafts(load, () => {
   padding: 0 2px;
   font-size: 0.8125rem;
 }
-/* 手机上快捷时长占满一行；“状态”用 dense 补回拼团时长的右边 */
+/* 手机上时长和快捷档位并排，一看就是一回事；状态自己占一行 */
 @media (max-width: 45em), (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
+  .pairs > .spread,
+  .pairs > .state {
+    grid-column: 1 / -1;
+  }
+  .spread {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 4px 8px;
+  }
+  .spread .field {
+    display: contents;
+  }
+  .spread .field > span,
+  .spread .field > small {
+    grid-column: 1 / -1;
+  }
+  .spread .extend {
+    grid-row: 2;
+    grid-column: 2;
+    flex-wrap: nowrap;
+    margin-top: 0;
+  }
+}
+/* 横屏一行放得下四格，状态补到人数和次数的右边 */
+@media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
   .pairs {
     grid-auto-flow: row dense;
   }
-  .spread {
-    display: contents;
-  }
-  .spread .extend {
-    grid-column: 1 / -1;
-    gap: 8px;
-    margin-top: -4px;
-  }
-  .spread .extend button {
-    font-size: inherit;
+  .pairs > .state {
+    grid-column: span 6;
   }
 }
-/* 横屏手机上一行放四格：快捷时长独占一行、靠右半边，免得开始时间补到它左边 */
-@media (min-width: 540px) and (max-height: 500px) and (orientation: landscape) {
-  .spread .field {
-    grid-column: span 3;
-  }
+/* 字调大后并排放不下，档位回到下一行 */
+@media (max-width: 19.9em) {
   .spread .extend {
-    padding-left: calc(50% + 6px);
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+  .spread .field > .input {
+    grid-column: 1 / -1;
   }
 }
 @media (pointer: coarse) {
