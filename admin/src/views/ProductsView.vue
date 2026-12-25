@@ -10,6 +10,7 @@ import Badge from '@/components/Badge.vue'
 import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
 import { useFlash } from '@/flash'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
+import { lastTrouble, saveTrouble } from '@/lastTrouble'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
@@ -154,6 +155,8 @@ const trouble = computed(() => {
   return [count(0) && `${count(0)} 件买家买不了`, count(1) && `${count(1)} 件只能单独买`].filter(Boolean).join('\n')
 })
 
+const troubleBefore = lastTrouble()
+
 const { loading, error, load } = useLoader(
   () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
   (d) => {
@@ -162,6 +165,7 @@ const { loading, error, load } = useLoader(
     // 刚改完的留在原位，不从手指底下挪走；下次打开或刷新再重排
     const at = new Map(stay ? rows.value.map((s, i) => [s.goods_id, i]) : [])
     rows.value = at.size ? [...d[0]].sort((a, b) => (at.get(a.goods_id) ?? -1) - (at.get(b.goods_id) ?? -1)) : troubleFirst(d[0], activityOf, now.value)
+    saveTrouble(trouble.value)
   },
   { cacheKey: () => 'products' },
 )
@@ -284,6 +288,8 @@ useDrafts(load, () => {
   </div>
 
   <p v-if="trouble && !error" class="trouble" role="status"><b>{{ trouble }}</b><span>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</span></p>
+  <!-- span 里再套一层，灰条才跟着每行字走 -->
+  <p v-else-if="troubleBefore && loading && !rows.length" class="trouble wait" aria-hidden="true"><b>{{ troubleBefore }}</b><span><i>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</i></span></p>
 
   <Loading v-if="loading && !rows.length" pic />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
@@ -485,6 +491,21 @@ useDrafts(load, () => {
   background: var(--warn-bg);
   color: var(--warn);
   font-size: 0.875rem;
+}
+/* 占位：字在，只是看不见 */
+.trouble.wait {
+  background: var(--panel);
+  color: transparent;
+  user-select: none;
+}
+.trouble.wait b,
+.trouble.wait i {
+  font-style: normal;
+  opacity: 0.6;
+  border-radius: 6px;
+  background: var(--plinth);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 .team-price.team-price {
   color: var(--violet);
