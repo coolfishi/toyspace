@@ -15,6 +15,12 @@ export const markMine = <T extends Team>(teams: T[], joined: ReadonlySet<string>
 export const unpaidOf = (orders: Order[], limit: number, now = serverNow()): Order[] =>
   orders.filter((o) => (payDeadline(o, limit, now)?.minutes ?? 0) > 0).sort((a, b) => a.orderTime - b.orderTime)
 
+/** 付过款、还在等人的团，快到期的在前。名额占满、只等别人付款的不算，没有人可以再喊 */
+export const waitingOf = (orders: Order[], now = serverNow()): Order[] =>
+  orders
+    .filter((o) => o.status === 'PAY_SUCCESS' && o.team?.state === 'open' && o.team.validEndTime > now && o.team.lockCount < o.team.targetCount)
+    .sort((a, b) => a.team!.validEndTime - b.team!.validEndTime)
+
 const KEEP_MS = 15_000
 let last: { key: string; at: number; orders: Promise<Order[] | null> } | null = null
 

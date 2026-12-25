@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Order, OrderStatus, Team } from '@/types'
-import { markMine, teamsOf, unpaidOf } from '@/utils/myTeams'
+import { markMine, teamsOf, unpaidOf, waitingOf } from '@/utils/myTeams'
 
 const order = (teamId: string | null, status: OrderStatus) => ({ orderId: `o${teamId}`, status, team: teamId ? { teamId } : undefined }) as Order
 
@@ -17,4 +17,12 @@ it('没付款、还来得及付的才提醒，先到时限的在前', () => {
   const now = 1_000 * 60_000
   const at = (id: string, minutesAgo: number, status: OrderStatus = 'PAY_WAIT') => ({ ...order(null, status), orderId: id, orderTime: now - minutesAgo * 60_000 })
   expect(unpaidOf([at('新', 1), at('过时限', 40), at('付了', 2, 'PAY_SUCCESS'), at('旧', 10)], 15, now).map((o) => o.orderId)).toEqual(['旧', '新'])
+})
+
+it('等着人的团：付过款、没到期、还有空位的才算，快到期的在前', () => {
+  const now = 1_000 * 60_000
+  const at = (id: string, minutes: number, lockCount = 1, status: OrderStatus = 'PAY_SUCCESS') =>
+    ({ ...order(id, status), orderId: id, team: { teamId: id, state: 'open', targetCount: 3, lockCount, validEndTime: now + minutes * 60_000 } }) as Order
+  const list = [at('慢', 90), at('到期', -1), at('满了', 5, 3), at('没付', 5, 1, 'PAY_WAIT'), at('快', 10), order(null, 'PAY_SUCCESS')]
+  expect(waitingOf(list, now).map((o) => o.orderId)).toEqual(['快', '慢'])
 })
