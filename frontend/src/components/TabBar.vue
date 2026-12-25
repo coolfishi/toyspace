@@ -62,7 +62,8 @@ function again(hash: string) {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z" /><path d="M9.5 20v-5.5h5V20" /></svg>
       首页
     </RouterLink>
-    <RouterLink :to="{ path: '/', hash: '#teams' }" class="tab" :class="{ on: current === 'teams' }" @click="again('#teams')">
+    <!-- 货架上的筛选留着：清掉会让页面忽高忽低，滚过头 -->
+    <RouterLink :to="{ path: '/', query: route.path === '/' ? route.query : {}, hash: '#teams' }" class="tab" :class="{ on: current === 'teams' }" @click="again('#teams')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" /><path d="M18.5 7.5v6M15.5 10.5h6" /></svg>
       拼团
     </RouterLink>
