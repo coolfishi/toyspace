@@ -57,7 +57,7 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
       return {
         act: '先不用处理，退款没成功时系统会自动重试。如果一直停在这里，请到支付宝商家后台核对这笔交易。',
         todo: false,
-        reply: `您好，${money} 正在原路退回您的付款账户，退款完成后，“我的订单”里会显示已退款。`,
+        reply: `您好，${money} 正在原路退回您的付款账户，一般几分钟到，银行卡付的可能晚几天。退款完成后，“我的订单”里会显示已退款。`,
       }
     }
     case 'DEAL_DONE':
@@ -79,7 +79,7 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
         todo: false,
         reply:
           group && over
-            ? '您好，这个拼团已经截止，这笔订单请不要再付款。可以重新下单，自己开团或加入别的拼团。'
+            ? '您好，这个拼团已经截止，这笔订单请不要再付款。想要的话，先在“我的订单”里取消这笔，再重新下单，自己开团或加入别的拼团。'
             : '您好，这笔订单还没有付款。可以打开“我的订单”，点“去付款”继续；超时没付会自动关闭。',
       }
     case 'PAY_SUCCESS':
@@ -99,7 +99,7 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
   }
   if (!team) return { act: '没有查到这笔订单的队伍，请到“拼团队伍”里核对。', todo: true, reply: '您好，正在为您核对拼团进度，稍后回复您。' }
   if (team.status === 1 || team.status === 3) {
-    const reply = '您好，您的拼团已经成功，订单状态稍后会更新。'
+    const reply = '您好，您的拼团已经成功，正在等待发货。'
     const mode = settle ? resendMode(settle) : null
     if (settle?.notify_status === 3)
       return { act: mode === 'queue' ? '需要处理：重新发送后，会在下一次 0 点送出。' : '需要处理：重新发送成团通知，订单就会更新。', todo: true, resend: mode ? settle : undefined, reply }
