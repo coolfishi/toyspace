@@ -49,6 +49,17 @@ describe('要不要处理、怎么回买家', () => {
     expect(late.act).toContain('点“申请退单”')
     expect(late.reply).toContain('点“申请退单”，¥169.00 会原路退回')
   })
+  it('退款中：查得到哪天申请的按那时算；单独购买的查不到，付款久了就不答应几分钟到', () => {
+    const o = order({ status: 'WAIT_REFUND', close_reason: '买家申请退单' })
+    const asked = (at: string) => task({ notify_category: 'trade_paid2refund', notify_status: 1, create_time: t(at) })
+    expect(adviceFor(o, team(), [asked('11:50')], NOW).reply).toContain('一般几分钟到')
+    expect(adviceFor(o, team(), [asked('11:00')], NOW)).toMatchObject({ todo: true })
+    const alone = { market_type: 0, team_id: null, status: 'WAIT_REFUND' }
+    const a = adviceFor(order(alone), null, [], NOW)
+    expect(a.act).toContain('查不到是什么时候申请的')
+    expect(a.reply).not.toContain('几分钟')
+    expect(adviceFor(order({ ...alone, pay_time: t('11:50') }), null, [], NOW).reply).toContain('一般几分钟到')
+  })
   it('已退款：写明原因、时间和金额；名额没放出来另外提醒', () => {
     const o = order({ status: 'CLOSE', refund_time: t('11:00'), close_reason: '拼团到期未成团，已自动退款' })
     const a = adviceFor(o, team(), [], NOW)

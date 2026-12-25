@@ -54,6 +54,13 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
           todo: true,
           reply: `您好，这笔退款比平时慢，我们正在核对。${money} 会原路退回您的付款账户。`,
         }
+      // 单独购买的没有退单通知，查不到哪天申请的：付款已经很久，就不能当成刚申请，也不答应“几分钟到”
+      if (!since && order.pay_time && now.getTime() - new Date(order.pay_time).getTime() > STUCK_MS)
+        return {
+          act: '查不到是什么时候申请的。刚申请的先不用处理，系统会自动重试；超过 30 分钟还停在这里，请到支付宝商家后台核对这笔交易。',
+          todo: false,
+          reply: `您好，${money} 会原路退回您的付款账户，银行卡付的可能晚几天。退款完成后，“我的订单”里会显示已退款。`,
+        }
       return {
         act: '先不用处理，退款没成功时系统会自动重试。如果一直停在这里，请到支付宝商家后台核对这笔交易。',
         todo: false,
