@@ -43,17 +43,23 @@ onBeforeUnmount(unfit)
 
 const asking = ref(false)
 const stay = ref<HTMLButtonElement | null>(null)
+/** 问要不要放弃之前正在填的那一格 */
+let field: HTMLElement | null = null
 async function close() {
   if (props.busy) return
   if (!props.dirty) return emit('close')
   if (asking.value) return keepEditing()
+  const active = document.activeElement
+  field = active instanceof HTMLElement && active.matches('input, select, textarea') && panel.value?.contains(active) ? active : null
   asking.value = true
   await nextTick()
   stay.value?.focus({ preventScroll: true })
 }
 function keepEditing() {
   asking.value = false
-  panel.value?.focus({ preventScroll: true })
+  // 接着填刚才那一格；触屏上不替人弹键盘
+  const back = field?.isConnected && !window.matchMedia('(pointer: coarse)').matches ? field : panel.value
+  back?.focus({ preventScroll: true })
 }
 useBackClose(() => props.open, close)
 
