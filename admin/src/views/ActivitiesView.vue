@@ -551,8 +551,7 @@ useDrafts(load, () => {
         <table v-fit>
           <thead>
             <tr>
-              <th>活动</th>
-              <th>状态</th>
+              <th>活动和状态</th>
               <th>优惠和成团</th>
               <th>有效期</th>
               <th>商品和队伍</th>
@@ -563,9 +562,8 @@ useDrafts(load, () => {
             <tr v-for="a in activities" :key="a.activity_id" class="go" @click="onRow($event, () => editActivity(a))">
               <td class="name">
                 <b>{{ a.activity_name }}</b> <span class="muted num">#{{ a.activity_id }}</span>
-                <small v-if="aside(a)" class="when" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }"><span v-for="part in aside(a).match(/[^，]+，?/g)" :key="part" class="part">{{ part }}</span></small>
+                <small class="when now" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }"><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /><span v-for="part in aside(a).match(/[^，]+，?/g)" :key="part" class="part">{{ part }}</span></small>
               </td>
-              <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>
                 <b>{{ describe(a.market_plan, a.market_expr) }}</b>，{{ a.target }} 人团
                 <small>限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</small>
@@ -1065,6 +1063,13 @@ useDrafts(load, () => {
 }
 .when {
   color: var(--graphite);
+}
+/* 平板表格里状态跟在活动名下面，不单独占一列，活动名才有地方写 */
+.when.now {
+  margin-top: 4px;
+}
+.now .badge {
+  margin-right: 8px;
 }
 /* 放不下时只在逗号后换行 */
 .part {
