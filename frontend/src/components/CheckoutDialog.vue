@@ -6,7 +6,7 @@ import { useNow } from '@/composables/useNow'
 import { useSlow } from '@/composables/useSlow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError, isServerDown } from '@/services'
-import { GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
+import { ACTIVITY_CLOSED, GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
@@ -38,7 +38,7 @@ const props = defineProps<{
   /** 去登录的工夫已经满员或结束的团 */
   missedTeam?: string | null
 }>()
-const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
+const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'group-closed': [reason: string]; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
 
@@ -275,7 +275,8 @@ function handleCheckoutError(e: unknown) {
     emit('stale')
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
     refused.value = errorMessage(e).replace(/。$/, '')
-    emit('stale')
+    if (ACTIVITY_CLOSED.includes(e.code ?? '')) emit('group-closed', errorMessage(e))
+    else emit('stale')
   } else if (isServerDown(e)) {
     // 支付停了，单独买也付不了；只是拼团出故障时，单独购买不受影响
     const pay = isApiError(e) && e.code === 'PAY_UNAVAILABLE'

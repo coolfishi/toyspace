@@ -531,6 +531,13 @@ function joinOtherTeam(teamId: string) {
   pending.value = { productId: pending.value.productId, type: 'join', activityId: market.value.activityId, teamId }
 }
 
+/** 活动过了时间也查得到拼团价，下单才知道拼不了：页面跟着换，不留着点了必失败的“发起拼团” */
+function onGroupClosed(reason: string) {
+  rememberPrice(props.goodsId, null)
+  loadError.value = reason
+  state.value = 'closed'
+}
+
 /** 活动停了或次数用完了：同一个弹窗里改成按原价单买 */
 function switchToSingle() {
   if (!pending.value || !market.value) return
@@ -943,6 +950,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       @changed="onCheckoutChanged"
       @placed="loadMyOrders(true)"
       @stale="refreshMarket"
+      @group-closed="onGroupClosed"
       @open-own="openOwnTeam"
       @join-other="joinOtherTeam"
       @buy-single="switchToSingle"
