@@ -86,6 +86,15 @@ const amount = computed(() =>
 )
 const team = computed(() => props.market.teams.find((t) => t.teamId === props.request?.teamId))
 
+/** 确认框开着时改了价：说清刚才是多少，别让人按旧价点下去。换了买法（拼团改单买）不算 */
+const seenPrice = ref<number | null>(null)
+watch(
+  () => [props.open, props.request?.type, refused.value] as const,
+  ([open]) => (seenPrice.value = open ? amount.value : null),
+  { immediate: true },
+)
+const oldPrice = computed(() => (phase.value === 'confirm' && seenPrice.value !== null && seenPrice.value !== amount.value ? seenPrice.value : null))
+
 // 确认时先看清自己坐哪个位置：开团坐第一个，参团接在已有的人后面
 const seats = computed(() => {
   if (props.request?.type === 'single') return null
@@ -538,6 +547,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     />
 
     <template v-if="phase === 'confirm'">
+      <p v-if="oldPrice !== null" class="gone brief" role="alert"><strong>价格刚刚变了</strong>刚才是 ¥{{ formatPrice(oldPrice) }}，现在是 ¥{{ formatPrice(amount) }}。</p>
       <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
       <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝，先换到浏览器再下单：点右上角“···”，或<button type="button" class="copy" @click="copyPage">复制网址</button></p>
       <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
