@@ -461,7 +461,7 @@
   }
 }
 
-@media (max-width: 45em) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 39.9375em) and (orientation: portrait), (max-width: 560px) {
   .boot-top {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
@@ -490,6 +490,13 @@
   .boot-info i:first-child {
     height: 52px;
     margin-top: 0;
+  }
+}
+
+@media (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
+  .boot-box i {
+    height: auto;
+    aspect-ratio: 3 / 4.6;
   }
 }
 

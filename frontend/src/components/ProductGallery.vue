@@ -405,6 +405,14 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 
+/* 展开的折叠屏、小平板竖着拿：和平板一样分两栏，图按竖幅定高，看得到全身 */
+@media (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
+  .main {
+    height: auto;
+    aspect-ratio: 3 / 4.6;
+  }
+}
+
 /* 小屏手机：主图矮一点，名字不被底部购买栏盖住 */
 @media (max-width: 30em) and (max-height: 640px) and (orientation: portrait) {
   .main {

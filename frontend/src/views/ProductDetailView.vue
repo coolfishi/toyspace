@@ -1091,9 +1091,9 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   align-items: start;
 }
 
-/* 平板和横屏手机上图片矮、右栏高，左边会空一大块。改成两栏各排各的：
+/* 平板、展开的折叠屏和横屏手机上图片矮、右栏高，左边会空一大块。改成两栏各排各的：
    图片下面直接接设计介绍，队伍下面接盒背说明 */
-@media (min-width: 45.0625em) and (max-width: 79.9375em), (min-width: 561px) and (max-width: 79.9375em) and (orientation: landscape) {
+@media (min-width: 45.0625em) and (max-width: 79.9375em), (min-width: 561px) and (max-width: 79.9375em) and (orientation: landscape), (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
   .columns {
     --gap: clamp(28px, 4vw, 56px);
     --left: calc((100% - var(--gap)) * 0.535);
@@ -1287,7 +1287,7 @@ h1 {
 }
 
 /* 小屏横屏的右栏同样很窄 */
-@media (max-width: 360px), (min-width: 561px) and (max-width: 45em) and (orientation: landscape) {
+@media (max-width: 360px), (min-width: 561px) and (max-width: 45em) and (orientation: landscape), (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
   .price-seats {
     position: static;
     margin-top: 12px;
@@ -1669,7 +1669,7 @@ h1 {
 }
 
 /* 手机竖屏排成一栏；横屏保持左右两栏，不走这里 */
-@media (max-width: 45em) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 39.9375em) and (orientation: portrait), (max-width: 560px) {
   .top,
   .about {
     grid-template-columns: minmax(0, 1fr);

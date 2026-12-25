@@ -244,8 +244,8 @@ const blockedLabel = computed(() => {
   color: var(--danger);
 }
 
-/* 小屏手机，以及平板竖屏、手机横屏的窄右栏：谁开的、剩多久放到第二行 */
-@media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em), (min-width: 561px) and (max-width: 45em) and (orientation: landscape) {
+/* 小屏手机，以及平板和展开的折叠屏竖着拿、手机横屏的窄右栏：谁开的、剩多久放到第二行 */
+@media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em), (min-width: 561px) and (max-width: 45em) and (orientation: landscape), (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
   .team {
     --stub: 7.25rem;
     /* 左边的字停在撕线前 10px，不顶到虚线上 */
@@ -273,6 +273,13 @@ const blockedLabel = computed(() => {
   }
   .gauge {
     width: 72px;
+  }
+}
+
+/* 展开的折叠屏右栏最窄，副券再收一点 */
+@media (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
+  .team {
+    --stub: 6.75rem;
   }
 }
 
