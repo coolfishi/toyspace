@@ -215,7 +215,7 @@ const waitingLine = computed(() => {
   if (found.value) return '订单已经下好了'
   if (cannotCheck.value) return '暂时查不到付款结果'
   if (notYet.value) return '还没收到付款结果'
-  return '请在新打开的页面付款'
+  return '请在新打开的支付宝页面付款'
 })
 
 const title = computed(() => {
@@ -569,7 +569,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           </p>
         </div>
       </div>
-      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused && !slow" class="hint">确认后在新打开的页面付款。</p>
+      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused && !slow" class="hint">确认后打开支付宝付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">

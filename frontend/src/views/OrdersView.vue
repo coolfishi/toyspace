@@ -664,7 +664,7 @@ onMounted(async () => {
       <div v-if="pendingPay" ref="pendingBox" class="pending">
         <span class="spinner" aria-hidden="true" />
         <div class="wait" role="status">
-          <strong>{{ justPaid ? '正在确认付款结果' : '等你在支付页付款' }}</strong>
+          <strong>{{ justPaid ? '正在确认付款结果' : '等你在支付宝付款' }}</strong>
           <p v-if="pendingOrder" class="what">{{ titleOf(pendingOrder).name }} <b class="num">¥{{ formatPrice(pendingOrder.payAmount) }}</b></p>
           <p>{{ justPaid ? '通常只要几秒，这里会自动更新，不用重复付款。' : '付完这里会自动更新。支付页打不开，或提示“用户未登录”，重新打开一次就行。' }}</p>
         </div>
