@@ -256,7 +256,7 @@ onBeforeUnmount(() => {
               <p>二维码已过期</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
-            <div v-else-if="qrState === 'error'" class="qr-mask">
+            <div v-else-if="qrState === 'error'" class="qr-mask none">
               <p>没有加载出来</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">重新获取</button>
             </div>
@@ -402,9 +402,16 @@ h1 {
   padding: 8px;
   text-align: center;
   line-height: 1.4;
+  /* 框还在，提示和按钮不悬在空白里 */
+  border: 1.5px solid var(--line);
   border-radius: inherit;
   background: var(--veil);
   font-weight: 700;
+}
+/* 没取到：里面本来就没有东西，铺一层浅底 */
+.qr-mask.none {
+  border: 1.5px dashed var(--graphite);
+  background: var(--sunk);
 }
 
 .qr-tip {
