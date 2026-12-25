@@ -443,6 +443,31 @@
   }
 }
 
+/* 正式模式手机版：下面是二维码、状态和三个步骤 */
+@media (max-width: 47.5em) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 418px;
+  }
+}
+@media (max-width: 47.5em) and (max-height: 640px) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 374px;
+  }
+}
+
+/* 最窄的手机：步骤和说明多折三行 */
+@media (max-width: 21em) and (max-height: 640px) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 446px;
+  }
+}
+/* 展开的折叠屏：二维码在左、步骤在右 */
+@media (min-width: 40em) and (max-width: 47.5em) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 250px;
+  }
+}
+
 @media (max-width: 47.5em) and (max-height: 720px), (min-width: 32.5em) and (max-width: 47.5em) {
   .boot-card > i {
     aspect-ratio: 16 / 6;
@@ -651,10 +676,21 @@
   }
 }
 
-/* 正式模式电脑版：下面是二维码和一行说明，比演示账号高 */
+/* 正式模式电脑版：下面是二维码、状态和步骤，比演示账号高 */
 @media (min-width: 47.5625em) and (min-height: 501px) {
   .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
-    height: 300px;
+    height: 461px;
+  }
+}
+/* 平板上步骤的字多折一两行 */
+@media (min-width: 47.5625em) and (min-height: 501px) and (pointer: coarse) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 462px;
+  }
+}
+@media (min-width: 47.5625em) and (max-width: 56em) and (min-height: 501px) and (pointer: coarse) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 485px;
   }
 }
 

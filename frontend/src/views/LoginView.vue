@@ -563,6 +563,24 @@ h1 {
     background: none;
   }
 }
+/* 展开的折叠屏、小平板竖着拿：二维码在左、步骤在右，整张卡片都在第一屏 */
+@media (min-width: 40em) and (max-width: 47.5em) and (orientation: portrait) {
+  .method.with-qr {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: 28px;
+  }
+  .with-qr .qr {
+    grid-row: 1 / -1;
+  }
+  .with-qr .qr-state {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
+  .with-qr .qr-tip {
+    grid-area: 3 / 2;
+  }
+}
 /* 演示登录：矮屏和小平板先压扁照片，再矮就不放，登录按钮始终在第一屏 */
 @media (max-width: 47.5em) and (max-height: 720px), (min-width: 32.5em) and (max-width: 47.5em) {
   .art:not(.short) {
