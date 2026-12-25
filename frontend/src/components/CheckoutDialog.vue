@@ -23,6 +23,7 @@ import { copyText } from '@/utils/invite'
 import { useToastStore } from '@/stores/toast'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
+import BusyLabel from './BusyLabel.vue'
 import SeatRow from './SeatRow.vue'
 import GoodsStrip from './GoodsStrip.vue'
 
@@ -640,29 +641,24 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <button v-else-if="teamGone && otherTeam" type="button" class="btn btn-primary" data-autofocus @click="joinOther">换这个团 ¥{{ formatPrice(amount) }}</button>
         <button v-else-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" :aria-busy="busy" data-autofocus @click="confirm">
-          <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在提交' : `${groupDown ? '再试一次' : copy.action} ¥${formatPrice(amount)}` }}
+          <BusyLabel :busy="busy" text="正在提交">{{ groupDown ? '再试一次' : copy.action }} ¥{{ formatPrice(amount) }}</BusyLabel>
         </button>
       </template>
       <template v-else-if="phase === 'cashier'">
         <button type="button" class="btn btn-secondary" :disabled="busy" :aria-busy="settling === 'cancel'" @click="settle('cancel')">
-          <span v-if="settling === 'cancel'" class="spinner" aria-hidden="true" />
-          {{ settling === 'cancel' ? '正在取消' : '取消支付' }}
+          <BusyLabel :busy="settling === 'cancel'" text="正在取消">取消支付</BusyLabel>
         </button>
         <button type="button" class="btn btn-primary" :disabled="busy" :aria-busy="settling === 'confirm'" data-autofocus @click="settle('confirm')">
-          <span v-if="settling === 'confirm'" class="spinner" aria-hidden="true" />
-          {{ settling === 'confirm' ? '正在支付' : `确认支付 ¥${formatPrice(amount)}` }}
+          <BusyLabel :busy="settling === 'confirm'" text="正在支付">确认支付 ¥{{ formatPrice(amount) }}</BusyLabel>
         </button>
       </template>
       <template v-else-if="phase === 'waiting'">
         <button type="button" class="btn btn-secondary" @click="emit('close')">稍后再付</button>
         <button v-if="payOrderId" type="button" class="btn" :class="found ? 'btn-primary' : 'btn-secondary'" :disabled="busy" :aria-busy="busy" :data-autofocus="found ? '' : undefined" @click="reopenPay">
-          <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在打开' : found ? `去付款 ¥${formatPrice(amount)}` : '重新打开支付页' }}
+          <BusyLabel :busy="busy" text="正在打开">{{ found ? `去付款 ¥${formatPrice(amount)}` : '重新打开支付页' }}</BusyLabel>
         </button>
         <button v-if="!found" type="button" class="btn btn-primary" :aria-busy="asking" data-autofocus @click="checkNow">
-          <span v-if="asking" class="spinner" aria-hidden="true" />
-          {{ asking ? '正在查询' : '我已付款，查询结果' }}
+          <BusyLabel :busy="asking" text="正在查询">我已付款，查询结果</BusyLabel>
         </button>
       </template>
       <template v-else>

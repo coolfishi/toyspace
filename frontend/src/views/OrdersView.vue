@@ -6,6 +6,7 @@ import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
+import BusyLabel from '@/components/BusyLabel.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import GoodsStrip from '@/components/GoodsStrip.vue'
 import OrderNo from '@/components/OrderNo.vue'
@@ -658,8 +659,7 @@ onMounted(async () => {
         </div>
         <div class="wait-acts">
           <button v-if="!justPaid && pendingOrder && canPay(pendingOrder)" type="button" class="btn btn-secondary btn-small" :disabled="!!paying" :aria-busy="!!paying" @click="payOrder(pendingOrder)">
-            <span v-if="paying" class="spinner" aria-hidden="true" />
-            {{ paying ? '正在打开' : '重新打开支付页' }}
+            <BusyLabel :busy="!!paying" text="正在打开">重新打开支付页</BusyLabel>
           </button>
           <button type="button" class="btn btn-quiet btn-small" @click="stopWaiting">不再等待</button>
         </div>
@@ -773,8 +773,7 @@ onMounted(async () => {
                   :aria-busy="paying === o.orderId"
                   @click="payOrder(o)"
                 >
-                  <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
-                  {{ paying === o.orderId ? '正在打开' : '去付款' }}
+                  <BusyLabel :busy="paying === o.orderId" text="正在打开" compact>去付款</BusyLabel>
                 </button>
                 <button
                   v-if="canRefund(o) && !isConfirming(o)"
@@ -824,12 +823,10 @@ onMounted(async () => {
       <p v-if="cashierError" class="refund-error" role="alert">{{ cashierError }}</p>
       <template #actions>
         <button type="button" class="btn btn-secondary" :disabled="cashierBusy" :aria-busy="settling === 'cancel'" @click="settleCashier('cancel')">
-          <span v-if="settling === 'cancel'" class="spinner" aria-hidden="true" />
-          {{ settling === 'cancel' ? '正在取消' : '取消支付' }}
+          <BusyLabel :busy="settling === 'cancel'" text="正在取消">取消支付</BusyLabel>
         </button>
         <button type="button" class="btn btn-primary" :disabled="cashierBusy" :aria-busy="settling === 'confirm'" data-autofocus @click="settleCashier('confirm')">
-          <span v-if="settling === 'confirm'" class="spinner" aria-hidden="true" />
-          {{ settling === 'confirm' ? '正在支付' : `确认支付 ¥${cashier ? formatPrice(cashier.payAmount) : ''}` }}
+          <BusyLabel :busy="settling === 'confirm'" text="正在支付">确认支付 ¥{{ cashier ? formatPrice(cashier.payAmount) : '' }}</BusyLabel>
         </button>
       </template>
     </BaseModal>
