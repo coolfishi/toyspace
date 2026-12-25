@@ -9,7 +9,7 @@ import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
 import { useFlash } from '@/flash'
-import { useFormSync } from '@/formSync'
+import { pullRow, useFormSync } from '@/formSync'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { lastTrouble, saveTrouble } from '@/lastTrouble'
 import { useLoader } from '@/loader'
@@ -184,7 +184,7 @@ function create() {
 }
 
 const skuForm = (s: Sku) => ({ goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: String(s.original_price), activityId: s.activity_id ?? '' })
-const { note: syncNote } = useFormSync<ReturnType<typeof skuForm>>(form, open, {
+const { note: syncNote, check } = useFormSync<ReturnType<typeof skuForm>>(form, open, {
   what: '件商品',
   editing: () => !!editing.value,
   latest: () => {
@@ -246,6 +246,10 @@ async function save(ev: Event) {
   sent.value = 1
   formError.value = ''
   try {
+    if (!(await check(() => pullRow(rows, () => api<Sku[]>('/skus'), (s) => s.goods_id === editing.value)))) {
+      sent.value = 0
+      return
+    }
     const id = form.goodsId.trim()
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
     if (editing.value) await putSku(editing.value, body)
@@ -460,7 +464,7 @@ useDrafts(load, () => {
           <span v-if="preview.note" class="muted">（{{ preview.note }}）</span>
         </p>
       </div>
-      <p v-if="syncNote" class="sync-line" role="status">{{ syncNote }}</p>
+      <p v-if="syncNote" class="sync-line" role="alert">{{ syncNote }}</p>
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions="{ close }">

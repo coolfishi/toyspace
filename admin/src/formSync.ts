@@ -1,4 +1,5 @@
-import { computed, reactive, ref, watch, type Ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch, type Ref } from 'vue'
+import { AdminError } from './api'
 
 const text = (v: unknown) => String(v ?? '').trim()
 const same = (a: unknown, b: unknown) => text(a) === text(b)
@@ -17,6 +18,21 @@ export function mergeLatest<F extends object>(form: F, base: F, latest: F) {
   return { taken, clash }
 }
 
+/** 核对最多等这么久：网慢就直接存，不让人多等 */
+const CHECK_MS = 3000
+
+/** 保存前去列表里看这一条的最新样子，换进页面上的列表；没连上就算了，照常保存 */
+export async function pullRow<R>(rows: Ref<R[]>, list: () => Promise<R[]>, mine: (r: R) => boolean) {
+  try {
+    const got = await Promise.race([list(), new Promise<null>((done) => setTimeout(done, CHECK_MS, null))])
+    if (!got) return
+    const latest = got.find(mine)
+    rows.value = latest ? rows.value.map((r) => (mine(r) ? latest : r)) : rows.value.filter((r) => !mine(r))
+  } catch (e) {
+    if (e instanceof AdminError && e.status === 401) throw e
+  }
+}
+
 /**
  * 编辑表单开着时别人改了同一条：整张表存回去会把人家刚改的盖掉。
  * latest 返回列表里现在的样子，新增时返回 null；names 是每一格的叫法，show 是值怎么写给人看。
@@ -30,13 +46,17 @@ export function useFormSync<F extends object>(
   const taken = reactive(new Set<string>())
   const theirs = reactive(new Map<string, unknown>())
   const gone = ref(false)
+  /** 又有新的要人看一眼 */
+  let fresh = false
+  /** 点了保存，因为撞了先停下 */
+  const paused = ref(false)
 
   watch(
     open,
     (on) => {
       taken.clear()
       theirs.clear()
-      gone.value = false
+      gone.value = paused.value = false
       base = on && o.editing() ? o.latest() : null
     },
     { flush: 'sync' },
@@ -51,6 +71,7 @@ export function useFormSync<F extends object>(
       const r = mergeLatest(form, base, latest)
       r.taken.forEach((k) => taken.add(String(k)))
       r.clash.forEach((k) => theirs.set(String(k), latest[k]))
+      if (r.clash.length) fresh = true
       base = latest
       o.rebase(latest)
     },
@@ -65,8 +86,17 @@ export function useFormSync<F extends object>(
     const got = [...taken].map(nameOf).filter(Boolean)
     return [
       got.length ? `刚刚有人改过这${o.what}，${got.join('、')}已换成最新的。` : '',
-      kept.length ? `${got.length ? '还' : '刚刚有人'}把${kept.join('，')}，保存会换成你填的。` : '',
+      kept.length ? `${got.length ? '还' : '刚刚有人'}把${kept.join('，')}，${paused.value ? '所以还没保存。再点一次保存，就换成你填的' : '保存会换成你填的'}。` : '',
     ].join('')
   })
-  return { note, gone }
+  /** 保存前核对：可以存返回 true；两边改了同一格、或已经被删，先停下让人看 */
+  async function check(pull: () => Promise<void>) {
+    if (!o.editing()) return true
+    fresh = false
+    await pull()
+    await nextTick()
+    paused.value = fresh
+    return !gone.value && !fresh
+  }
+  return { note, gone, check }
 }

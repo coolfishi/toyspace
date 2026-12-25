@@ -12,7 +12,7 @@ import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { activityErrors, discountErrors, exprError, meantRate, namedTarget, previewGap, useFormCheck } from '@/formCheck'
 import { useFlash } from '@/flash'
-import { useFormSync } from '@/formSync'
+import { pullRow, useFormSync } from '@/formSync'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
@@ -263,7 +263,7 @@ const actForm = (a: Activity) => ({
   startTime: toLocalInput(a.start_time),
   endTime: toLocalInput(a.end_time),
 })
-const { note: actNote } = useFormSync<ReturnType<typeof actForm>>(act, actOpen, {
+const { note: actNote, check: actCheck } = useFormSync<ReturnType<typeof actForm>>(act, actOpen, {
   what: '个活动',
   editing: () => !!actEditing.value,
   latest: () => (editingActivity.value ? actForm(editingActivity.value) : null),
@@ -297,6 +297,10 @@ async function saveActivity(ev: Event) {
   actError.value = ''
   const known = new Set(activities.value.map((a) => a.activity_id))
   try {
+    if (!(await actCheck(() => pullRow(activities, () => api<Activity[]>('/activities'), (a) => a.activity_id === actEditing.value)))) {
+      actSent.value = 0
+      return
+    }
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
     if (actEditing.value)
       await safeEdit(
@@ -409,7 +413,7 @@ function newDiscount() {
 }
 
 const disForm = (d: Discount) => ({ discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
-const { note: disNote } = useFormSync<ReturnType<typeof disForm>>(dis, disOpen, {
+const { note: disNote, check: disCheck } = useFormSync<ReturnType<typeof disForm>>(dis, disOpen, {
   what: '条优惠',
   editing: () => !!disEditing.value,
   latest: () => {
@@ -440,6 +444,10 @@ async function saveDiscount(ev: Event) {
   disSent.value ||= sameName(discounts.value.map((d) => d.discount_name), dis.discountName) + 1
   const known = new Set(discounts.value.map((d) => d.discount_id))
   try {
+    if (!(await disCheck(() => pullRow(discounts, () => api<Discount[]>('/discounts'), (d) => d.discount_id === disEditing.value)))) {
+      disSent.value = 0
+      return
+    }
     if (disEditing.value)
       await safeEdit(
         () => api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis }),
@@ -866,7 +874,7 @@ useDrafts(load, () => {
         <p>{{ conflict.text }}</p>
         <button v-if="conflict.fix" type="button" class="btn" @click="act.status = 1">{{ conflict.back ? '改回生效中' : '改成生效中' }}</button>
       </div>
-      <p v-if="actNote" class="sync-line" role="status">{{ actNote }}</p>
+      <p v-if="actNote" class="sync-line" role="alert">{{ actNote }}</p>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
     <template #actions="{ close }">
@@ -924,7 +932,7 @@ useDrafts(load, () => {
         <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，<span class="whole">拼团价 <b>{{ fmtMoney(samplePrice) }}</b></span></p>
         <p v-else class="muted">填好后，这里会算出拼团价。</p>
       </div>
-      <p v-if="disNote" class="sync-line" role="status">{{ disNote }}</p>
+      <p v-if="disNote" class="sync-line" role="alert">{{ disNote }}</p>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions="{ close }">

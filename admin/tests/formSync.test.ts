@@ -1,6 +1,7 @@
 import { nextTick, reactive, ref } from 'vue'
 import { describe, expect, it } from 'vitest'
-import { mergeLatest, useFormSync } from '../src/formSync'
+import { AdminError } from '../src/api'
+import { mergeLatest, pullRow, useFormSync } from '../src/formSync'
 
 const old = { name: '五条悟', price: '199', act: 1 }
 
@@ -48,5 +49,23 @@ describe('编辑时别人改了同一条', () => {
     t.row.value = null
     await nextTick()
     expect(t.note.value).toContain('删掉了这件商品')
+  })
+  it('保存前核对：没人改、只换了没动过的可以存；撞了先停一次，再点就存；被删了存不了', async () => {
+    const t = setup()
+    t.form.price = '159'
+    expect(await t.check(async () => {})).toBe(true)
+    expect(await t.check(async () => void (t.row.value = { ...old, name: '悟' }))).toBe(true)
+    expect(t.form.name).toBe('悟')
+    const clash = async () => void (t.row.value = { ...old, name: '悟', price: '189' })
+    expect(await t.check(clash)).toBe(false)
+    expect(t.note.value).toContain('原价改成了 189，所以还没保存。再点一次保存，就换成你填的。')
+    expect(await t.check(clash)).toBe(true)
+    expect(await t.check(async () => void (t.row.value = null))).toBe(false)
+  })
+  it('核对时没连上照常保存，登录失效要报出来', async () => {
+    const rows = ref([{ id: 1 }])
+    await pullRow(rows, () => Promise.reject(new AdminError('x', 0)), () => true)
+    expect(rows.value).toEqual([{ id: 1 }])
+    await expect(pullRow(rows, () => Promise.reject(new AdminError('x', 401)), () => true)).rejects.toThrow()
   })
 })

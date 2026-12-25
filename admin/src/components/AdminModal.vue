@@ -113,8 +113,9 @@ watch(
 // 出错原因、别人刚改过的提醒写在表单末尾，表单长时可能在滚动区外；一出现就滚到看得见的地方
 let shownError = ''
 onUpdated(() => {
-  const line = panel.value?.querySelector<HTMLElement>('.error-line, .sync-line')
-  const text = line?.textContent ?? ''
+  const lines = [...(panel.value?.querySelectorAll<HTMLElement>('.error-line, .sync-line') ?? [])]
+  const line = lines[lines.length - 1]
+  const text = lines.map((l) => l.textContent).join('')
   if (text && text !== shownError) line?.scrollIntoView?.({ block: 'nearest' })
   shownError = text
 })
