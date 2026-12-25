@@ -30,6 +30,26 @@ export function invitedTeamId(raw: unknown): string | null {
   return typeof raw === 'string' ? (/^([\w-]{1,32})(?:$|[\s，。！？、；：）」】])/.exec(raw)?.[1] ?? null) : null
 }
 
+/** 队伍号都是 8 位数字；只剩前几位的，是链接尾巴没复制全 */
+export const isCutTeamId = (id: string | null) => !!id && /^\d{1,7}$/.test(id)
+
+/**
+ * 有的软件转发时把“?”“=”也编了码，队伍号就混进了商品编号，或成了参数名的一部分。
+ * 从这些地方找回来，不然朋友点开看不到要加入的团。
+ */
+export function buriedTeamId(goodsId: string, query: Record<string, unknown>): string | null {
+  for (let text of [goodsId, ...Object.keys(query)]) {
+    try {
+      text = decodeURIComponent(text)
+    } catch {
+      /* 解不开就按原样找 */
+    }
+    const found = /(?:^|[?&])team=(.+)$/i.exec(text)
+    if (found) return invitedTeamId(found[1]!.split('&')[0])
+  }
+  return null
+}
+
 /** 复制文字；剪贴板接口用不了时（非 https、部分内置浏览器）退回老办法 */
 export async function copyText(text: string): Promise<boolean> {
   try {

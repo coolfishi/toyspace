@@ -1,19 +1,20 @@
 <script setup lang="ts">
+import { serverNow } from '@/serverClock'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
-import { api, fmtMoney, fmtShortTime } from '@/api'
+import { AdminError, api, fmtMoney, fmtShortTime } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
-import { keepDraft, takeDraft, useDrafts } from '@/formDraft'
+import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityView, hasPrice, sellRank, troubleFirst, whyNoTeam } from '@/activityStatus'
 import { groupPrice, priceDoubt } from '@/price'
-import { editError, safeCreate } from '@/safeSave'
+import { editError, safeCreate, safeRemove } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -38,7 +39,7 @@ interface Activity {
 
 const rows = ref<Sku[]>([])
 const activities = ref<Activity[]>([])
-const now = ref(Date.now())
+const now = ref(serverNow())
 
 const editing = ref<string | null>(null)
 const open = ref(false)
@@ -48,8 +49,10 @@ const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityI
 
 const { errors: err, dirty, onChange, pass, markDirty } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
 
+/** 没填对的原价不拿去算，免得把 19.999 写成 ¥20.00，像是替人改好了 */
+const goodPrice = computed(() => (skuErrors(form).originalPrice ? NaN : Number(form.originalPrice)))
 const preview = computed(() => {
-  const price = Number(form.originalPrice)
+  const price = goodPrice.value
   const activity = activities.value.find((a) => a.activity_id === form.activityId)
   return {
     single: price > 0 ? fmtMoney(price) : '—',
@@ -65,7 +68,7 @@ const was = computed(() => {
 const next = computed(() => {
   const activity = activities.value.find((a) => a.activity_id === form.activityId)
   const live = !!activity && activityView(activity, now.value).live
-  return { single: Number(form.originalPrice), group: live ? preview.value.group : null, sellable: hasPrice(activity) }
+  return { single: goodPrice.value, group: live ? preview.value.group : null, sellable: hasPrice(activity) }
 })
 const doubt = computed(() => priceDoubt(next.value, was.value))
 /** 正在卖的商品改完就买不了了 */
@@ -161,7 +164,7 @@ const trouble = computed(() => {
 const { loading, error, load } = useLoader(
   () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
   (d) => {
-    now.value = Date.now()
+    now.value = serverNow()
     activities.value = d[1]
     // 刚改完的留在原位，不从手指底下挪走；下次打开或刷新再重排
     const at = new Map(stay ? rows.value.map((s, i) => [s.goods_id, i]) : [])
@@ -170,7 +173,11 @@ const { loading, error, load } = useLoader(
   { cacheKey: () => 'products' },
 )
 
+const sent = ref(0)
+useAutoDraft('sku', form, { keep: () => dirty.value, id: () => editing.value, sent })
+
 function create() {
+  sent.value = 0
   newSku.reset()
   editing.value = null
   Object.assign(form, { goodsId: '', goodsName: '', originalPrice: '', activityId: '' })
@@ -179,10 +186,33 @@ function create() {
 }
 
 function edit(s: Sku) {
+  sent.value = 0
   editing.value = s.goods_id
   Object.assign(form, { goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: String(s.original_price), activityId: s.activity_id ?? '' })
   formError.value = ''
   open.value = true
+}
+
+let alive = true
+onBeforeUnmount(() => (alive = false))
+const bodyOf = (s: Sku) => ({ goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: Number(s.original_price), activityId: s.activity_id })
+type Body = ReturnType<typeof bodyOf>
+const sameSku = (a: Body, b: Body) => a.goodsName === b.goodsName && a.originalPrice === b.originalPrice && a.activityId === b.activityId
+/** 撤销刚才的保存：先看它是不是还是刚存的样子，又被改过就不动 */
+async function undo(before: Body, saved: Body) {
+  try {
+    const latest = (await api<Sku[]>('/skus')).find((s) => s.goods_id === saved.goodsId)
+    if (!latest || !sameSku(bodyOf(latest), saved)) toast('没有撤销：这件商品后来又改过，请打开看看', 'error')
+    else {
+      await api(`/skus/${encodeURIComponent(saved.goodsId)}`, { method: 'PUT', body: before })
+      toast(`已撤销，${before.goodsName}改回原来的样子`)
+    }
+  } catch (e) {
+    toast(e instanceof AdminError && e.unsure ? '撤销没有等到结果，请核对列表里的价格' : `没有撤销成功：${editError(e)}`, 'error')
+  }
+  if (!alive) return
+  await reload()
+  flash(saved.goodsId)
 }
 
 const newSku = safeCreate(async () => (await api<Sku[]>('/skus')).map((s) => ({ id: s.goods_id, name: s.goods_name })))
@@ -190,17 +220,24 @@ async function save(ev: Event) {
   if (busy.value) return
   if (!pass(ev.target as Element)) return
   busy.value = true
+  sent.value = 1
   formError.value = ''
   try {
+    const id = form.goodsId.trim()
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
     if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
     else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
-    const id = form.goodsId.trim()
-    toast(editing.value ? savedText() : unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
+    const old = editing.value && rows.value.find((s) => s.goods_id === editing.value)
+    const before = old ? bodyOf(old) : null
+    const saved = { ...body, goodsId: id, goodsName: form.goodsName.trim() }
+    const action = before && !sameSku(before, saved) ? { label: '撤销', run: () => void undo(before, saved) } : undefined
+    if (editing.value) toast(savedText(), 'ok', action)
+    else toast(unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
     await reload()
     flash(id)
   } catch (e) {
+    if (!(e instanceof AdminError && e.unsure)) sent.value = 0
     keepDraft('sku', e, editing.value, form)
     formError.value = priceRefused(Number(form.originalPrice), editing.value ? editError(e) : (e as Error).message)
   } finally {
@@ -215,7 +252,10 @@ async function remove() {
   busy.value = true
   deleteError.value = ''
   try {
-    await api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' })
+    await safeRemove(
+      () => api(`/skus/${encodeURIComponent(s.goods_id)}`, { method: 'DELETE' }),
+      async () => (await api<Sku[]>('/skus')).some((x) => x.goods_id === s.goods_id),
+    )
     toast(onShelf.value ? '商品已删除，商城货架上还会摆着' : '商品已删除')
     confirmDelete.value = null
     await reload()
@@ -229,6 +269,12 @@ async function remove() {
 useDrafts(load, () => {
   const draft = takeDraft<typeof form>('sku')
   if (!draft) return false
+  // 上次点了保存没等到结果，其实已经建好了：再存一次只会报重复
+  if (draft.sent && draft.id === null && rows.value.some((s) => s.goods_id === draft.form.goodsId.trim())) {
+    toast(`“${draft.form.goodsName.trim()}”已经创建好了`)
+    flash(draft.form.goodsId.trim())
+    return false
+  }
   editing.value = draft.id as string | null
   Object.assign(form, draft.form)
   open.value = true
@@ -344,9 +390,11 @@ useDrafts(load, () => {
 
   <AdminModal :open="open" :title="editing ? '编辑商品' : '新增商品'" :busy="busy" :dirty="dirty" form @close="open = false">
     <form id="sku-form" class="stack pair-land" novalidate @submit.prevent="save" @change="onChange">
-      <label class="field">
+      <!-- 编辑时 ID 改不了，写成一行，不占一格 -->
+      <p v-if="editing" class="fixed-id">商品 ID <b class="num">{{ form.goodsId }}</b><span v-if="hidden" class="unlisted" role="status">商城里还没有这个 ID，买家看不到这件商品</span></p>
+      <label v-else class="field">
         <span>商品 ID</span>
-        <input v-model="form.goodsId" name="goodsId" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" :aria-invalid="!!err.goodsId" class="input" :disabled="!!editing" maxlength="16" placeholder="例如 JJ-01" required />
+        <input v-model="form.goodsId" name="goodsId" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" :aria-invalid="!!err.goodsId" class="input" maxlength="16" placeholder="例如 JJ-01" required />
         <small v-if="err.goodsId" class="bad">{{ err.goodsId }}</small>
         <!-- 说的是这个 ID，就写在这一格下面，小屏上也看得到 -->
         <small v-else-if="hidden" class="unlisted" role="status">商城里还没有这个 ID，存了买家也看不到。要先在前端商品配置里加上图片和介绍。</small>
@@ -373,6 +421,8 @@ useDrafts(load, () => {
           </option>
         </select>
         <small v-if="!hasPrice(activities.find((a) => a.activity_id === form.activityId))" :class="{ unlisted: dirty }" role="status">{{ stops ? '保存后，买家就买不了这件商品了。' : '要绑“生效中”的活动，商城里才有价格、才能买。' }}</small>
+        <!-- 满减没满到之类：绑了活动也不便宜 -->
+        <small v-else-if="next.group !== null && next.single > 0 && next.group >= next.single" class="unlisted" role="status">拼团价不比原价便宜，买家没有理由拼团。</small>
       </label>
       <!-- 边填边看：ID 对应哪张图、绑了活动后卖多少 -->
       <div class="preview" aria-live="polite">
@@ -388,7 +438,7 @@ useDrafts(load, () => {
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions="{ close }">
-      <button v-if="phone && editing" type="button" class="btn btn-danger" :disabled="busy" @click="askDelete">删除</button>
+      <button v-if="phone && editing" type="button" class="btn btn-danger aside" :disabled="busy" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="sku-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
@@ -440,7 +490,7 @@ useDrafts(load, () => {
 @keyframes saved {
   0%,
   45% {
-    background-color: #fff3c4;
+    background-color: var(--flash);
     background-image: none;
   }
 }
@@ -472,6 +522,17 @@ useDrafts(load, () => {
   border: 1.5px dashed var(--field-line);
   border-radius: 6px;
 }
+.fixed-id {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  color: var(--graphite);
+  font-size: 0.8125rem;
+}
+.fixed-id b {
+  color: var(--ink);
+}
+.fixed-id .unlisted,
 .field .unlisted {
   color: var(--warn);
   font-weight: 600;

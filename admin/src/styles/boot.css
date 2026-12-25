@@ -9,7 +9,7 @@
   gap: 14px;
   min-height: 100vh;
   line-height: 1;
-  background: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
+  background: var(--wall);
 }
 
 .boot p {
@@ -57,7 +57,7 @@
   gap: 6px;
   width: var(--sidebar);
   padding: 22px 24px;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .boot-cards:not(.boot-blocks) i:first-child {
-  background: var(--ink);
+  background: var(--bar);
 }
 
 /* 分栏和高度跟 Loading.vue 的概览占位一致 */
@@ -139,16 +139,16 @@
 }
 
 .boot-blocks i {
-  height: 302px;
+  height: 242px;
 }
 
 .boot-blocks i:nth-child(n + 3) {
-  height: 325px;
+  height: 372px;
 }
 
 .boot-blocks i:nth-child(5) {
   grid-column: 1 / -1;
-  height: 367px;
+  height: 428px;
 }
 
 @media (min-width: 78.8125em) {
@@ -160,7 +160,7 @@
   }
   .boot-blocks i:nth-child(n + 4) {
     grid-column: auto;
-    height: 367px;
+    height: 428px;
   }
   .boot-blocks i:nth-child(4) {
     grid-column: span 2;
@@ -235,11 +235,20 @@
   .boot-main .boot-blocks {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* 最上面是“需要处理”，高度记着上次的（src/todoSpace.ts） */
+  .boot-cards:not(.boot-blocks)::before {
+    content: '';
+    grid-column: 1 / -1;
+    height: var(--todo-h, 48px);
+    border-radius: 14px;
+    background: var(--panel);
+    box-shadow: var(--shadow-panel);
+  }
   .boot-blocks i:first-child {
-    height: 167px;
+    height: 243px;
   }
   .boot-blocks i:nth-child(2) {
-    height: 243px;
+    height: 372px;
   }
 }
 

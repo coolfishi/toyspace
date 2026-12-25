@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { serverNow } from '@/serverClock'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { setNavTodo } from '@/todoCounts'
 import { api, fmtCount, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
@@ -12,9 +13,10 @@ import OverviewRecent from '@/components/OverviewRecent.vue'
 import { useLoader } from '@/loader'
 import { activityAlerts, type ActivityLike } from '@/activityStatus'
 import { buyerImpact } from '@/switches'
-import { findStuck, type Stuck } from '@/stuckOrders'
+import { findOwed, findStuck, type Owed, type Stuck } from '@/stuckOrders'
 import { about } from '@/orderWait'
 import { usePhone } from '@/media'
+import { restoreTodoSpace, saveTodoSpace } from '@/todoSpace'
 import { orderStatuses, type Tone } from '@/orderStatus'
 
 interface Overview {
@@ -44,22 +46,58 @@ const fresh = computed(() => {
 
 /** 付了款却卡住的订单：另外查，不拖慢上面的数字；没查到就留着上次的 */
 const stuck = ref<Stuck | null>(null)
-const checkStuck = () => findStuck(api).then((r) => (stuck.value = r)).catch(() => undefined)
+/** 查完之前，“需要处理”先留着上次的高度，晚到的一行不会把下面的往下推 */
+const checked = ref(false)
+const topTodo = ref<InstanceType<typeof OverviewTodo> | null>(null)
+/** 退款处理中的一共多少钱、最久的等了多久 */
+const owed = ref<Owed | null>(null)
+const checkStuck = (refunds: number) =>
+  Promise.all([
+    findStuck(api).then((r) => (stuck.value = r), () => undefined),
+    refunds ? findOwed(api).then((r) => (owed.value = r), () => undefined) : (owed.value = null),
+  ]).then(() => (checked.value = true))
+// 查完以后才记；字体晚到、转屏会改变折行，跟着实际高度更新
+let sized: ResizeObserver | undefined
+/** 平板上会被旁边的卡片撑高，只记内容自己要的高度：各行一样高，按最高的一行算（OverviewTodo 的行距和留白） */
+function needs(el: HTMLElement) {
+  if (phone.value) return el.getBoundingClientRect().height
+  const rows = [...el.querySelectorAll('.row')].map((r) => Math.max(53, (r.firstElementChild?.getBoundingClientRect().height ?? 0) + 13))
+  return 62 + rows.length * Math.max(...rows, 0)
+}
+restoreTodoSpace()
+watch(
+  [topTodo, checked],
+  () => {
+    sized?.disconnect()
+    const el: unknown = topTodo.value?.$el
+    if (!checked.value || !(el instanceof HTMLElement) || typeof ResizeObserver === 'undefined') return
+    sized = new ResizeObserver(() => saveTodoSpace(needs(el), phone.value))
+    sized.observe(el)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => sized?.disconnect())
 /** 只有一笔就直接看它的链路，多笔去列表里找标出来的 */
 const oneOr = (ids: string[], path: string, status: string) => (ids.length === 1 ? { path: '/trace', query: { orderId: ids[0] } } : { path, query: { status } })
+
+const owedNote = (n: number) => {
+  const o = owed.value
+  if (!n || !o) return undefined
+  return [o.since && `${n > 1 ? '最久的' : ''}付款已 ${about(o.since, new Date(serverNow()))}`, `${n > 1 ? '共 ' : ''}${fmtMoney(o.amount)}`].filter(Boolean).join('，')
+}
 
 /** 商品买不了的，页面顶上已经整条提醒时，这里不再重复 */
 const todos = computed<Todo[]>(() => {
   const d = data.value
   if (!d) return []
   const list: Todo[] = [
-    { key: 'refund', label: '退款处理中的订单', count: d.pendingRefunds, to: { path: '/orders', query: { status: 'WAIT_REFUND' } } },
+    { key: 'refund', label: '退款处理中的订单', note: owedNote(d.pendingRefunds), count: d.pendingRefunds, to: { path: '/orders', query: { status: 'WAIT_REFUND' } } },
     { key: 'notify', label: '发送失败的通知', count: d.failedNotifies, to: { path: '/notify', query: { status: '3' } } },
   ]
   const s = stuck.value
   // 队伍列表的“已超时”把还没退完的排在最前
   if (s?.overdue.ids.length)
-    list.unshift({ key: 'overdue', label: '到期没退款的订单', note: `${s.overdue.ids.length > 1 ? '最久' : ''}过了 ${about(s.overdue.since, new Date())}，${s.overdue.ids.length > 1 ? '共 ' : ''}${fmtMoney(s.overdue.amount)}`, count: s.overdue.ids.length, to: oneOr(s.overdue.ids, '/teams', 'timeout') })
+    list.unshift({ key: 'overdue', label: '到期没退款的订单', note: `${s.overdue.ids.length > 1 ? '最久' : ''}过了 ${about(s.overdue.since, new Date(serverNow()))}，${s.overdue.ids.length > 1 ? '共 ' : ''}${fmtMoney(s.overdue.amount)}`, count: s.overdue.ids.length, to: oneOr(s.overdue.ids, '/teams', 'timeout') })
   if (s?.other.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: s.partial ? '只查了最近的' : undefined, count: s.other.length, to: oneOr(s.other, '/orders', 'PAY_SUCCESS') })
   const p = plan.value
   if (p?.dead && !p.none) list.push({ key: 'dead', label: '买家买不了的商品', note: '没有开着的活动', count: p.dead, to: '/products' })
@@ -81,9 +119,9 @@ const { loading, error, load } = useLoader(
   ({ d, activities, discounts }) => {
     data.value = d
     steps.value = activities && discounts && setupSteps({ skus: d.skuCount, activities: activities.length, discounts: discounts.length })
-    plan.value = activities && activityAlerts(activities, d.skuCount, Date.now())
+    plan.value = activities && activityAlerts(activities, d.skuCount, serverNow())
     recent.value?.refresh()
-    void checkStuck()
+    void checkStuck(d.pendingRefunds)
   },
   { every: 60_000, cacheKey: () => 'overview' },
 )
@@ -97,15 +135,21 @@ const paid = computed(() => {
   }
 })
 const created = computed(() => Object.values(data.value?.todayOrders ?? {}).reduce((s, v) => s + v.count, 0))
+const mainStatuses = ['PAY_WAIT', 'PAY_SUCCESS', 'DEAL_DONE', 'WAIT_REFUND', 'CLOSE']
 // 今日各状态的订单，条长是占今日全部订单的比例
 const breakdown = computed(() => {
   const t = data.value?.todayOrders ?? {}
   const all = Math.max(1, created.value)
   const known = Object.keys(orderStatuses)
   const keys = [...known, ...Object.keys(t).filter((k) => !known.includes(k))]
+  // 平板和电脑上这块很高：主要状态一直列着，没有的写 0，不留大片空白，也看得出今天没有退款
+  const always = phone.value || !created.value ? [] : mainStatuses
   return keys
-    .filter((k) => t[k]?.count)
-    .map((k) => ({ key: k, label: orderStatuses[k]?.label ?? k, ...t[k], share: t[k].count / all }))
+    .filter((k) => t[k]?.count || always.includes(k))
+    .map((k) => {
+      const { count, amount } = t[k] ?? { count: 0, amount: 0 }
+      return { key: k, label: orderStatuses[k]?.label ?? k, count, amount, share: count / all }
+    })
 })
 
 // 笔数、金额两列按最长的一行留宽，各行的条才对得齐
@@ -128,8 +172,8 @@ function dccView(d: Overview['dcc'][number]): { text: string; tone?: Tone } {
     return { text: items.join('、') || '无' }
   }
   const on = d.value === d.on
-  // 降级开着是异常状态，其余开关开着是正常
-  const tone = d.key === 'downgradeSwitch' ? (on ? 'danger' : 'muted') : on ? 'ok' : 'muted'
+  // 降级开着是异常状态；其余开关开着是正常，关着要留意
+  const tone = d.key === 'downgradeSwitch' ? (on ? 'danger' : 'muted') : on ? 'ok' : 'warn'
   return { text: on ? '已开启' : '已关闭', tone }
 }
 /** 切量没放满，多半是灰度时忘了调回来 */
@@ -139,6 +183,15 @@ const alerted = computed(() => {
   const d = data.value
   return !!d && (downgraded.value || !!cut.value || !d.integrations.alipay || !d.integrations.wechat || !d.skuCount || !!plan.value?.none)
 })
+/** 接入和开关里不对劲的有几项。都正常时手机上收成一行，不占大半屏 */
+const odd = computed(() => {
+  const d = data.value
+  if (!d) return 0
+  const off = d.dcc.filter((x) => (x.kind === 'switch' ? (x.key === 'downgradeSwitch') === (x.value === x.on) : !!buyerImpact(x, x.value)))
+  return off.length + Number(!d.integrations.wechat) + Number(!d.integrations.alipay)
+})
+const setupToggled = ref(false)
+const setupOpen = computed(() => !phone.value || !!odd.value !== setupToggled.value)
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
 
 // 导航上的待办数和这里的“需要处理”是同一份
@@ -178,7 +231,7 @@ onMounted(load)
     </div>
 
     <!-- 手机上先看有没有事，再看数字 -->
-    <OverviewTodo v-if="phone && !fresh && !(alerted && todos.every((x) => !x.count))" :items="todos" brief />
+    <OverviewTodo v-if="phone && !fresh && !(alerted && todos.every((x) => !x.count))" :items="todos" brief ref="topTodo" :class="{ checking: !checked }" />
 
     <section v-if="!fresh" class="figures" aria-label="今日经营">
       <div class="figure main">
@@ -189,7 +242,7 @@ onMounted(load)
       <RouterLink :to="{ path: '/teams', query: { status: '0' } }" class="figure go">
         <p class="label">进行中的拼团</p>
         <p class="value num">{{ fmtCount(data.teams.ongoing) }}</p>
-        <p class="sub"><span class="keep">累计成团 <span class="num">{{ fmtCount(data.teams.complete) }}</span>，</span><span class="keep">失败或超时 <span class="num">{{ fmtCount(data.teams.failed) }}</span></span></p>
+        <p class="sub"><span class="keep">累计成团 <span class="num">{{ fmtCount(data.teams.complete) }}</span>，</span><span class="keep">没凑齐或全退单 <span class="num">{{ fmtCount(data.teams.failed) }}</span></span></p>
       </RouterLink>
       <RouterLink to="/activities" class="figure go">
         <p class="label">生效中的活动</p>
@@ -203,25 +256,31 @@ onMounted(load)
       <div v-else class="stack">
         <section class="attention today" aria-labelledby="today-title">
           <h2 id="today-title">今日订单</h2>
-          <ul v-if="breakdown.length" :style="columnWidths">
+          <ul v-if="breakdown.length" :style="{ ...columnWidths, '--rows': breakdown.length }">
             <li v-for="b in breakdown" :key="b.key">
-              <RouterLink :to="{ path: '/orders', query: { status: b.key } }" class="row" :title="`查看${b.label}的订单`">
+              <RouterLink :to="{ path: '/orders', query: { status: b.key } }" class="row" :class="{ zero: !b.count }" :title="`查看${b.label}的订单`">
                 <span>{{ b.label }}</span>
-                <span class="track" aria-hidden="true"><span class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
+                <span class="track" aria-hidden="true"><span v-if="b.count" class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
                 <span class="qty"><span class="num">{{ fmtCount(b.count) }}</span> 笔</span>
-                <span class="num sum">{{ fmtMoney(b.amount) }}</span>
+                <span class="num sum">{{ b.count ? fmtMoney(b.amount) : '' }}</span>
               </RouterLink>
             </li>
           </ul>
           <p v-else class="none">今天还没有订单。</p>
         </section>
 
-        <OverviewTodo v-if="!phone" class="todo" :items="todos" />
+        <OverviewTodo v-if="!phone" ref="topTodo" class="todo" :class="{ checking: !checked }" :items="todos" />
       </div>
 
       <section class="attention setup" aria-labelledby="int-title">
-        <h2 id="int-title">接入状态</h2>
-        <ul>
+        <h2 id="int-title" :class="{ fold: phone }">
+          <template v-if="!phone">接入状态</template>
+          <button v-else type="button" :aria-expanded="setupOpen" aria-controls="int-list" @click="setupToggled = !setupToggled">
+            接入状态
+            <span class="sum-up" :class="{ odd }">{{ odd ? `${odd} 项要留意` : '都正常' }}</span>
+          </button>
+        </h2>
+        <ul v-show="setupOpen" id="int-list" :style="{ '--rows': 2 + data.dcc.length }">
           <li>
             <span>微信扫码登录</span>
             <Badge :tone="data.integrations.wechat ? 'ok' : 'warn'" :label="data.integrations.wechat ? '已配置' : '未配置'" />
@@ -248,6 +307,10 @@ onMounted(load)
 </template>
 
 <style scoped>
+/* 还在查有没有卡住的订单：先占着上次的高度 */
+.checking {
+  min-height: var(--todo-h, 48px);
+}
 .alert {
   padding: 12px 16px;
   border-radius: 12px;
@@ -297,7 +360,7 @@ onMounted(load)
   }
 }
 .figure.main {
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 .label {
@@ -324,6 +387,7 @@ onMounted(load)
 @media (max-width: 50em) {
   .keep {
     display: block;
+    white-space: normal;
   }
 }
 .sub {
@@ -428,7 +492,10 @@ onMounted(load)
   height: 100%;
   min-width: 4px;
   border-radius: 4px;
-  background: var(--violet);
+  background: var(--violet-fill);
+}
+.today .zero > :not(.track) {
+  color: var(--graphite);
 }
 .qty,
 .sum {
@@ -467,14 +534,25 @@ code {
     display: contents;
   }
   /* 两块并排，行数少的一边把行距放宽，不在底下空一块 */
-  .today {
+  .today,
+  .setup {
     display: flex;
     flex-direction: column;
   }
-  .today ul {
+  .today ul,
+  .setup ul {
     flex: 1;
     display: grid;
-    grid-auto-rows: minmax(auto, 80px);
+    grid-auto-rows: 1fr;
+    min-height: min-content;
+    max-height: calc(var(--rows) * 80px);
+  }
+  .setup ul {
+    max-height: calc(var(--rows) * 56px);
+  }
+  /* 今天还没有订单：旁边的卡片高，这句话放中间 */
+  .today .none {
+    margin: auto;
   }
   .attention.today li {
     display: grid;
@@ -487,15 +565,21 @@ code {
   .todo {
     grid-area: todo;
   }
+  .todo.checking {
+    min-height: var(--todo-h-wide, 0);
+  }
   .setup {
     grid-area: setup;
   }
 }
 @media (min-width: 78.8125em) {
   .columns {
+    /* 左右各排各的：右边待办有几条都不会把左边撑出空白，高低差由中间那行吸收 */
     grid-template-areas:
-      'today todo teams'
-      'orders orders setup';
+      'orders orders todo'
+      'orders orders setup'
+      'today teams setup';
+    grid-template-rows: auto 1fr auto;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
 }
@@ -503,6 +587,7 @@ code {
 @media (min-width: 45.0625em) {
   .columns.fresh {
     grid-template-areas: none;
+    grid-template-rows: none;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
   .fresh .setup {
@@ -522,6 +607,54 @@ code {
   .columns {
     grid-template-columns: 1fr;
   }
+  /* 和上面的“需要处理”、数字卡片左右对齐 */
+  .attention {
+    padding: 14px 16px 4px;
+  }
+  .attention .row {
+    margin-inline: -16px;
+    padding-inline: 16px 18px;
+  }
+  .fold {
+    margin: -14px -16px -4px;
+  }
+  .fold button {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 12px;
+    width: 100%;
+    min-height: 56px;
+    padding: 6px 18px 6px 16px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .fold button::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid var(--graphite);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  .fold [aria-expanded='true']::after {
+    transform: translateY(2px) rotate(225deg);
+  }
+  .sum-up {
+    margin-left: auto;
+    color: var(--ok);
+    font-family: var(--font-body, sans-serif);
+    font-size: 0.8125rem;
+    font-weight: 700;
+  }
+  .sum-up.odd {
+    color: var(--warn);
+  }
   .columns > .stack {
     grid-template-rows: auto;
   }
@@ -535,6 +668,31 @@ code {
   .track {
     grid-column: 1 / -1;
     grid-row: 2;
+  }
+}
+/* 字号调得很大：放不下就把状态换到下一行，不折成竖条 */
+@media (max-width: 17.4em) {
+  /* 名称一行，笔数和金额一行 */
+  .today .row {
+    grid-template-columns: minmax(0, 1fr) auto 8px;
+  }
+  .today .row > :first-child {
+    grid-column: 1 / -1;
+  }
+  .today .qty {
+    text-align: left;
+  }
+  .track {
+    grid-row: 3;
+  }
+  .setup li {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+  }
+  .setup li > :last-child {
+    flex: none;
+    max-width: 100%;
+    margin-left: auto;
   }
 }
 </style>

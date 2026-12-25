@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
-import { useNow } from '@/composables/useNow'
+import { useLocalNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError } from '@/services'
 import { useSessionStore } from '@/stores/session'
@@ -76,22 +76,25 @@ const steps = inWechat
     : ['打开手机微信“扫一扫”', '扫上面的二维码', '网页会自动登录']
 const qrState = ref<'loading' | 'ready' | 'expired' | 'error' | 'unavailable'>('loading')
 const qrSrc = ref('')
+/** 图片要再从微信取一次，没出来之前也算在取，不留一个空框 */
+const qrShown = ref(false)
+const fetching = computed(() => qrState.value === 'loading' || (qrState.value === 'ready' && !qrShown.value))
 /** 几秒还没取到，和别的页面一样说一声 */
 const slow = ref(false)
 let slowTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  qrState,
-  (s) => {
+  fetching,
+  (on) => {
     slow.value = false
     clearTimeout(slowTimer)
-    if (s === 'loading' && !isDemo) slowTimer = setTimeout(() => (slow.value = true), 4000)
+    if (on && !isDemo) slowTimer = setTimeout(() => (slow.value = true), 4000)
   },
   { immediate: true },
 )
 const scene = ref<LoginScene | null>(null)
 /** 连着两次没连上才说，偶尔一次不打扰 */
 const misses = ref(0)
-const now = useNow()
+const now = useLocalNow()
 // now 一秒一跳，会比刚取到的二维码早一点，封顶免得显示成 6 分钟
 const secondsLeft = computed(() => (scene.value ? Math.max(0, Math.ceil(Math.min(QR_TTL_MS, scene.value.at + QR_TTL_MS - now.value) / 1000)) : 0))
 /** 手机上要切到微信去扫：切回来还没登录上时说一声，别让人干等 */
@@ -104,6 +107,9 @@ function onVisible() {
 }
 const back = computed(() => scanBack(returnedAt.value, now.value))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 电脑上看不出人扫了没有：等得久了，说说扫完没反应怎么办 */
+const stuck = computed(() => !touch && qrState.value === 'ready' && qrShown.value && misses.value < 2 && !!scene.value && now.value - scene.value.at >= 40_000)
 
 const tag = computed(() => sceneTag(fromProduct.value?.id, invited.value))
 
@@ -132,6 +138,7 @@ const poller = usePolling(async () => {
 function wait(s: LoginScene, resumed = false) {
   scene.value = s
   misses.value = 0
+  qrShown.value = false
   qrSrc.value = `https://mp.weixin.qq.com/cgi-bin/showqrcode?ticket=${encodeURIComponent(s.ticket)}`
   const left = s.at + QR_TTL_MS - Date.now()
   qrState.value = left > 0 ? 'ready' : 'expired'
@@ -170,16 +177,21 @@ useBackOnline(() => {
 })
 useFreshOnReturn(() => !isDemo && qrState.value === 'error' && loadQr(), RETRY_AWAY_MS)
 
+// 过期后离开过，再回来直接换好新的；刚过期的那一分钟还可能登录上，不换
+useFreshOnReturn(() => {
+  if (!isDemo && qrState.value === 'expired' && scene.value && Date.now() - scene.value.at >= SCENE_LIFE_MS) loadQr()
+}, RETRY_AWAY_MS)
+
 // 二维码图片来自微信，接口成功但图片没加载出来时同样提示重试
 function onQrImageError() {
   poller.stop()
   clearLoginScene()
-  error.value = '二维码图片没有加载出来，请检查网络后重试。'
+  error.value = '请检查网络后重试。'
   qrState.value = 'error'
 }
 
 // 横屏手机上二维码和文字左右排，用类名而不用 :has，旧系统也认识
-const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable' && qrState.value !== 'error')
+const showsQr = computed(() => !isDemo && qrState.value !== 'unavailable')
 
 onMounted(() => {
   if (isDemo) return
@@ -236,25 +248,22 @@ onBeforeUnmount(() => {
           <a :href="asset('demo/')" class="btn btn-primary btn-block">打开演示站</a>
         </div>
 
-        <div v-else-if="qrState === 'error'" class="method failed">
-          <div class="qr-failed" role="alert">
-            <p class="acc-name">二维码没有加载出来</p>
-            <p class="acc-note">{{ error }}</p>
-          </div>
-          <button type="button" class="btn btn-primary btn-block" @click="loadQr">重新获取二维码</button>
-        </div>
-
         <div v-else class="method with-qr">
           <div class="qr">
-            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" @error="onQrImageError" />
-            <span v-if="qrState === 'loading'" class="spinner" aria-hidden="true" />
+            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" :class="{ pending: !qrShown }" @load="qrShown = true" @error="onQrImageError" />
+            <span v-if="fetching" class="spinner" aria-hidden="true" />
             <div v-if="qrState === 'expired'" class="qr-mask">
               <p>二维码已过期</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
+            <div v-else-if="qrState === 'error'" class="qr-mask">
+              <p>没有加载出来</p>
+              <button type="button" class="btn btn-primary btn-small" @click="loadQr">重新获取</button>
+            </div>
           </div>
           <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
-          <p v-if="qrState === 'loading'" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}</p>
+          <p v-if="qrState === 'error'" class="qr-state bad" role="alert">{{ error }}</p>
+          <p v-else-if="fetching && !back && misses < 2" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}<button v-if="slow && qrState === 'ready'" type="button" class="swap" @click="loadQr">换一个</button></p>
           <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
           <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
           <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
@@ -268,7 +277,9 @@ onBeforeUnmount(() => {
                 <template v-else>{{ step }}</template>
               </li>
             </ol>
-            <p class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
+            <!-- 换了一句，占的行数不变，二维码不挪 -->
+            <p v-if="stuck" class="other">扫了没反应？确认微信里点了“关注”，或<button type="button" class="swap" @click="loadQr">换一个</button></p>
+            <p v-else class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
           </div>
         </div>
 
@@ -298,7 +309,7 @@ onBeforeUnmount(() => {
 .art {
   position: relative;
   min-height: 560px;
-  background: var(--ink);
+  background: var(--bar);
 }
 
 .art img {
@@ -318,7 +329,8 @@ onBeforeUnmount(() => {
 }
 
 h1 {
-  font-size: clamp(2.75rem, 5vw, 4rem);
+  /* 字号调大时标题仍是一行，二维码才留得在第一屏 */
+  font-size: min(clamp(2.75rem, 5vw, 4rem), 14.5vw);
 }
 
 .lead {
@@ -364,21 +376,34 @@ h1 {
   height: 220px;
 }
 
+.qr img,
+.qr .spinner {
+  grid-area: 1 / 1;
+}
+
+.qr img.pending {
+  visibility: hidden;
+}
+
 .qr .spinner {
   width: 28px;
   height: 28px;
-  color: var(--violet);
+  color: var(--jjk);
 }
 
 .qr-mask {
   position: absolute;
-  inset: 0;
+  /* 连边框一起盖住，四角不漏白边 */
+  inset: -1.5px;
   display: grid;
   place-content: center;
   justify-items: center;
   gap: 10px;
+  padding: 8px;
+  text-align: center;
+  line-height: 1.4;
   border-radius: inherit;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--veil);
   font-weight: 700;
 }
 
@@ -394,12 +419,22 @@ h1 {
 .qr-state {
   justify-self: start;
   padding: 3px 12px;
-  border-radius: 999px;
+  /* 折成两行时也不是个椭圆 */
+  border-radius: 14px;
   background: var(--warn-bg);
   color: var(--warn);
   font-size: var(--t-sm);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.other .swap {
+  margin-left: 2px;
+}
+
+.qr-state.bad {
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .qr-state.calm {
@@ -440,7 +475,7 @@ h1 {
 
 .steps li {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
+  grid-template-columns: min(1.375rem, 36px) minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   counter-increment: step;
@@ -455,28 +490,18 @@ h1 {
   content: counter(step);
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: min(1.375rem, 36px);
+  height: min(1.375rem, 36px);
   border-radius: 50%;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-family: var(--font-num);
-  font-size: min(0.8125rem, 15px);
+  font-size: min(0.8125rem, 21px);
 }
 
 .other {
   margin-top: 8px;
   text-align: left;
-}
-
-.qr-failed {
-  padding: 18px 20px;
-  border-radius: var(--r-plinth);
-  background: var(--danger-bg);
-}
-
-.qr-failed .acc-name {
-  color: var(--danger);
 }
 
 .error {
@@ -589,13 +614,6 @@ h1 {
     padding: 10px 14px;
   }
   /* 加载失败时按钮放到提示右边，不被底部导航压住 */
-  .method.failed {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .qr-failed {
-    padding: 12px 16px;
-  }
   /* 二维码完整露出，说明放到右边 */
   .method.with-qr {
     grid-template-columns: auto minmax(0, 1fr);

@@ -3,8 +3,8 @@ export type Tone = 'warn' | 'violet' | 'ok' | 'danger' | 'muted'
 /** 商城订单状态，按订单推进的顺序排 */
 export const orderStatuses: Record<string, { label: string; tone: Tone }> = {
   CREATE: { label: '已创建', tone: 'muted' },
-  PAY_WAIT: { label: '待支付', tone: 'warn' },
-  PAY_SUCCESS: { label: '支付完成', tone: 'violet' },
+  PAY_WAIT: { label: '待付款', tone: 'warn' },
+  PAY_SUCCESS: { label: '已付款', tone: 'violet' },
   DEAL_DONE: { label: '拼团成功', tone: 'ok' },
   WAIT_REFUND: { label: '退款处理中', tone: 'danger' },
   CLOSE: { label: '已关闭', tone: 'muted' },
@@ -46,7 +46,8 @@ export function orderView(o: OrderLike): { label: string; tone: Tone; note: stri
     if (o.refund_time || o.close_reason?.includes('退款')) return { ...base, label: '已退款', note: refundReason(o.close_reason) }
     return { ...base, note: o.close_reason ?? '' }
   }
-  if (o.status === 'DEAL_DONE' && o.market_type !== undefined && !group) return { ...base, label: '交易完成', note: '' }
+  // 单独购买的付完款就等发货，不用凑人
+  if (['PAY_SUCCESS', 'DEAL_DONE'].includes(o.status) && o.market_type !== undefined && !group) return { ...base, label: '待发货', note: '' }
   // 正常结算的不用提，没结上的才写
   if (group && o.pay_time && Number(o.settle_status) === 0) return { ...base, note: '等待拼团结算' }
   if (group && o.pay_time && Number(o.settle_status) === 2) return { ...base, note: '拼团结算被拒' }

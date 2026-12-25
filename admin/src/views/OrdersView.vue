@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useServerNow } from '@/serverClock'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -15,12 +16,18 @@ import { emptyDetail } from '@/emptyText'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { usePhone, useTablet } from '@/media'
+import { copyText } from '@/copy'
+import { refundSheet } from '@/refundSheet'
 import { onRow } from '@/rowClick'
+import { toast } from '@/toast'
 import { pickKeyword } from '@/trace/advice'
 import { longestWaitFirst, orderStatuses, orderView } from '@/orderStatus'
 import { MAX_PAGE } from '@/teamStatus'
 import { useTodoCounts } from '@/todoCounts'
-import { needsTeam, orderWait, type WaitTeam } from '@/orderWait'
+import { cacheGeneration, recall, remember } from '@/pageCache'
+import { returnTo } from '@/revealRow'
+import { runState, takeViewed } from '@/traceRun'
+import { about, needsTeam, orderWait, type WaitTeam } from '@/orderWait'
 
 interface Order {
   order_id: string
@@ -46,6 +53,10 @@ const status = ref(queryText(route.query.status))
 const keyword = ref(queryText(route.query.keyword))
 const page = ref(1)
 const memo = rememberList({ status, keyword, page })
+/** 看完链路返回：刚看的那一笔标出来 */
+const viewed = takeViewed()
+const seen = ref(memo.returned ? viewed : '')
+let settle = !!seen.value
 const data = ref<Page<Order> | null>(null)
 /** 列表里现在是哪一类：切换筛选、还没加载完时，说明先不变 */
 const shownStatus = ref('')
@@ -53,6 +64,14 @@ const shownStatus = ref('')
 const shownKeyword = ref('')
 /** 还没退出去的钱一共多少 */
 const owed = computed(() => (data.value?.list ?? []).reduce((sum, o) => sum + Number(o.pay_amount), 0))
+/** 只看退款时每行状态都一样：把位置让给原因和付款多久了 */
+const refunding = computed(() => shownStatus.value === 'WAIT_REFUND')
+/** 去支付宝逐笔核对：整张清单一次复制，贴到表格里 */
+async function copySheet(e: MouseEvent) {
+  const list = data.value?.list ?? []
+  if (await copyText(refundSheet(list), e.currentTarget as HTMLElement)) toast(`已复制 ${list.length} 笔，可以直接贴到表格里核对`)
+  else toast('没能复制，请再试一次', 'error')
+}
 const phone = usePhone()
 const tablet = useTablet()
 const days = computed(() => groupByDay(data.value?.list ?? [], (o) => o.order_time))
@@ -84,30 +103,38 @@ const { loading, error, load: fetchList } = useLoader(
 )
 
 /** 付了款的拼团单，另查各自的队伍：在凑人还是卡住了。查不到就不写，不影响列表 */
-const teams = ref<Record<string, WaitTeam>>({})
+// 看完链路返回先用上次查到的，状态说明不会晚一步冒出来把列撑开
+const teams = ref<Record<string, WaitTeam>>({ ...recall<Record<string, WaitTeam>>('orderTeams')?.data })
 const asking = reactive(new Set<string>())
 function loadTeams(list: Order[]) {
   for (const id of new Set(list.filter(needsTeam).map((o) => o.team_id!))) {
     if (asking.has(id)) continue
     asking.add(id)
+    const born = cacheGeneration()
     api<Page<WaitTeam>>(`/teams?${new URLSearchParams({ page: '1', pageSize: '5', keyword: id })}`)
       .then(({ list }) => {
         const team = list.find((t) => String(t.team_id) === id)
-        if (team) teams.value[id] = team
+        if (!team) return
+        teams.value[id] = team
+        remember('orderTeams', { ...teams.value }, born)
       })
       .catch(() => undefined)
       .finally(() => asking.delete(id))
   }
 }
-const now = ref(new Date())
-const ticker = window.setInterval(() => (now.value = new Date()), 30_000)
-onBeforeUnmount(() => window.clearInterval(ticker))
+const clock = useServerNow()
+const now = computed(() => new Date(clock.value))
 const wait = (o: Order) => orderWait(o, teams.value[o.team_id ?? ''], now.value)
 
 async function load() {
   memo.save()
   await fetchList()
-  memo.restoreScroll()
+  await memo.restoreScroll()
+  if (!settle) return
+  settle = false
+  await nextTick()
+  // 等浏览器自己恢复完位置
+  requestAnimationFrame(() => returnTo(document.querySelector<HTMLElement>('.seen')))
 }
 
 const box = ref<InstanceType<typeof SearchBox> | null>(null)
@@ -125,6 +152,13 @@ function search() {
 /** 队伍还在查：先占住那行字的位置，查到了后面的行不会往下跳 */
 const awaited = (o: Order) => needsTeam(o) && asking.has(o.team_id!) && !teams.value[o.team_id!]
 const FILLER = '还差 1 人付款'
+/** 还没退出去的：付款多久了，一眼看出谁等得最久 */
+const owedFor = (o: Order) => (o.status === 'WAIT_REFUND' ? about(o.pay_time, now.value) : '')
+/** 手机上一行写全：在等什么、为什么关闭，退款的带上付款多久了 */
+function whyNote(o: Order) {
+  const note = wait(o)?.text || orderView(o).note
+  return owedFor(o) ? [note, `付款已 ${owedFor(o)}`].filter(Boolean).join('，') : note
+}
 /** 状态下面那行小字：在等什么、为什么关闭；退款没有别的原因就写什么时候退的 */
 function stateNote(o: Order) {
   const note = wait(o)?.text || orderView(o).note
@@ -135,9 +169,16 @@ function mask(id: string) {
   return id.length <= 6 ? id : `${id.slice(0, 3)}***${id.slice(-3)}`
 }
 
+/** 去看链路时带上这一页的单子：那边可以直接看下一笔 */
+const traceState = computed(() => {
+  const label = shownStatus.value ? options.value.find((x) => x.value === shownStatus.value)?.label : shownKeyword.value ? '搜到的' : '全部订单'
+  return runState(label ?? '订单', (data.value?.list ?? []).map((o) => o.order_id))
+})
+const traceOf = (o: Order) => ({ path: '/trace', query: { orderId: o.order_id }, state: traceState.value })
+
 /** 点整行看链路；按住 Ctrl 或 ⌘ 点和链接一样，在新标签页打开 */
 function openTrace(o: Order, e: MouseEvent) {
-  const to = { path: '/trace', query: { orderId: o.order_id } }
+  const to = traceOf(o)
   if (e.ctrlKey || e.metaKey) window.open(router.resolve(to).href, '_blank', 'noopener')
   else router.push(to)
 }
@@ -183,21 +224,29 @@ useQueryChange(() => {
     <button v-if="shownStatus || shownKeyword" type="button" class="btn btn-secondary" @click="reset">清除筛选</button>
   </StateNote>
   <template v-else-if="data">
-    <p v-if="shownStatus === 'WAIT_REFUND'" class="order-note">
-      {{ data.total > data.list.length ? `这一页 ${data.list.length} 笔` : `${data.list.length} 笔` }}还没退出去，共 <b class="num">{{ fmtMoney(owed) }}</b><template v-if="data.list.length > 1">，付款早的排前面</template>
-    </p>
+    <div v-if="refunding" class="order-note">
+      <p>
+        {{ data.total > data.list.length ? `这一页 ${data.list.length} 笔` : `${data.list.length} 笔` }}还没退出去，共 <b class="num">{{ fmtMoney(owed) }}</b><template v-if="data.list.length > 1">，付款早的排前面</template>
+      </p>
+      <button type="button" class="btn btn-secondary sheet" title="订单号、金额、付款时间和原因，可以直接贴到表格里" @click="copySheet">复制清单</button>
+    </div>
     <!-- 手机：一单一行，整行点进链路 -->
     <div v-if="phone" class="feed" :aria-busy="loading">
       <section v-for="g in days" :key="g.day" :aria-label="g.day">
         <h2 class="feed-day">{{ g.day }}</h2>
         <ul>
           <li v-for="{ row: o, time } in g.items" :key="o.order_id">
-            <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="feed-row with-thumb">
+            <RouterLink :to="traceOf(o)" class="feed-row with-thumb" :class="{ seen: seen === o.order_id }">
+              <span v-if="seen === o.order_id" class="visually-hidden">刚看过</span>
               <GoodsThumb :id="o.product_id" />
               <strong class="feed-title">{{ o.product_name }}</strong>
               <b class="feed-end num">{{ fmtMoney(o.pay_amount) }}</b>
-              <span class="feed-sub">{{ o.market_type === 1 ? '拼团' : '单独购买' }}，{{ mask(o.user_id) }}<template v-if="wait(o)?.text || orderView(o).note">，<span class="why" :class="{ alert: wait(o)?.alert }">{{ wait(o)?.text || orderView(o).note }}</span></template><span v-else-if="awaited(o)" class="hold" aria-hidden="true">，<span class="why">{{ FILLER }}</span></span></span>
-              <Badge class="feed-state" :tone="orderView(o).tone" :label="orderView(o).label" />
+              <span class="feed-sub">{{ refunding ? stateNote(o) : `${o.market_type === 1 ? '拼团' : '单独购买'}，${mask(o.user_id)}` }}</span>
+              <span v-if="refunding" class="feed-state for">{{ owedFor(o) ? `付款已 ${owedFor(o)}` : '' }}</span>
+              <Badge v-else class="feed-state" :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
+              <!-- 在等什么、为什么关闭，单独一行写全 -->
+              <span v-if="!refunding && whyNote(o)" class="feed-sub why" :class="{ alert: wait(o)?.alert }">{{ whyNote(o) }}</span>
+              <span v-else-if="awaited(o)" class="feed-sub why hold" aria-hidden="true">{{ FILLER }}</span>
               <span class="feed-meta num"><time>{{ time }}</time>{{ o.order_id }}</span>
             </RouterLink>
           </li>
@@ -212,13 +261,13 @@ useQueryChange(() => {
             <th>商品和订单号</th>
             <th>方式和用户</th>
             <th class="num">实付</th>
-            <th>状态</th>
-            <th>下单和付款</th>
+            <th>{{ refunding ? '退款原因' : '状态' }}</th>
+            <th>{{ refunding ? '付款多久了' : '下单和付款' }}</th>
             <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
+          <tr v-for="o in data.list" :key="o.order_id" class="go" :class="{ seen: seen === o.order_id }" @click="onRow($event, () => openTrace(o, $event))">
             <td class="with-pic">
               <GoodsThumb :id="o.product_id" />
               <b>{{ o.product_name }}</b>
@@ -235,17 +284,22 @@ useQueryChange(() => {
               <b>{{ fmtMoney(o.pay_amount) }}</b>
               <small v-if="Number(o.total_amount) !== Number(o.pay_amount)">原价 {{ fmtMoney(o.total_amount) }}</small>
             </td>
-            <td>
-              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
+            <td v-if="refunding" class="reason">{{ stateNote(o) }}</td>
+            <td v-else>
+              <Badge :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <small v-if="stateNote(o)" class="note" :class="{ alert: wait(o)?.alert }">{{ stateNote(o) }}</small>
               <small v-else-if="awaited(o)" class="note hold" aria-hidden="true">{{ FILLER }}</small>
             </td>
-            <td>
+            <td v-if="refunding">
+              <b>{{ owedFor(o) }}</b>
+              <small>{{ fmtShortTime(o.pay_time) }}</small>
+            </td>
+            <td v-else>
               {{ fmtShortTime(o.order_time) }}
               <small>{{ o.pay_time ? `${fmtShortTime(o.pay_time)} 付款` : '未付款' }}</small>
             </td>
             <td>
-              <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
+              <RouterLink :to="traceOf(o)" class="btn btn-link">链路<span v-if="seen === o.order_id" class="visually-hidden">，刚看过</span></RouterLink>
             </td>
           </tr>
         </tbody>
@@ -260,14 +314,14 @@ useQueryChange(() => {
             <th>用户</th>
             <th>方式</th>
             <th class="num">实付</th>
-            <th class="state">状态</th>
+            <th class="state">{{ refunding ? '退款原因' : '状态' }}</th>
             <th>下单时间</th>
-            <th>付款时间</th>
+            <th>{{ refunding ? '付款多久了' : '付款时间' }}</th>
             <th><span class="visually-hidden">操作</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="o in data.list" :key="o.order_id" class="go" @click="onRow($event, () => openTrace(o, $event))">
+          <tr v-for="o in data.list" :key="o.order_id" class="go" :class="{ seen: seen === o.order_id }" @click="onRow($event, () => openTrace(o, $event))">
             <td class="num"><CopyId :value="o.order_id" name="订单号" /></td>
             <td class="goods"><GoodsThumb :id="o.product_id" /><span class="goods-name">{{ o.product_name }} <span class="muted sub">{{ o.product_id }}</span></span></td>
             <td class="num">{{ mask(o.user_id) }}</td>
@@ -285,15 +339,17 @@ useQueryChange(() => {
               <span v-if="stateNote(o)" class="sub on-card" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
               <span v-else-if="awaited(o)" class="sub on-card hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
-            <td>
-              <Badge :tone="orderView(o).tone" :label="orderView(o).label" />
+            <td v-if="refunding" class="reason">{{ stateNote(o) }}</td>
+            <td v-else>
+              <Badge :tone="orderView(o).tone" :label="wait(o)?.label ?? orderView(o).label" />
               <span v-if="stateNote(o)" class="sub off-card note" :class="wait(o)?.alert ? 'alert' : 'muted'">{{ stateNote(o) }}</span>
               <span v-else-if="awaited(o)" class="sub off-card note hold" aria-hidden="true">{{ FILLER }}</span>
             </td>
             <td class="muted">{{ fmtShortTime(o.order_time) }}</td>
-            <td class="muted">{{ fmtShortTime(o.pay_time) }}</td>
+            <td v-if="refunding"><b>{{ owedFor(o) }}</b><span class="muted sub">{{ fmtShortTime(o.pay_time) }}</span></td>
+            <td v-else class="muted">{{ fmtShortTime(o.pay_time) }}</td>
             <td>
-              <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="btn btn-link">链路</RouterLink>
+              <RouterLink :to="traceOf(o)" class="btn btn-link">链路<span v-if="seen === o.order_id" class="visually-hidden">，刚看过</span></RouterLink>
             </td>
           </tr>
         </tbody>
@@ -305,9 +361,38 @@ useQueryChange(() => {
 
 <style scoped>
 .order-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
   margin: 0 0 10px;
   color: var(--graphite);
   font-size: 0.8125rem;
+}
+.order-note p {
+  /* 手机上和按钮并排，说明折两行正好一样高 */
+  flex: 1 1 11em;
+  margin: 0;
+}
+.sheet {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 0.8125rem;
+}
+@media (pointer: coarse) {
+  .sheet {
+    min-height: 44px;
+  }
+}
+.reason {
+  max-width: 15em;
+  white-space: normal;
+}
+.for {
+  color: var(--danger);
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 .order-note b {
   color: var(--danger);
@@ -321,9 +406,10 @@ useQueryChange(() => {
 .mid .note {
   min-width: 7em;
 }
-/* 放不下就整句换行，不从词中间断开 */
+/* 跟商品名对齐，用到右边沿 */
 .why {
-  display: inline-block;
+  grid-column: 2 / -1;
+  margin-top: -2px;
 }
 .hold {
   visibility: hidden;

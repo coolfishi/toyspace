@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock'
 import type { Tone } from '@/orderStatus'
 import { remainText } from '@/teamStatus'
 import { fmtCount, toLocalInput } from '@/api'
@@ -92,8 +93,15 @@ export const extensions = [
   { label: '90 天', days: 90 },
 ]
 
+/** 新建时：从开始那天起开几天；还没选开始时间就从现在算 */
+export function endAfter(start: string, days: number, now = serverNow()): string {
+  const d = new Date(start ? new Date(start).getTime() || now : now)
+  d.setDate(d.getDate() + days)
+  return toLocalInput(d)
+}
+
 /** 结束时间往后延：还没到期的从原来的时间加，已经过期或没填的从现在加 */
-export function extendEnd(end: string, days: number, now = Date.now()): string {
+export function extendEnd(end: string, days: number, now = serverNow()): string {
   const d = new Date(Math.max(end ? new Date(end).getTime() || 0 : 0, now))
   d.setDate(d.getDate() + days)
   return toLocalInput(d)

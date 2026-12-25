@@ -1,5 +1,5 @@
-import { nextTick, onBeforeUnmount, watch, type Ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { nextTick, onBeforeUnmount, onScopeDispose, ref, watch, type Ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 
 /** 地址栏里的筛选条件，重复或不是文字的当没有 */
 export function queryText(v: unknown): string {
@@ -13,9 +13,45 @@ export function useQueryChange(apply: () => void) {
   watch(
     () => route.fullPath,
     () => {
-      if (route.path === path) apply()
+      // 是后退回到看过的列表：整页按记着的条件重来（见 useListReset），这里不抢着按地址加载
+      if (route.path === path && !savedList()) apply()
     },
   )
+}
+
+const savedList = () => (window.history.state as { list?: Record<string, unknown> } | null)?.list
+
+/** 列表现在是不是筛选过、搜过或翻过页 */
+export function isListChanged(list: Record<string, unknown> | undefined): boolean {
+  return !!list && Object.entries(list).some(([key, v]) => (key === 'page' ? Number(v) > 1 : v !== ''))
+}
+
+/**
+ * 正看着列表时再点一次它的菜单：筛选过就回到最初的列表，没筛选就回到顶上。
+ * 回到最初的列表算新的一条记录，点错了按返回，条件、页码和位置都回来。
+ * round 用作页面的 key，变了这一页就重来。
+ */
+export function useListReset() {
+  const router = useRouter()
+  const round = ref(0)
+  const stop = router.afterEach((to, from, failure) => {
+    if (failure || to.path !== from.path || !to.meta.list) return
+    if (to.fullPath === from.fullPath || savedList()) round.value += 1
+  })
+  onScopeDispose(stop)
+
+  function again(e: MouseEvent, path: string) {
+    const here = router.currentRoute.value
+    // 地址带着条件的，点了本来就会换成不带条件的
+    if (here.path !== path || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    if (here.fullPath === path && here.meta.list && isListChanged(savedList())) {
+      void router.push({ path, force: true }).then(() => window.scrollTo({ top: 0 }))
+    } else if (here.fullPath === path) {
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' })
+    }
+  }
+  return { round, again }
 }
 
 /**
@@ -35,6 +71,8 @@ export function rememberList(fields: Record<string, Ref<string> | Ref<number>>) 
     }
   }
   return {
+    /** 是不是返回到这条记录的，不是新点进来的 */
+    returned: !!saved,
     /** 发请求前调用 */
     save() {
       const list = Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, field.value]))

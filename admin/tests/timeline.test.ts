@@ -67,7 +67,7 @@ describe('订单全链路时间线', () => {
   it('单独购买：只有商城侧节点', () => {
     const tl = buildTimeline(order({ market_type: 0, team_id: null, status: 'DEAL_DONE', pay_time: t('10:01'), trade_no: '2026T1' }), null, [], [], NOW)
     expect(keys(tl)).toEqual(['create', 'pay'])
-    expect(tl.summary).toBe('交易完成')
+    expect(tl.summary).toBe('已付款，等待发货')
   })
 
   it('拼团进行中：开团 → 付款 → 结算 → 等待成团', () => {
@@ -112,7 +112,7 @@ describe('订单全链路时间线', () => {
     expect(tl.steps.find((s) => s.key === 'lock')?.title).toBe('锁单：参团（第 2 人）')
     expect(tl.steps.find((s) => s.key === 'team')).toMatchObject({ source: '通知任务', tone: 'ok' })
     expect(tl.steps.at(-1)).toMatchObject({ key: 'callback', tone: 'ok' })
-    expect(tl.summary).toBe('拼团成功，交易完成')
+    expect(tl.summary).toBe('拼团成功，等待发货')
   })
 
   it('成团回调多次失败：给出要重发的那条通知', () => {

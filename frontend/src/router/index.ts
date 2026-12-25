@@ -2,6 +2,7 @@ import { nextTick } from 'vue'
 import { createRouter, createWebHistory, START_LOCATION, type RouterHistory } from 'vue-router'
 import { findProduct, guessProduct } from '@/data/products'
 import { useSessionStore } from '@/stores/session'
+import { buriedTeamId } from '@/utils/invite'
 import { setupBackClose } from './backClose'
 import { setupDoubleTap } from './doubleTap'
 import { setupFocusReturn } from './focusReturn'
@@ -19,8 +20,12 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         props: true,
         beforeEnter: (to) => {
           const id = String(to.params.goodsId)
-          const meant = findProduct(id) ? undefined : guessProduct(id)
-          if (meant) return { name: 'product', params: { goodsId: meant.id }, query: to.query, hash: to.hash, replace: true }
+          const meant = findProduct(id) ?? guessProduct(id)
+          if (!meant) return
+          const team = to.query.team ? null : buriedTeamId(id, to.query)
+          if (meant.id === id && !team) return
+          const query = team ? { ...Object.fromEntries(Object.entries(to.query).filter(([k]) => !/^team/i.test(k))), team } : to.query
+          return { name: 'product', params: { goodsId: meant.id }, query, hash: to.hash, replace: true }
         },
       },
       // 链接只剩前半截：去货架上挑
@@ -32,7 +37,7 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         component: () => import('@/views/OrdersView.vue'),
         meta: { title: '我的订单', requiresAuth: true },
       },
-      { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue') },
+      { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: '没有这个页面' } },
     ],
     async scrollBehavior(to, from, saved) {
       // 首次打开时页面要等路由就绪才挂载，先等它出来再量位置

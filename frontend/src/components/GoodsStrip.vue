@@ -61,7 +61,7 @@ img {
   padding: 1px 7px;
   border-radius: 6px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: var(--t-xs);
   font-weight: 700;
   white-space: nowrap;

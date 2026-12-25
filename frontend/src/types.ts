@@ -7,6 +7,9 @@ export interface ProductImage {
   label: string
   /** 图片到达前先铺在底下的模糊小样（CSS background-image 的值） */
   preview: string
+  /** 照片原始宽高：没加载出来时按它占位 */
+  width: number
+  height: number
 }
 
 export interface Product {

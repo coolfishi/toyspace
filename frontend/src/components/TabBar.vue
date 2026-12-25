@@ -133,7 +133,7 @@ function again(hash: string) {
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: var(--danger);
+  background: var(--danger-fill);
   color: #fff;
   font-size: 0.75rem;
   line-height: 18px;
@@ -147,6 +147,7 @@ function again(hash: string) {
 
 .tab.on svg {
   background: var(--sticker);
+  color: var(--on-sticker);
 }
 
 .tab:active svg {

@@ -29,7 +29,7 @@ describe('订单状态说明', () => {
 
   it('人齐了但商城还没更新：不再说“拼团中”', () => {
     expect(orderStatusView(make('PAY_SUCCESS', 'done', -1), NOW).note).toBe('已成团，等待发货')
-    expect(orderStatusView(make('PAY_SUCCESS', 'open', 1000), NOW).note).toContain('拼团中')
+    expect(orderStatusView(make('PAY_SUCCESS', 'open', 1000), NOW)).toMatchObject({ label: '拼团中', note: '已有 2/2 人付款' })
   })
 
   it('没付款而队伍到期：不再让人继续付款', () => {

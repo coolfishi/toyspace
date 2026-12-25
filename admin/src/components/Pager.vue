@@ -28,7 +28,7 @@ watch(
 </script>
 
 <template>
-  <nav v-if="total > 0" class="pager" aria-label="分页">
+  <nav v-if="total > 0" class="pager" :class="{ single: pages < 2 }" aria-label="分页">
     <span class="muted total">共 <span class="num">{{ fmtCount(total) }}</span> 条</span>
     <!-- 只有一页时不摆按不了的按钮 -->
     <template v-if="pages > 1 || page > 1">
@@ -97,7 +97,7 @@ watch(
   cursor: pointer;
 }
 .no[aria-current] {
-  background: var(--ink);
+  background: var(--solid);
   color: #fff;
   font-weight: 700;
   cursor: default;
@@ -105,6 +105,7 @@ watch(
 @media (hover: hover) {
   .no:not([aria-current]):hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 @media (pointer: coarse) {

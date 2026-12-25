@@ -58,7 +58,7 @@ defineProps<{ total: number; filled: number; you?: number }>()
 }
 
 .seat text {
-  fill: var(--ink);
+  fill: var(--on-sticker);
   stroke: none;
   font-size: 10px;
   font-weight: 700;

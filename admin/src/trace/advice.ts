@@ -1,3 +1,4 @@
+import { serverNow } from '../serverClock'
 /**
  * 买家来问时，客服最想知道的两件事：我要不要做什么、怎么回买家。
  * 只说后台确实会做的事；拿不准的写清去哪里看。
@@ -25,7 +26,7 @@ function day(v: string) {
   return `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())}`
 }
 
-export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date()): Advice {
+export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date(serverNow())): Advice {
   const money = fmtMoney(order.pay_amount)
   const group = Number(order.market_type) === 1
   const end = team ? new Date(team.valid_end_time).getTime() : NaN

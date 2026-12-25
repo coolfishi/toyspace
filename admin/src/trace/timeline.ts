@@ -1,3 +1,4 @@
+import { serverNow } from '../serverClock'
 /**
  * 订单全链路：把商城库的订单、拼团库的队伍与成员、通知任务拼成一条时间线。
  * 纯函数，只依赖传入的数据，便于测试。
@@ -66,7 +67,7 @@ import { sinceText } from './gap'
 export const STUCK_MS = 30 * 60_000
 
 /**
- * 成团通知标着已送达，订单却还是“支付完成”：拼团服务只看发没发出去，不看商城回了什么；算送达后不再补发，等不来。
+ * 成团通知标着已送达，订单却还是“已付款”：拼团服务只看发没发出去，不看商城回了什么；算送达后不再补发，等不来。
  * 刚送达的给 5 分钟，可能只是还没读到新状态
  */
 export function callbackLost(order: Pick<TraceOrder, 'status'>, settle: TraceNotify | undefined, now: Date): boolean {
@@ -139,7 +140,7 @@ export function relatedNotifies(orderId: string, teamId: string | null, tasks: T
  * 系统该自己做完、还没做完的那件事，从什么时候开始等的。
  * 查不到准确时间就是 null，不猜。
  */
-export function waitingSince(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date()): string | null {
+export function waitingSince(order: TraceOrder, team: TraceTeam | null, tasks: TraceNotify[], now = new Date(serverNow())): string | null {
   const isGroup = Number(order.market_type) === 1
   const end = team && time(team.valid_end_time)
   const over = !!end && end.getTime() <= now.getTime()
@@ -170,7 +171,7 @@ export function buildTimeline(
   team: TraceTeam | null,
   members: TraceMember[],
   tasks: TraceNotify[],
-  now = new Date(),
+  now = new Date(serverNow()),
 ): Timeline {
   const steps: Step[] = []
   const isGroup = Number(order.market_type) === 1
@@ -377,7 +378,7 @@ function summarize(
   }
   switch (order.status) {
     case 'DEAL_DONE':
-      return { summary: Number(order.market_type) === 1 ? '拼团成功，交易完成' : '交易完成', summaryTone: 'ok' }
+      return { summary: Number(order.market_type) === 1 ? '拼团成功，等待发货' : '已付款，等待发货', summaryTone: 'ok' }
     case 'CLOSE':
       return { summary: `已关闭：${order.close_reason ?? '未付款'}`, summaryTone: 'fail' }
     case 'CREATE':

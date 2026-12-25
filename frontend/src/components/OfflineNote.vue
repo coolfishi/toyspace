@@ -43,7 +43,7 @@ p {
   margin: 8px 12px 0;
   padding: 6px 16px 6px 12px;
   border-radius: 999px;
-  background: var(--danger);
+  background: var(--danger-fill);
   color: #fff;
   font-size: var(--t-sm);
   font-weight: 700;

@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock'
 import type { Page } from '@/api'
 import { needsTeam, orderWait, type PaidOrder, type WaitTeam } from '@/orderWait'
 
@@ -18,11 +19,11 @@ const RECENT = 100
 const ONE_BY_ONE = 10
 
 /**
- * 付了款却卡住的拼团单，只看最近 100 笔“支付完成”。
- * 单独购买的订单会一直是“支付完成”，所以不能直接数，要看队伍：
+ * 付了款却卡住的拼团单，只看最近 100 笔“已付款”。
+ * 单独购买的订单会一直是“已付款”，所以不能直接数，要看队伍：
  * 先拿还在拼的和超时的两张名单，两边都没有的多半已成团，再逐个查。
  */
-export async function findStuck(get: Get, now = new Date()): Promise<Stuck> {
+export async function findStuck(get: Get, now = new Date(serverNow())): Promise<Stuck> {
   const page = <T>(path: string, q: Record<string, string>) => get<Page<T>>(`${path}?${new URLSearchParams({ page: '1', ...q })}`)
   const size = String(RECENT)
   const [orders, ongoing, expired] = await Promise.all([
@@ -48,4 +49,16 @@ export async function findStuck(get: Get, now = new Date()): Promise<Stuck> {
     other: alerts.filter((o) => !isOverdue(o)).map((o) => o.order_id),
     partial: orders.total > orders.list.length || unknown.length > ONE_BY_ONE,
   }
+}
+
+/** 还没退出去的一共多少钱、最早一笔是什么时候付的：只有笔数看不出急不急。太多没查全就不说 */
+export interface Owed {
+  amount: number
+  since: string | null
+}
+export async function findOwed(get: Get): Promise<Owed | null> {
+  const { list, total } = await get<Page<Row>>(`/orders?${new URLSearchParams({ page: '1', pageSize: String(RECENT), status: 'WAIT_REFUND' })}`)
+  if (!list.length || total > list.length) return null
+  const paid = list.flatMap((o) => o.pay_time ?? []).sort((a, b) => new Date(a).getTime() - new Date(b).getTime())
+  return { amount: list.reduce((sum, o) => sum + Number(o.pay_amount), 0), since: paid[0] ?? null }
 }

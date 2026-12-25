@@ -36,13 +36,15 @@ const more = computed(() => props.team.members.length - shown.value.length)
 const moreUnpaid = computed(
   () => props.team.members.filter((m) => !m.paid).length - shown.value.filter((m) => !m.paid).length,
 )
+/** 名额都占上了，只差有人没付款；再喊人也进不来 */
+const full = computed(() => state.value === 'open' && left.value > 0 && props.team.lockCount >= props.team.targetCount)
 /** 微信用户的编号都以 o 开头，取末两位才分得出是谁 */
 const initial = (label: string) => (label.includes('*') ? label.slice(-2) : label.slice(0, 1).toUpperCase())
 const empty = computed(() => Math.max(0, props.team.targetCount - props.team.members.length))
 </script>
 
 <template>
-  <div class="panel" :class="`state-${state}`">
+  <div class="panel" :class="[`state-${state}`, { soon: state === 'open' && endsSoon(remaining) }]">
     <p class="headline">
       <template v-if="state === 'done'">
         <strong>已成团</strong>，{{ team.targetCount }} 人全部付款
@@ -59,8 +61,10 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         />
       </template>
       <template v-else>
-        <strong>拼团中</strong>，已付款 {{ team.completeCount }}/{{ team.targetCount }}，<span class="keep">还差 <strong class="num">{{ left }}</strong> 人，</span
-        ><span class="keep"
+        <!-- 只说最要紧的两件事；付了几人写在上面的状态行里 -->
+        <span v-if="full"><strong class="keep">{{ !mePaid && left === 1 ? '就等你付款了' : `就等 ${left} 人付款了` }}</strong>{{ !mePaid && left > 1 ? '（含你）' : '' }}</span>
+        <span v-else><strong class="keep">还差 <span class="num">{{ left }}</span> 人</strong>{{ mePaid ? '' : '（含你）' }}</span>
+        <span class="keep"
           >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
           <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{
             formatCountdown(remaining)
@@ -107,7 +111,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
       </li>
     </ul>
     <!-- 还差人时最该做的就是喊人，单独给一个按钮 -->
-    <button v-if="state === 'open' && empty && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId, { ...team, price })">
+    <button v-if="state === 'open' && empty && !full && productId" type="button" class="btn btn-small call" :class="mePaid ? 'btn-primary' : 'btn-secondary'" @click="invite(productId, team.teamId, { ...team, price })">
       邀请朋友
     </button>
 
@@ -140,6 +144,22 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
 
 .headline strong {
   color: var(--violet);
+}
+
+.state-open .headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+}
+
+.state-open .headline strong {
+  font-size: var(--t-lg);
+}
+
+/* 半小时内到期：整块换暖色，不只是倒计时变红 */
+.panel.soon {
+  background: var(--warn-bg);
 }
 
 .state-done .headline strong {
@@ -189,14 +209,14 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--violet);
+  background: var(--violet-fill);
   color: #fff;
   font-size: min(1em, 18px);
   font-weight: 700;
 }
 
 .me .dot {
-  background: var(--ink);
+  background: var(--me);
 }
 
 .unpaid .dot {
@@ -300,7 +320,7 @@ button.vacant .who {
   white-space: nowrap;
   padding: 0 6px;
   border-radius: 4px;
-  background: var(--violet);
+  background: var(--violet-fill);
   color: #fff;
   font-style: normal;
   font-size: 11px;
@@ -308,7 +328,7 @@ button.vacant .who {
 
 .tag.new {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 700;
 }
 
@@ -471,6 +491,17 @@ button.vacant .who {
     justify-self: end;
   }
 }
+/* 有邀请按钮时，队伍号收到第一行右边，不单独占一行 */
+@media (min-width: 23.4em) and (max-width: 37.5em) {
+  .state-open:has(.call) .headline {
+    grid-column: 1;
+  }
+  .state-open .call ~ .foot {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+}
 /* 最窄的手机右边放不下队伍号 */
 @media (max-width: 345px) {
   .members:nth-last-child(2) {
@@ -479,6 +510,13 @@ button.vacant .who {
   .members:nth-last-child(2):not(.many) + .foot {
     grid-column: 1 / -1;
     justify-self: start;
+  }
+}
+/* 字号调得很大：座位横着排满一行，邀请按钮放下面，不把座位挤成一列 */
+@media (max-width: 17.4em) {
+  .members,
+  .members + .call {
+    grid-column: 1 / -1;
   }
 }
 </style>

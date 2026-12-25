@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityAlerts, activityProblem, activityView, extendEnd, formConflict, stopImpact, troubleFirst, whyNoTeam } from '@/activityStatus'
+import { activityAlerts, activityProblem, activityView, endAfter, extendEnd, formConflict, stopImpact, troubleFirst, whyNoTeam } from '@/activityStatus'
 
 const NOW = Date.parse('2026-12-23T12:00:00Z')
 const DAY = 86_400_000
@@ -59,6 +59,9 @@ describe('延长结束时间', () => {
     expect(extendEnd('2026-12-25T18:30', 7, now)).toBe('2027-01-01T18:30')
     expect(extendEnd('2026-12-01T00:00', 30, now)).toBe('2027-01-22T12:00')
     expect(extendEnd('', 7, now)).toBe('2026-12-30T12:00')
+    // 新建时从开始那天算，没选开始时间就从现在算
+    expect(endAfter('2027-01-05T09:30', 30, now)).toBe('2027-02-04T09:30')
+    expect(endAfter('', 7, now)).toBe('2026-12-30T12:00')
   })
 })
 

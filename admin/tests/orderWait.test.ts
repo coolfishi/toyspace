@@ -8,7 +8,7 @@ const team = (p: Partial<WaitTeam> = {}): WaitTeam => ({ team_id: '82345671', st
 
 describe('付了款的拼团单在等什么', () => {
   it('还在拼：写还差几人，不算异常', () => {
-    expect(orderWait(order, team(), NOW)).toEqual({ text: '还差 2 人付款', alert: false })
+    expect(orderWait(order, team(), NOW)).toEqual({ text: '还差 2 人付款', alert: false, label: '拼团中' })
   })
   it('卡住的三种都要提醒', () => {
     expect(orderWait(order, team({ status: 1, complete_count: 3 }), NOW)).toMatchObject({ alert: true, text: expect.stringContaining('还没更新') })
@@ -16,7 +16,7 @@ describe('付了款的拼团单在等什么', () => {
     expect(orderWait({ ...order, settle_status: 0 }, undefined, NOW)).toEqual({ text: '付款 3 小时，没计入拼团', alert: true })
   })
   it('刚到期、刚付款的先不提醒', () => {
-    expect(orderWait(order, team({ valid_end_time: at('11:50') }), NOW)).toMatchObject({ alert: false })
+    expect(orderWait(order, team({ valid_end_time: at('11:50') }), NOW)).toMatchObject({ alert: false, label: '等待退款' })
     expect(orderWait({ ...order, settle_status: 0, pay_time: at('11:55') }, undefined, NOW)).toBeNull()
   })
   it('单独购买、别的状态、没查到队伍：不说', () => {

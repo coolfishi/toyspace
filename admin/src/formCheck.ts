@@ -29,6 +29,15 @@ export function activityErrors(f: ActivityForm): Errors<ActivityForm> {
   return e
 }
 
+const numerals = '一二三四五六七八九十'
+/** 名称里写着“2 人团”，成团人数却填了别的：返回名称里的人数；对得上或看不出来返回 null */
+export function namedTarget(name: string, target: number | string): number | null {
+  const word = /(\d+|[一二两三四五六七八九十]+)\s*人[团拼]/.exec(name)?.[1]
+  if (!word || !inRange(target, 1, 20)) return null
+  const n = /^\d/.test(word) ? Number(word) : word.length === 1 ? numerals.indexOf(word.replace('两', '二')) + 1 : null
+  return n === null || n === Number(target) ? null : n
+}
+
 export interface DiscountForm {
   discountName: string
   marketPlan: string

@@ -12,6 +12,15 @@
   </head>
   <body>
     <script>
+      // 深色外观：和 src/theme.ts 同一套判断，赶在第一次画之前定好，不先闪一下白
+      ;(function () {
+        var t = null
+        try {
+          t = localStorage.getItem('toyspace.admin.theme')
+        } catch (e) {}
+        var dark = t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+      })()
       // 已登录时，启动画面先画出侧栏（手机是顶栏）的样子
       try {
         if (localStorage.getItem('toyspace.admin.token')) document.documentElement.classList.add('signed-in')
@@ -46,6 +55,11 @@
         var known = Object.prototype.hasOwnProperty.call(titles, name)
         main.firstElementChild.textContent = known ? titles[name] : '概览'
         if (!known) main.classList.add('overview')
+        // 手机概览最上面那块按上次的高度留位置（src/todoSpace.ts）
+        try {
+          var h = Number(localStorage.getItem('toyspace.admin.todoHeight'))
+          if (h >= 40 && h <= 480) document.documentElement.style.setProperty('--todo-h', h + 'px')
+        } catch (e) {}
       })()
     </script>
     <script type="module" src="/src/main.ts"></script>

@@ -11,8 +11,8 @@ describe('等到结果的订单', () => {
   afterEach(() => window.localStorage.clear())
 
   it('只记还没出结果的；没加载到的沿用', () => {
-    const list = [order('1', 'PAY_SUCCESS'), order('2', 'PAY_SUCCESS', { team: undefined }), order('3', 'WAIT_REFUND'), order('4', 'CLOSE')]
-    expect(nextAwaited({ '4': 'WAIT_REFUND', '9': 'PAY_SUCCESS' }, list)).toEqual({ '1': 'PAY_SUCCESS', '3': 'WAIT_REFUND', '9': 'PAY_SUCCESS' })
+    const list = [order('1', 'PAY_SUCCESS'), order('2', 'PAY_SUCCESS', { team: undefined }), order('3', 'WAIT_REFUND'), order('4', 'CLOSE'), order('5', 'PAY_WAIT')]
+    expect(nextAwaited({ '4': 'WAIT_REFUND', '9': 'PAY_SUCCESS' }, list)).toEqual({ '1': 'PAY_SUCCESS', '3': 'WAIT_REFUND', '5': 'PAY_WAIT', '9': 'PAY_SUCCESS' })
   })
 
   it('成团、到期退款都算；没变的和第一次见到的不算', () => {
@@ -31,8 +31,8 @@ describe('等到结果的订单', () => {
 
   it('说法跟着订单走，不把自己退的说成没凑齐', () => {
     expect(newsLine(order('1', 'DEAL_DONE'))).toMatchObject({ good: true, title: '拼团成功' })
-    expect(newsLine(order('1', 'WAIT_REFUND', { closeReason: EXPIRED })).detail).toBe('拼团没凑齐，付的钱正在原路退回。')
-    expect(newsLine(order('1', 'CLOSE', { closeReason: '已退款' })).detail).toBe('付的钱已原路退回。')
+    expect(newsLine(order('1', 'WAIT_REFUND', { closeReason: EXPIRED }))).toMatchObject({ title: '没凑齐，正在退款', detail: '付的 ¥1 正在原路退回，到账后订单状态会更新。' })
+    expect(newsLine(order('1', 'CLOSE', { closeReason: '已退款' })).detail).toBe('付的 ¥1 已原路退回。')
   })
 
   it('存的内容坏了当没有', () => {

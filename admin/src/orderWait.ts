@@ -24,10 +24,10 @@ export const about = (from: string | null, now: Date) => sinceText(from, now).sp
 export const needsTeam = (o: PaidOrder) => o.status === 'PAY_SUCCESS' && Number(o.market_type) === 1 && Number(o.settle_status) === 1 && !!o.team_id
 
 /**
- * “支付完成”的拼团单在等什么。alert 是不正常的，要人去看。
- * overdue 是其中到期很久还没退款的。不是这种订单，或者还没查到队伍，返回 null。时限和链路追踪一致
+ * “已付款”的拼团单在等什么。alert 是不正常的，要人去看。
+ * overdue 是其中到期很久还没退款的。label 是买家在“我的订单”里看到的标签，查到队伍才说得准。不是这种订单，或者还没查到队伍，返回 null。时限和链路追踪一致
  */
-export function orderWait(o: PaidOrder, team: WaitTeam | undefined, now: Date): { text: string; alert: boolean; overdue?: boolean } | null {
+export function orderWait(o: PaidOrder, team: WaitTeam | undefined, now: Date): { text: string; alert: boolean; overdue?: boolean; label?: string } | null {
   if (o.status !== 'PAY_SUCCESS' || Number(o.market_type) !== 1) return null
   if (Number(o.settle_status) === 0) {
     const late = !!o.pay_time && now.getTime() - new Date(o.pay_time).getTime() > STUCK_MS
@@ -38,6 +38,6 @@ export function orderWait(o: PaidOrder, team: WaitTeam | undefined, now: Date): 
   if (status === 1 || status === 3) return { text: '已成团，订单还没更新', alert: true }
   const past = now.getTime() - new Date(team.valid_end_time).getTime()
   if (past > STUCK_MS) return { text: `到期 ${about(team.valid_end_time, now)}，还没退款`, alert: true, overdue: true }
-  if (past >= 0 || status === 2) return { text: '没凑齐，等待退款', alert: false }
-  return { text: `还差 ${Math.max(1, team.target_count - team.complete_count)} 人付款`, alert: false }
+  if (past >= 0 || status === 2) return { text: '没凑齐，会自动退款', alert: false, label: '等待退款' }
+  return { text: `还差 ${Math.max(1, team.target_count - team.complete_count)} 人付款`, alert: false, label: '拼团中' }
 }

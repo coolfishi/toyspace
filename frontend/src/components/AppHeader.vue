@@ -16,8 +16,18 @@ const isDemo = appConfig.mode === 'demo'
 const issues = liveConfigIssues(appConfig)
 
 function logout() {
+  const user = session.user
+  const from = router.currentRoute.value.fullPath
   session.logout()
-  toast.show('已退出登录')
+  // 误点了不用再扫一次码
+  toast.show('已退出登录', 'info', {
+    label: '撤销',
+    run() {
+      if (!user || session.isLoggedIn) return
+      session.login(user)
+      router.push(from)
+    },
+  })
   router.push('/')
 }
 
@@ -81,7 +91,7 @@ function resetDemo() {
 }
 
 .mode.demo {
-  background: var(--violet);
+  background: var(--violet-band);
   color: #fff;
 }
 
@@ -131,7 +141,7 @@ function resetDemo() {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 
@@ -220,7 +230,7 @@ nav {
   padding: 0 5px;
   border-radius: 9px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: 0.75rem;
   line-height: 18px;
   text-align: center;
@@ -243,14 +253,14 @@ nav {
 .xray-toggle[aria-pressed='true'] {
   border-color: var(--sticker);
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
 }
 
 .login {
   margin-left: 6px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
   padding: 0 18px;
 }
@@ -258,7 +268,7 @@ nav {
 .login:hover,
 .login.current {
   background: #fff;
-  color: var(--ink);
+  color: var(--on-sticker);
   box-shadow: none;
   border-radius: 10px;
 }
@@ -278,8 +288,8 @@ nav {
   }
 }
 
-/* 小屏手机：提示条保持一行 */
-@media (max-width: 350px) {
+/* 小屏手机：提示条保持一行；字号调大后放不下就折行，不把整页撑宽 */
+@media (max-width: 350px) and (min-width: 19em) {
   .mode-inner {
     gap: 6px;
   }

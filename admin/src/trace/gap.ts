@@ -1,5 +1,6 @@
+import { serverNow } from '../serverClock'
 /** 从那时到现在过了多久，例如“2 天 7 小时” */
-export function sinceText(from: string | null, now = new Date()): string {
+export function sinceText(from: string | null, now = new Date(serverNow())): string {
   return gapText(from, now.toISOString()).replace(/后$/, '')
 }
 

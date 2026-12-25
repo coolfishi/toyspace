@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { serverNow } from '@/utils/serverClock'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useInvite } from '@/composables/useInvite'
 import { useNow } from '@/composables/useNow'
 import { useSlow } from '@/composables/useSlow'
@@ -11,11 +12,15 @@ import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
 import type { MarketInfo, Order, Product, PurchaseRequest, Team, User } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice, teamEnded } from '@/utils/format'
+import { isLostOrder } from '@/utils/lostOrder'
 import { nextAwaited, readAwaited, saveAwaited } from '@/utils/orderNews'
 import { payDeadline } from '@/utils/payDeadline'
 import { payOutcome } from '@/utils/payOutcome'
 import { savePendingPayment } from '@/utils/pendingPayment'
+import { revealInDialog } from '@/utils/revealInDialog'
 import { nextBest } from '@/utils/teamList'
+import { copyText } from '@/utils/invite'
+import { useToastStore } from '@/stores/toast'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
 import SeatRow from './SeatRow.vue'
@@ -32,7 +37,7 @@ const props = defineProps<{
   /** 去登录的工夫已经满员或结束的团 */
   missedTeam?: string | null
 }>()
-const emit = defineEmits<{ close: []; changed: []; unauthorized: []; stale: []; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
+const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
 
@@ -41,7 +46,7 @@ const busy = ref(false)
 const error = ref('')
 const errorLine = ref<HTMLElement | null>(null)
 // 弹窗矮的时候（手机横屏）原因可能在折线下面，滚出来给人看见
-watch(errorLine, (el) => el?.scrollIntoView?.({ block: 'nearest' }))
+watch(errorLine, revealInDialog)
 const order = ref<Order | null>(null)
 const paidOrder = ref<Order | null>(null)
 const cancelled = ref(false)
@@ -52,7 +57,18 @@ const checking = ref(false)
 const asking = ref(false)
 /** 收银台点的是哪个按钮，转圈就放在哪个上 */
 const settling = ref<'confirm' | 'cancel' | null>(null)
+const toast = useToastStore()
 const inWechat = isWechat()
+/** 带上要加入的那个团，到浏览器里打开就在最前面；朋友邀请来的，地址里本来就有 */
+async function copyPage() {
+  const url = new URL(window.location.href)
+  if (props.request?.teamId && url.searchParams.get('team') !== props.request.teamId) {
+    url.searchParams.delete('team')
+    url.searchParams.set('pick', props.request.teamId)
+  }
+  const ok = await copyText(url.href)
+  toast.show(ok ? '网址已复制，到浏览器里粘贴打开。' : '没能复制，请用右上角的菜单打开。', ok ? 'success' : 'error')
+}
 /** 点了“查询结果”但还没到账：不是出错，平静地告诉对方再等等 */
 const notYet = ref(false)
 /** 查询本身没连上服务器：不能说成“还没收到付款” */
@@ -162,10 +178,49 @@ const result = computed(() => {
   return payOutcome(paidOrder.value, expired.value ? Infinity : 0, cancelled.value)
 })
 
+/** 下单时没等到回信，后来查到订单其实下好了：支付页还没打开过 */
+const found = ref(false)
+
+/**
+ * 没有新窗口、当前页直接跳去支付：支付宝打开慢时这个弹窗还看得见，按返回时手机也可能原样恢复它。
+ * 订单已经下好了，不能还停在“确认”；回来或一直没跳走，就去查结果。
+ */
+const leaving = ref(false)
+let leaveTimer: ReturnType<typeof setTimeout> | undefined
+function leave() {
+  leaving.value = true
+  clearTimeout(leaveTimer)
+  leaveTimer = setTimeout(stayed, 10_000)
+}
+function stayed() {
+  clearTimeout(leaveTimer)
+  if (!leaving.value) return
+  leaving.value = false
+  if (props.open && phase.value === 'waiting') void checkNow()
+}
+const onPageShow = (e: PageTransitionEvent) => {
+  if (e.persisted) stayed()
+}
+window.addEventListener('pageshow', onPageShow)
+onScopeDispose(() => {
+  clearTimeout(leaveTimer)
+  window.removeEventListener('pageshow', onPageShow)
+})
+
+/** 刚去付款时说要做什么；查过没查到，先说结果 */
+const waitingLine = computed(() => {
+  if (checking.value && asking.value) return '正在查询订单…'
+  if (leaving.value) return '正在打开支付页…'
+  if (found.value) return '订单已经下好了'
+  if (cannotCheck.value) return '暂时查不到付款结果'
+  if (notYet.value) return '还没收到付款结果'
+  return '请在新打开的页面付款'
+})
+
 const title = computed(() => {
   if (phase.value === 'cashier') return '模拟收银台'
-  if (phase.value === 'waiting') return '等待支付结果'
-  if (phase.value === 'result') return result.value?.title ?? '支付结果'
+  if (phase.value === 'waiting') return found.value ? '还没付款' : '等待付款'
+  if (phase.value === 'result') return result.value?.title ?? '付款结果'
   return copy.value.title
 })
 
@@ -181,6 +236,9 @@ watch(
       groupDown.value = false
       busy.value = false
       error.value = ''
+      found.value = false
+      leaving.value = false
+      finder.stop()
       order.value = null
       paidOrder.value = null
       cancelled.value = false
@@ -213,12 +271,56 @@ function handleCheckoutError(e: unknown) {
     const pay = isApiError(e) && e.code === 'PAY_UNAVAILABLE'
     groupDown.value = !pay && props.request?.type !== 'single'
     error.value = `${pay ? '支付服务' : '服务'}暂时出了故障，这次没有扣款。请稍后再试${groupDown.value ? '，或者先按原价单独购买' : ''}。`
-  } else if (isUnsure(e)) error.value = '没有等到下单结果。网络好了再点一次，不会重复下单。'
+  } else if (isUnsure(e)) {
+    error.value = '没有等到下单结果，这次没有扣款。网络好了再点一次，不会重复下单。'
+    lookForOrder()
+  }
   else handleError(e)
+}
+
+/** 没等到回信的那次下单 */
+let lost: { req: PurchaseRequest; productId: string; since: number } | null = null
+let sentAt = 0
+/** 服务器可能已经下好了单，只是回信丢了：替买家去订单里找，关掉弹窗也接着找 */
+const finder = usePolling(
+  async () => {
+    const wanted = lost
+    if (!wanted || busy.value) return false
+    const o = await api.findRecentOrder(props.user, wanted.productId, wanted.since)
+    // 等的工夫又点了一次，或者换了商品，以新的为准
+    if (wanted !== lost || busy.value) return false
+    if (!isLostOrder(o, wanted.req)) return false
+    lost = null
+    saveAwaited({ ...readAwaited(), [o.orderId]: 'PAY_WAIT' })
+    if (props.open && phase.value === 'confirm') {
+      payStartedAt.value = wanted.since
+      payOrderId.value = o.orderId
+      unpaidOrder.value = o
+      notYet.value = false
+      cannotCheck.value = false
+      error.value = ''
+      found.value = true
+      phase.value = 'waiting'
+      poller.start()
+    }
+    emit('placed')
+    return true
+  },
+  4000,
+  60_000,
+)
+function lookForOrder() {
+  if (api.mode !== 'live' || !props.request) return
+  lost = { req: props.request, productId: props.product.id, since: sentAt }
+  finder.start()
 }
 
 async function confirm() {
   if (!props.request || busy.value) return
+  finder.stop()
+  lost = null
+  found.value = false
+  sentAt = serverNow()
   busy.value = true
   error.value = ''
   groupDown.value = false
@@ -229,11 +331,14 @@ async function confirm() {
     const res = await api.checkout(props.user, props.request)
     if (res.kind === 'demo') {
       order.value = res.order
+      saveAwaited(nextAwaited(readAwaited(), [res.order]))
       phase.value = 'cashier'
       emit('changed')
     } else {
       payStartedAt.value = res.startedAt
       payOrderId.value = res.orderId
+      // 先不付就关掉：商品页和首页凭这个记录去查，提醒接着付款
+      if (res.orderId) saveAwaited({ [res.orderId]: 'PAY_WAIT', ...readAwaited() })
       notYet.value = false
       cannotCheck.value = false
       unpaidOrder.value = null
@@ -244,6 +349,9 @@ async function confirm() {
       } else {
         // 弹窗被拦截：当前页跳转支付，回来后在订单页确认结果
         savePendingPayment({ productId: props.product.id, since: res.startedAt, orderId: res.orderId })
+        phase.value = 'waiting'
+        poller.start()
+        leave()
         submitPayForm(res.form)
       }
     }
@@ -264,9 +372,11 @@ async function reopenPay() {
   try {
     const res = await api.repay(props.user, payOrderId.value)
     if (res.kind !== 'redirect') return
+    found.value = false
     if (payWindow && !payWindow.closed) submitPayForm(res.form, PAY_WINDOW)
     else {
       savePendingPayment({ productId: props.product.id, since: payStartedAt.value, orderId: payOrderId.value })
+      leave()
       submitPayForm(res.form)
     }
   } catch (e) {
@@ -303,16 +413,16 @@ async function settle(action: 'confirm' | 'cancel') {
 async function checkPayment(): Promise<boolean> {
   checking.value = true
   try {
-    const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
+    const latest = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
     // 等结果时已经点了“重新下单”，这次查到的不算
     if (phase.value !== 'waiting') return true
     cannotCheck.value = false
-    unpaidOrder.value = found
-    if (found && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(found.status)) {
+    unpaidOrder.value = latest
+    if (latest && ['PAY_SUCCESS', 'DEAL_DONE', 'CLOSE', 'WAIT_REFUND'].includes(latest.status)) {
       error.value = ''
-      paidOrder.value = found
+      paidOrder.value = latest
       phase.value = 'result'
-      if (unsettled(found)) teamWatcher.start()
+      if (unsettled(latest)) teamWatcher.start()
       emit('changed')
       return true
     }
@@ -335,9 +445,12 @@ watch(paidOrder, (o) => {
 })
 
 const poller = usePolling(checkPayment, 5000, 15 * 60_000)
-const payLeft = computed(() =>
-  phase.value === 'waiting' && unpaidOrder.value ? payDeadline(unpaidOrder.value, appConfig.payTimeoutMinutes, now.value) : null,
-)
+/** 刚下单还没查到订单时，先按下单的时刻算，时限从一开始就写着 */
+const payLeft = computed(() => {
+  if (phase.value !== 'waiting' || !payOrderId.value) return null
+  const placed = unpaidOrder.value ?? { status: 'PAY_WAIT' as const, orderTime: payStartedAt.value, team: team.value && { state: 'open' as const, validEndTime: team.value.validEndTime } }
+  return payDeadline(placed, appConfig.payTimeoutMinutes, now.value)
+})
 
 /** 没付成的，回到确认这一步再来一次；团已经满员或结束时那里会换成自己开团 */
 function orderAgain() {
@@ -347,6 +460,7 @@ function orderAgain() {
   order.value = null
   paidOrder.value = null
   payOrderId.value = undefined
+  found.value = false
   cancelled.value = false
   refusedTeam.value = null
   phase.value = 'confirm'
@@ -361,12 +475,12 @@ function unsettled(o: Order) {
 const teamWatcher = usePolling(
   async () => {
     if (document.hidden) return false
-    const found = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
-    if (!found || phase.value !== 'result') return false
+    const latest = await api.findRecentOrder(props.user, props.product.id, payStartedAt.value, payOrderId.value)
+    if (!latest || phase.value !== 'result') return false
     const before = paidOrder.value
-    paidOrder.value = found
-    if (before?.status !== found.status || before?.team?.completeCount !== found.team?.completeCount) emit('changed')
-    return !unsettled(found)
+    paidOrder.value = latest
+    if (before?.status !== latest.status || before?.team?.completeCount !== latest.team?.completeCount) emit('changed')
+    return !unsettled(latest)
   },
   8000,
   30 * 60_000,
@@ -412,7 +526,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   <BaseModal :open="open" :title="title" :locked="locked" @close="emit('close')">
     <GoodsStrip
       class="goods"
-      :class="{ yields: phase === 'waiting' || phase === 'result' }"
+      :class="{ yields: phase === 'waiting' || phase === 'result', waits: phase === 'waiting' }"
       :image="product.images[0]"
       :line="product.line"
       :name="characterName(product)"
@@ -424,7 +538,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template v-if="phase === 'confirm'">
       <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
-      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝。建议先点右上角“···”，选“在浏览器打开”再下单。</p>
+      <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝，先换到浏览器再下单：点右上角“···”，或<button type="button" class="copy" @click="copyPage">复制网址</button></p>
       <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
       <template v-else-if="teamGone">
         <p class="gone" :class="{ brief: otherTeam }" role="alert"><strong>{{ teamGone }}</strong>{{ otherTeam ? '换这个团，价格一样：' : '可以自己开一团，价格一样，再喊朋友来凑齐。' }}</p>
@@ -448,7 +562,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
             <span>{{ endsSoon(joinLeft) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(joinLeft) }}</span></span>
           </p>
           <!-- 时限从下单算起，不是付款后 -->
-          <p v-if="request?.type === 'open'" class="fact">点了确认就开始计时，到期没凑齐原路退款。</p>
+          <p v-if="request?.type === 'open'" class="fact">点确认开始计时，到期没凑齐原路退款。</p>
           <p v-else-if="request?.type === 'join'" class="fact">
             {{ joinLeft > 0 && endsSoon(joinLeft) ? '付款也要赶在到期前，没成团原路退款。' : '到期没凑齐，付的钱原路退回。' }}
           </p>
@@ -464,16 +578,18 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 
     <template v-else-if="phase === 'waiting'">
       <p class="checking" aria-live="polite">
-        <span class="spinner" aria-hidden="true" />
+        <span v-if="!found || leaving" class="spinner" aria-hidden="true" />
         <span>
-          {{ checking && asking ? '正在查询订单…' : '等待付款中' }}
+          {{ waitingLine }}
+          <small v-if="leaving">订单已经下好了，付完回到这里会自动更新。</small>
+          <small v-else-if="found">刚才网络不好，没打开支付页。点“去付款”接着付，不会重复下单。</small>
+          <small v-else-if="cannotCheck">没连上服务器，网络恢复后会自动再查，不用重复付款。</small>
+          <small v-else-if="notYet">付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
+          <small v-else>付好后这里会自动更新。</small>
           <small v-if="payLeft" class="deadline" :class="{ soon: payLeft.soon }">{{ payLeft.text }}</small>
-          <small v-if="cannotCheck">没连上服务器，暂时查不到付款结果。网络恢复后会自动再查，不用重复付款。</small>
-          <small v-else-if="notYet">还没收到付款结果。付好了的话稍等几秒，这里会自动更新，不用重复付款。</small>
         </span>
       </p>
-      <p class="note">请在新打开的页面完成付款，付好后这里会自动刷新。</p>
-      <details class="help">
+      <details v-if="!found" class="help" @toggle="revealInDialog($event.target as HTMLElement)">
         <summary>不想现在付，或支付页打不开？</summary>
         <p>暂时不付也可以，稍后在“我的订单”里点“去付款”继续；{{ appConfig.payTimeoutMinutes }} 分钟内没付，订单会自动关闭。</p>
         <p>支付宝页面提示“用户未登录”时，关掉那个页面，点下面的“重新打开支付页”即可，不会重复下单。</p>
@@ -540,11 +656,11 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
       </template>
       <template v-else-if="phase === 'waiting'">
         <button type="button" class="btn btn-secondary" @click="emit('close')">稍后再付</button>
-        <button v-if="payOrderId" type="button" class="btn btn-secondary" :disabled="busy" :aria-busy="busy" @click="reopenPay">
+        <button v-if="payOrderId" type="button" class="btn" :class="found ? 'btn-primary' : 'btn-secondary'" :disabled="busy" :aria-busy="busy" :data-autofocus="found ? '' : undefined" @click="reopenPay">
           <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在打开' : '重新打开支付页' }}
+          {{ busy ? '正在打开' : found ? `去付款 ¥${formatPrice(amount)}` : '重新打开支付页' }}
         </button>
-        <button type="button" class="btn btn-primary" :aria-busy="asking" data-autofocus @click="checkNow">
+        <button v-if="!found" type="button" class="btn btn-primary" :aria-busy="asking" data-autofocus @click="checkNow">
           <span v-if="asking" class="spinner" aria-hidden="true" />
           {{ asking ? '正在查询' : '我已付款，查询结果' }}
         </button>
@@ -687,14 +803,22 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   color: var(--graphite);
 }
 
-.slow,
-.error {
-  /* 滚出来时别停在底部按钮后面 */
-  scroll-margin-bottom: 96px;
-}
-
 .hint.warn {
   color: var(--warn);
+}
+
+.hint .copy {
+  /* 点得到的范围比字高，行距不变 */
+  margin: -12px 0;
+  padding: 12px 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .help {
@@ -819,7 +943,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 .cheer .num {
   padding: 2px 12px;
   border-radius: 8px;
-  background: var(--ink);
+  background: var(--bar);
   color: var(--sticker);
   font-size: 1.5rem;
   line-height: 1.4;
@@ -885,10 +1009,32 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   font-size: var(--t-sm);
 }
 
+@media (max-width: 17.4em) {
+  .goods.yields {
+    display: none;
+  }
+  .checking,
+  .result {
+    align-items: start;
+  }
+  .checking .spinner {
+    margin-top: 0.4em;
+  }
+  .note,
+  .plan,
+  .checking,
+  .result {
+    margin-top: 8px;
+  }
+}
+
 /* 又窄又矮的手机：等付款时三个按钮叠着放，商品条让位才都露得出来 */
 @media (max-width: 371px) and (max-height: 620px) {
   .goods.yields {
     display: none;
+  }
+  .goods.waits + .checking {
+    margin-top: 0;
   }
 }
 
@@ -916,9 +1062,6 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   .cheer.full {
     margin-top: 12px;
     padding-block: 18px;
-  }
-  .error {
-    scroll-margin-bottom: 84px;
   }
 }
 </style>

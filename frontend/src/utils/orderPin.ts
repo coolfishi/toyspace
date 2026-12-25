@@ -1,3 +1,4 @@
+import { serverNow } from '@/utils/serverClock'
 import type { Order } from '@/types'
 import { payDeadline } from './payDeadline'
 
@@ -7,7 +8,7 @@ import { payDeadline } from './payDeadline'
  * 提上来的在这次打开页面期间不再换先后，付完、成团、取消了也留在原处，免得刚点完就从眼前跑掉；
  * 只有新来的待付款订单会插到它们前面。
  */
-export function nextPins(pins: string[], orders: Order[], limit: number, now = Date.now()): string[] {
+export function nextPins(pins: string[], orders: Order[], limit: number, now = serverNow()): string[] {
   const fresh = orders.filter((o) => !pins.includes(o.orderId))
   const soonest = (list: Order[], ends: (o: Order) => number) => [...list].sort((a, b) => ends(a) - ends(b)).map((o) => o.orderId)
   const teamEnds = (o: Order) => o.team?.validEndTime ?? Infinity
@@ -20,6 +21,12 @@ export function nextPins(pins: string[], orders: Order[], limit: number, now = D
     teamEnds,
   )
   return unpaid.length || waiting.length ? [...unpaid, ...pins, ...waiting] : pins
+}
+
+/** 这次才出现的订单：只有它们会被提到最前，已经摆出来的不挪 */
+export function unseen(list: Order[], before: Order[]): Order[] {
+  const shown = new Set(before.map((o) => o.orderId))
+  return list.filter((o) => !shown.has(o.orderId))
 }
 
 /** 只改显示顺序；其余的照旧按下单时间排 */

@@ -42,6 +42,14 @@ onBeforeUnmount(() => clearTimeout(timer))
   white-space: nowrap;
 }
 
+/* 核对时才用得到，不和状态、价格抢眼；手机上仍用窄字，和日期放得进一行 */
+@media (min-width: 45.0625em) {
+  .order-no .num {
+    font-family: inherit;
+    letter-spacing: 0;
+  }
+}
+
 .order-no-copy {
   position: relative;
   display: grid;

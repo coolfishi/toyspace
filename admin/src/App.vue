@@ -4,10 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import { useBackClose } from '@/router/backClose'
 import { clearToken, session } from './api'
 import { clearDrafts } from './formDraft'
+import { useListReset } from './listQuery'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
 import { clearNavTodo, navTodo, refreshNavTodo, todoText } from './todoCounts'
+import { nextTheme, setTheme, theme, themeName } from './theme'
+import { traceRun } from './traceRun'
 import { dismissToast, holdToasts, releaseToasts, toasts } from './toast'
 
 const route = useRoute()
@@ -34,6 +37,12 @@ onBeforeUnmount(() => {
   document.removeEventListener('focusin', onFocus)
   document.removeEventListener('focusout', onFocus)
 })
+const { round, again } = useListReset()
+/** 点了菜单；点的就是这一页时，手机上的“更多”也要收起来 */
+function onNav(e: MouseEvent, path: string) {
+  navOpen.value = false
+  again(e, path)
+}
 const inShell = computed(() => route.name !== 'login' && !!session.token)
 
 /** 顶栏写清数据是几点的；没更新成功也要说，免得把旧数据当新的 */
@@ -73,6 +82,8 @@ const groups = [
 const tabs = ['/', '/orders', '/teams', '/activities'].map((to) => groups.flatMap((g) => g.items).find((i) => i.to === to)!)
 const shortName: Record<string, string> = { '/orders': '订单', '/teams': '队伍', '/activities': '活动' }
 const inTabs = (path: string) => tabs.some((t) => t.to === path)
+/** 从订单列表点进来看链路，还算在“订单”里，不跳到“更多” */
+const viaOrders = computed(() => route.path === '/trace' && !!traceRun.value)
 
 watch(() => route.fullPath, () => (navOpen.value = false))
 
@@ -141,6 +152,11 @@ function logout() {
   clearDrafts()
   router.push('/login')
 }
+/** 点提示里的“撤销” */
+function actToast(t: (typeof toasts)[number]) {
+  dismissToast(t.id)
+  t.action?.run()
+}
 </script>
 
 <template>
@@ -155,7 +171,7 @@ function logout() {
       <nav ref="nav" aria-label="管理导航">
         <div v-for="g in groups" :key="g.label" class="group" :class="{ 'in-tabs': g.items.every((i) => inTabs(i.to)) }">
           <p class="group-label">{{ g.label }}</p>
-          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current" :class="{ 'in-tabs': inTabs(item.to) }">
+          <RouterLink v-for="item in g.items" :key="item.to" :to="item.to" class="link" exact-active-class="current" :class="{ 'in-tabs': inTabs(item.to) }" @click="onNav($event, item.to)">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
             <span v-if="todoOf(item.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(item.to)) }}</span><span class="visually-hidden">，{{ todoOf(item.to) }} 条待处理</span></span>
@@ -163,6 +179,9 @@ function logout() {
         </div>
       </nav>
       <div class="side-foot">
+        <button type="button" class="link as-btn look" @click="setTheme(nextTheme(theme))">
+          外观<span class="now" aria-live="polite">{{ themeName }}</span>
+        </button>
         <a href="/" target="_blank" rel="noopener" class="link">打开商城</a>
         <button type="button" class="link as-btn" @click="logout">退出登录</button>
       </div>
@@ -184,15 +203,15 @@ function logout() {
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
           <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
         </StateNote>
-        <RouterView />
+        <RouterView :key="round" />
       </main>
     </div>
     <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
-      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" exact-active-class="on">
+      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on" @click="onNav($event, t.to)">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg><span v-if="todoOf(t.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(t.to)) }}</span><span class="visually-hidden">，{{ todoOf(t.to) }} 条待处理</span></span></span>
         {{ shortName[t.to] ?? t.name }}
       </RouterLink>
-      <button type="button" class="tab" :class="{ on: navOpen || !inTabs(route.path) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
+      <button type="button" class="tab" :class="{ on: navOpen || !(inTabs(route.path) || viaOrders) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
         更多
       </button>
@@ -227,7 +246,8 @@ function logout() {
         <path :d="t.tone === 'error' ? 'M12 6v7M12 17.5v.5' : 'M6 12.5l4 4 8-9'" />
       </svg>
       <span>{{ t.text }}</span>
-      <button type="button" aria-label="关闭提示" @click="dismissToast(t.id)">
+      <button v-if="t.action" type="button" class="act" @click="actToast(t)">{{ t.action.label }}</button>
+      <button type="button" class="x" aria-label="关闭提示" @click="dismissToast(t.id)">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
@@ -248,7 +268,7 @@ function logout() {
   display: flex;
   flex-direction: column;
   padding: 22px 14px 22px calc(14px + env(safe-area-inset-left, 0px));
-  background: var(--ink);
+  background: var(--bar);
   color: rgba(255, 255, 255, 0.8);
 }
 
@@ -315,7 +335,7 @@ nav {
 
 .link.current {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 700;
 }
 
@@ -335,7 +355,7 @@ nav {
 }
 
 .side .link.current:focus-visible {
-  outline-color: var(--violet);
+  outline-color: var(--on-sticker);
 }
 
 .link:active {
@@ -344,6 +364,7 @@ nav {
 
 .link.current:active {
   background: var(--sticker);
+  color: var(--on-sticker);
 }
 
 .pill {
@@ -351,7 +372,7 @@ nav {
   margin-left: auto;
   padding: 0 6px;
   border-radius: 10px;
-  background: var(--danger);
+  background: var(--danger-fill);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
@@ -366,14 +387,23 @@ nav {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--danger);
-  box-shadow: 0 0 0 2px var(--ink);
+  background: var(--danger-fill);
+  box-shadow: 0 0 0 2px var(--bar);
 }
 
 .as-btn {
   border: 0;
   background: transparent;
   cursor: pointer;
+}
+
+/* 外观：点一下换一种，现在是哪种写在右边。下面两个并排时它单独占一行 */
+.look {
+  grid-column: 1 / -1;
+}
+.look .now {
+  margin-left: auto;
+  font-size: 0.87em;
 }
 
 .side-foot {
@@ -418,7 +448,7 @@ nav {
 }
 @media (hover: hover) {
   .fresh:hover {
-    background: rgba(22, 26, 58, 0.07);
+    background: var(--hover);
     color: var(--ink);
   }
 }
@@ -459,7 +489,7 @@ nav {
   width: 40%;
   height: 100%;
   border-radius: 3px;
-  background: var(--violet);
+  background: var(--violet-fill);
   animation: slide 1.1s ease-in-out infinite;
 }
 @keyframes show {
@@ -511,9 +541,10 @@ nav {
   gap: 8px;
   padding: 12px 16px;
   border-radius: 12px;
-  background: var(--ink);
+  background: var(--pop);
   color: #fff;
-  box-shadow: 0 10px 28px rgba(5, 7, 28, 0.28);
+  /* 手机和平板上会落在同色的顶栏上，靠一圈细边分开 */
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.22), 0 10px 28px rgba(5, 7, 28, 0.28);
 }
 
 .toast svg {
@@ -531,7 +562,31 @@ nav {
   overflow-wrap: anywhere;
 }
 
-.toast button {
+.toast .act {
+  position: relative;
+  flex: none;
+  align-self: center;
+  margin: -4px 0 -4px auto;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.toast .act + .x {
+  align-self: center;
+  margin-left: 0;
+}
+.toast .act + .x::after {
+  left: -4px;
+}
+
+.toast .x {
   position: relative;
   flex: none;
   display: grid;
@@ -554,7 +609,7 @@ nav {
   inset: -8px;
 }
 
-.toast button svg {
+.toast .x svg {
   margin: 0;
 }
 
@@ -576,11 +631,11 @@ nav {
 }
 
 .toast.ok {
-  background: var(--ok);
+  background: var(--ok-fill);
 }
 
 .toast.error {
-  background: var(--danger);
+  background: var(--danger-fill);
 }
 
 .scrim,
@@ -630,7 +685,7 @@ nav {
     gap: 4px;
     height: 56px;
     padding: 0 var(--page-x) 0 calc(var(--page-x) - 10px);
-    background: var(--ink);
+    background: var(--bar);
     color: #fff;
   }
   .top h1 {
@@ -719,7 +774,7 @@ nav {
 @media (min-width: 45.0625em) {
   .side nav {
     background:
-      linear-gradient(var(--ink), var(--ink)) bottom / 100% 28px no-repeat local,
+      linear-gradient(var(--bar), var(--bar)) bottom / 100% 28px no-repeat local,
       linear-gradient(transparent, rgba(255, 255, 255, 0.16)) bottom / 100% 28px no-repeat scroll;
   }
 }
@@ -801,6 +856,7 @@ nav {
   }
   .tab.on .tab-icon {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
   /* 打开“更多”时只亮它一个 */
   .more-open a.tab.on {
@@ -809,6 +865,7 @@ nav {
   }
   .more-open a.tab.on .tab-icon {
     background: none;
+    color: inherit;
   }
   .tab:active .tab-icon {
     transform: scale(0.92);
@@ -837,7 +894,13 @@ nav {
   .side nav {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    /* 菜单到了高度上限时整块滚动，不把格子压扁 */
+    grid-auto-rows: max-content;
     gap: 10px;
+  }
+  .side .link {
+    /* 字号调大时，四个字的名字仍放得下一行 */
+    font-size: min(0.9375rem, 5.6vw);
   }
   .side .group {
     display: contents;
@@ -854,6 +917,7 @@ nav {
   }
   .side nav .link.current {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
   /* 贴在右上角，不占文字的地方 */
   .side nav .link {
@@ -912,6 +976,9 @@ nav {
   }
   .side nav {
     grid-template-columns: repeat(4, 1fr);
+  }
+  .side .link {
+    font-size: min(0.9375rem, 3.7vw);
   }
   .side nav .link {
     min-height: 48px;

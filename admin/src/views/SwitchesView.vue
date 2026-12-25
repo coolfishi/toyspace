@@ -6,7 +6,7 @@ import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { useLoader } from '@/loader'
-import { buyerImpact, confirmFor, guardOff, parseChannels, type Ask } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
 
 interface Item {
@@ -72,22 +72,36 @@ function take(list: Item[]) {
 const { loading, error, load } = useLoader(
   () => api<Item[]>('/dcc'),
   (list) => {
-    if (!saving.value) take(list)
+    // 还在核对刚保存的，先不换回旧值
+    if (!saving.value && !Object.keys(checking.value).length) take(list)
   },
 )
 
 let timer = 0
-/** 保存后在后台核对一次；读不到就保持刚保存的样子，不把整页换成错误提示 */
-function recheck() {
+/** 刚保存、还没核对到新值的 */
+const checking = ref<Record<string, string>>({})
+/** 下发要一点时间，隔一会儿再看一次；最后一次还没变就明说，不让开关悄悄跳回去 */
+const CHECK_AFTER = [600, 1500, 3000]
+/** 保存后在后台核对；读不到就保持刚保存的样子，不把整页换成错误提示 */
+function recheck(turn = 0) {
   clearTimeout(timer)
   timer = window.setTimeout(async () => {
+    let list: Item[] | undefined
     try {
-      const list = await api<Item[]>('/dcc')
-      if (!saving.value) take(list)
+      list = await api<Item[]>('/dcc')
     } catch {
-      /* 下次进入页面会重新读 */
+      /* 读不到就等下一次 */
     }
-  }, 600)
+    // 正在保存别的：那边存完会一起核对
+    if (saving.value) return
+    const late = list ? notApplied(list, checking.value) : Object.keys(checking.value)
+    const last = turn === CHECK_AFTER.length - 1
+    if (late.length && !last) return recheck(turn + 1)
+    checking.value = {}
+    if (!list) return toast('改动已保存，但没能核对是否生效，请刷新看看', 'error')
+    take(list)
+    for (const i of list.filter((x) => late.includes(x.key))) toast(notAppliedText(i), 'error')
+  }, CHECK_AFTER[turn])
 }
 onBeforeUnmount(() => clearTimeout(timer))
 
@@ -111,11 +125,12 @@ async function apply(item: Item, value: string) {
   failed.value = ''
   try {
     await api(`/dcc/${item.key}`, { method: 'PUT', body: { value } })
-    toast(`${item.label}已更新，立即生效`)
+    toast(doneText(item, value))
     pending.value = null
     // 配置通过消息下发，先显示新值，稍等再核对
     item.value = value
     drafts.value[item.key] = value
+    checking.value[item.key] = value
     recheck()
   } catch (e) {
     const why = e instanceof Error ? e.message : '更新失败'
@@ -125,6 +140,8 @@ async function apply(item: Item, value: string) {
     else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error')
   } finally {
     saving.value = null
+    // 这次没存成，前一项的核对被打断过，接着核对
+    if (Object.keys(checking.value).length) recheck()
   }
 }
 
@@ -168,7 +185,7 @@ onMounted(() => {
 
 <template>
   <p class="muted intro">改了马上生效，不用重启服务。</p>
-  <Loading v-if="loading && !items.length" kind="settings" :rows="4" />
+  <Loading v-if="loading && !items.length" kind="settings" :rows="5" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -179,13 +196,15 @@ onMounted(() => {
     <span v-for="i in notes" :key="i.key">{{ i.label }}已关：{{ guardOff(i) }}</span>
   </p>
   <ul class="list">
-    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item) }">
+    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item), plain: item.kind === 'switch' }">
       <div class="text">
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
         <p class="muted">{{ hint(item) }}</p>
       </div>
       <div class="control" :class="{ wide: item.kind !== 'switch' }" :aria-busy="saving === item.key">
         <template v-if="item.kind === 'switch'">
+          <!-- 文字在前，开关贴右边，和下面的“保存”对齐；改成“保存中”时开关也不动 -->
+          <span class="state">{{ saving === item.key ? '保存中' : item.value === item.on ? '开启' : '关闭' }}</span>
           <button
             type="button"
             role="switch"
@@ -197,7 +216,6 @@ onMounted(() => {
           >
             <span class="knob" />
           </button>
-          <span class="state">{{ saving === item.key ? '保存中' : item.value === item.on ? '开启' : '关闭' }}</span>
         </template>
         <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="request(item, drafts[item.key])">
           <template v-if="item.kind === 'range'">
@@ -401,7 +419,7 @@ code {
   margin: 0;
   touch-action: pan-y;
   appearance: none;
-  background: linear-gradient(90deg, var(--violet) var(--at), var(--plinth) var(--at)) center / 100% 6px no-repeat;
+  background: linear-gradient(90deg, var(--violet-fill) var(--at), var(--plinth) var(--at)) center / 100% 6px no-repeat;
   cursor: pointer;
 }
 .slider::-webkit-slider-thumb {
@@ -448,7 +466,15 @@ code {
   cursor: pointer;
 }
 .switch[aria-checked='true'] {
-  background: var(--violet);
+  background: var(--violet-fill);
+}
+/* 开着反而影响买家的（降级），不和正常的“开启”一个颜色 */
+.hot .switch[aria-checked='true'] {
+  background: var(--warn-fill);
+}
+.hot .state {
+  color: var(--warn);
+  font-weight: 700;
 }
 /* 点击区域外扩到 44px 高，开关大小不变 */
 .switch::after {
@@ -471,6 +497,7 @@ code {
 }
 .state {
   width: 3em;
+  text-align: right;
   font-size: 0.8125rem;
 }
 /* 平板、横屏手机也是用手点的 */
@@ -491,6 +518,32 @@ code {
   }
   .text {
     flex: 1 1 200px;
+  }
+  /* 开关和名称同一行，说明在下面写满整行 */
+  .list li.plain {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .plain .text {
+    display: contents;
+  }
+  .plain .text .muted {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  .plain .name {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 9px;
+  }
+  .plain code {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .plain .state {
+    width: auto;
   }
   .control.wide {
     flex: 1 1 100%;

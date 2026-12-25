@@ -25,7 +25,7 @@ const shown = computed(() => (props.brief ? props.items.filter((x) => x.count) :
   </p>
   <section v-else class="todo" :class="{ brief }" aria-labelledby="att-title">
     <h2 id="att-title">需要处理</h2>
-    <ul>
+    <ul :style="{ '--rows': shown.length }">
       <li v-for="x in shown" :key="x.key">
         <RouterLink :to="x.to" class="row">
           <span>{{ x.label }}<span v-if="x.note" class="visually-hidden">，</span><small v-if="x.note">{{ x.note }}</small></span>
@@ -70,11 +70,13 @@ const shown = computed(() => (props.brief ? props.items.filter((x) => x.count) :
   background: var(--panel);
   box-shadow: var(--shadow-panel);
 }
-/* 旁边的卡片更高时把行距放宽，不在底下空一块 */
+/* 旁边的卡片更高时把行距放宽，不在底下空一块；每行最多 80px，自己不把整排撑高 */
 ul {
   flex: 1;
   display: grid;
-  grid-auto-rows: minmax(auto, 80px);
+  grid-auto-rows: 1fr;
+  min-height: min-content;
+  max-height: calc(var(--rows) * 80px);
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
@@ -120,7 +122,7 @@ li + li {
   display: block;
   margin-top: 1px;
   color: var(--graphite);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 .count {
   min-width: 36px;
@@ -144,6 +146,7 @@ li + li {
 }
 .brief ul {
   grid-auto-rows: auto;
+  align-content: start;
   margin-top: 2px;
 }
 .brief .row {

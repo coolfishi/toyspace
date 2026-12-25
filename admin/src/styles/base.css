@@ -7,6 +7,8 @@
   --panel: #ffffff;
   --plinth: #dfe3ea;
   --row-hover: #f4f6f9;
+  /* 刚看过的那一条 */
+  --seen: #eeeffb;
   --line: #d9dde6;
   --field-line: #8b90a6;
   --ink: #161a3a;
@@ -30,7 +32,63 @@
   --font-body: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   /* 字号调大时菜单跟着变宽，名称不折行 */
   --sidebar: clamp(220px, 13.5rem, max(220px, 20vw));
+  /* 深底白字的大块（侧栏、顶栏、提示条）；实心按钮、选中的筛选；贴纸黄上的字。深色外观下和正文颜色不是一回事 */
+  --bar: #161a3a;
+  --pop: #161a3a; /* 浮在页面上的提示条 */
+  --solid: #161a3a;
+  --on-sticker: #161a3a;
+  --violet-fill: #2d2f8c;
+  --violet-soft: #a9ace0;
+  --ok-fill: #17704b;
+  --warn-fill: #8a5000;
+  --danger-fill: #b0301b;
+  --field: #ffffff;
+  --hover: rgba(22, 26, 58, 0.07);
+  --flash: #fff3c4;
+  --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23161a3a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E");
+  /* 登录页的贴纸墙 */
+  --wall: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
   color-scheme: light;
+}
+
+/* 深色外观：只管屏幕，打印照样是白纸黑字。用哪一种由 src/theme.ts 决定 */
+@media screen {
+  :root[data-theme='dark'] {
+    --paper: #10122a;
+    --panel: #1a1d3a;
+    --plinth: #2b2f52;
+    --row-hover: #22264a;
+    --seen: #252852;
+    --line: #31355c;
+    --field-line: #7d83ab;
+    --ink: #eceefa;
+    --ink-deep: #ffffff;
+    --graphite: #abb0cf;
+    --violet: #b4b7ff;
+    --violet-press: #6468e2;
+    --violet-mist: #2c3064;
+    --ok: #6fd3a5;
+    --ok-bg: #17392f;
+    --warn: #f2bd68;
+    --warn-bg: #3d3018;
+    --danger: #ff9f8c;
+    --danger-bg: #47222a;
+    --shadow-panel: 0 0 0 1px rgba(255, 255, 255, 0.05);
+    --bar: #080a1c;
+    --pop: #3a3f78;
+    --solid: #5458d6;
+    --violet-fill: #6468e2;
+    --violet-soft: #454a92;
+    --ok-fill: #1b7a53;
+    --warn-fill: #94590a;
+    --danger-fill: #c03b25;
+    --field: #131530;
+    --hover: rgba(255, 255, 255, 0.08);
+    --flash: #4a4320;
+    --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23eceefa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E");
+    --wall: radial-gradient(circle, #23274d 22%, transparent 24%) 0 0 / 16px 16px, var(--paper);
+    color-scheme: dark;
+  }
 }
 
 *,
@@ -149,7 +207,7 @@ tr:focus-visible > td {
 }
 
 .btn-primary {
-  background: var(--ink);
+  background: var(--solid);
   color: #fff;
 }
 
@@ -168,6 +226,7 @@ tr:focus-visible > td {
 @media (hover: hover) {
   .btn-secondary:not(:disabled):hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 
@@ -178,7 +237,7 @@ tr:focus-visible > td {
 
 @media (hover: hover) {
   .btn-danger:not(:disabled):hover {
-    background: var(--danger);
+    background: var(--danger-fill);
     color: #fff;
   }
 }
@@ -203,9 +262,15 @@ tr:focus-visible > td {
 
 .field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   /* 同一行里有的带提示、有的没有，输入框也要对齐 */
   align-content: start;
   gap: 4px;
+}
+
+.field > .input {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .field > span {
@@ -226,7 +291,7 @@ textarea.input {
   padding: 0 10px;
   border: 1.5px solid var(--field-line);
   border-radius: 9px;
-  background: #fff;
+  background: var(--field);
 }
 
 textarea.input {
@@ -237,7 +302,7 @@ textarea.input {
 /* 下拉框用统一的箭头，不用浏览器自带的 */
 select.input {
   padding-right: 32px;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23161a3a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center / 11px;
+  background: var(--field) var(--caret) no-repeat right 12px center / 11px;
   text-overflow: ellipsis;
   appearance: none;
 }
@@ -373,6 +438,11 @@ th.num {
   text-align: right;
 }
 
+/* 表头都是汉字，和旁边的列用同一种字体才在一条线上 */
+th.num {
+  font-family: inherit;
+}
+
 /* 订单号这类编号列表头靠左，内容也靠左（data-start 由 v-cards 写入） */
 td.num[data-start] {
   text-align: left;
@@ -443,6 +513,16 @@ td.goods .goods-thumb {
   tbody tr.go {
     cursor: pointer;
   }
+}
+
+/* 看完详情返回：刚看的那一条 */
+tbody tr.seen,
+.feed-row.seen {
+  background: var(--seen);
+}
+tbody tr.seen > td:first-child,
+.feed-row.seen {
+  box-shadow: inset 4px 0 var(--violet);
 }
 
 .toolbar {
@@ -647,6 +727,11 @@ td.goods .goods-thumb {
 .mid.wide > table > tbody > tr:not(.detail):hover > td:last-child {
   background: linear-gradient(90deg, transparent, var(--row-hover) 14px);
 }
+/* 固定在右边的那一列自己有底色，跟着整行一起标 */
+.table-wrap > table > tbody > tr.seen:not(.detail) > td:last-child:not(.num),
+.table-wrap > table > tbody > tr.seen:not(.detail):hover > td:last-child:not(.num) {
+  background: linear-gradient(90deg, transparent, var(--seen) 14px);
+}
 
 .mid small {
   display: block;
@@ -691,6 +776,10 @@ td.goods .goods-thumb {
     height: max(44px, 2.25rem);
     /* 小于 16px 时 iOS 聚焦会放大页面 */
     font-size: 1rem;
+  }
+  /* 字号调得很大时，日期按屏幕宽度收，写得全 */
+  .field > .input[type='datetime-local'] {
+    font-size: max(16px, min(1rem, 5.6vw));
   }
   textarea.input {
     height: auto;
@@ -1027,6 +1116,17 @@ b.feed-end {
   grid-column: 2 / -1;
 }
 
+/* 小手机又把字号调得很大：名字、金额、状态各占一行，不会两个字母一行地往下掉 */
+@media (max-width: 14em) {
+  .feed-row.with-thumb {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .feed-row.with-thumb > :not(.goods-thumb) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 /* 能展开的行：右下角一个朝下的箭头，展开后朝上 */
 .feed-row.foldable {
   position: relative;
@@ -1185,6 +1285,7 @@ small {
   right: 0;
   height: 3px;
   background: var(--sticker);
+  color: var(--on-sticker);
   /* 浅色底上也看得清 */
   box-shadow: 0 1px 0 rgba(22, 26, 58, 0.5);
   transform-origin: left;
@@ -1277,12 +1378,53 @@ small {
   .tabbar,
   .menu,
   .fresh svg,
-  .toolbar,
   .btn,
   .pager button,
   .copy,
-  .toasts {
+  .toasts,
+  .toolbar .intro,
+  .toolbar .about,
+  .batch,
+  .chip .n,
+  .chip:not([aria-pressed='true']),
+  .search > :not(.input),
+  .search .input:placeholder-shown,
+  .pager .jump,
+  .pager .nums,
+  .pager .at {
     display: none !important;
+  }
+  /* 纸上写明筛了什么、搜了什么、是第几页 */
+  .chips,
+  .chip,
+  .search .input {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    color: var(--ink) !important;
+  }
+  .chips {
+    align-items: baseline;
+  }
+  .chips::before {
+    content: attr(aria-label) '：';
+  }
+  .search.filled {
+    display: flex;
+    align-items: baseline;
+  }
+  .search.filled::before {
+    content: '搜索：';
+    flex: none;
+  }
+  .pager:not(.single) .visually-hidden {
+    position: static;
+    width: auto;
+    height: auto;
+    clip: auto;
   }
   .shell {
     display: block !important;

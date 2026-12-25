@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { useServerNow } from '@/serverClock'
+import { onMounted, reactive } from 'vue'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import Badge from '@/components/Badge.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
@@ -61,9 +62,7 @@ onMounted(() => {
   if (!orders.rows) loadOrders()
   if (!teams.rows) loadTeams()
 })
-const now = ref(Date.now())
-const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
-onBeforeUnmount(() => window.clearInterval(ticker))
+const now = useServerNow()
 const ends = (t: Team) => teamView({ ...t, status: 0 }, now.value)
 
 defineExpose({
@@ -75,7 +74,7 @@ defineExpose({
 </script>
 
 <template>
-  <section class="recent teams" aria-labelledby="recent-teams">
+  <section class="recent teams" :class="{ blank: !teams.rows }" aria-labelledby="recent-teams">
     <div class="top">
       <h2 id="recent-teams">进行中的队伍</h2>
       <RouterLink :to="{ path: '/teams', query: { status: '0' } }">全部队伍</RouterLink>
@@ -86,7 +85,7 @@ defineExpose({
       <i v-for="i in 3" :key="i" aria-hidden="true" />
     </div>
     <p v-else-if="!teams.rows.length" class="none">现在没有正在拼的队伍。</p>
-    <ul v-else>
+    <ul v-else :style="{ '--most': `${teams.rows.length * 104}px` }">
       <li v-for="t in teams.rows" :key="t.team_id">
         <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" class="line">
           <span class="name">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</span>
@@ -102,7 +101,7 @@ defineExpose({
     </ul>
   </section>
 
-  <section class="recent orders" aria-labelledby="recent-orders">
+  <section class="recent orders" :class="{ blank: !orders.rows }" aria-labelledby="recent-orders">
     <div class="top">
       <h2 id="recent-orders">最近订单</h2>
       <RouterLink to="/orders">全部订单</RouterLink>
@@ -113,7 +112,7 @@ defineExpose({
       <i v-for="i in 6" :key="i" aria-hidden="true" />
     </div>
     <p v-else-if="!orders.rows.length" class="none">还没有订单。</p>
-    <ul v-else>
+    <ul v-else :style="{ '--most': `${orders.rows.length * 80}px` }">
       <li v-for="o in orders.rows" :key="o.order_id">
         <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="line">
           <GoodsThumb :id="o.product_id" />
@@ -129,6 +128,12 @@ defineExpose({
 </template>
 
 <style scoped>
+/* 手机上不显示这两块，打印时才临时加载：来不及就不印，不留灰条 */
+@media print {
+  .blank {
+    display: none !important;
+  }
+}
 .recent {
   grid-column: 1 / -1;
   padding: 20px 20px 8px;
@@ -224,11 +229,11 @@ time {
   border-radius: 3px;
 }
 .lock {
-  background: var(--violet);
+  background: var(--violet-fill);
   opacity: 0.35;
 }
 .done {
-  background: var(--violet);
+  background: var(--violet-fill);
 }
 .end {
   text-align: right;
@@ -250,7 +255,7 @@ time {
   animation: breathe 1.2s ease-in-out infinite alternate;
 }
 .teams .ghost i {
-  margin: 29px 0 65px;
+  margin: 21px 0 63px;
 }
 @keyframes breathe {
   to {
@@ -258,6 +263,27 @@ time {
   }
 }
 @media (min-width: 45.0625em) {
+  .recent {
+    display: flex;
+    flex-direction: column;
+  }
+  /* 旁边的卡片更高时把行距放宽，不在底下空一块；每行有上限，只有一两行时不会撑得太开 */
+  .recent ul {
+    flex: 1;
+    display: grid;
+    grid-auto-rows: 1fr;
+    min-height: min-content;
+    max-height: var(--most);
+  }
+  .recent li {
+    display: grid;
+  }
+  .teams .line {
+    align-content: center;
+  }
+  .teams .none {
+    margin: auto;
+  }
   .orders {
     grid-area: orders;
   }

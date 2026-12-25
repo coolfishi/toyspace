@@ -20,7 +20,26 @@
   --warn-bg: #fcefcf;
   --danger: #b0301b;
   --danger-bg: #fbe3dd;
-  --ink-deep: #05071c;
+  /* 下面这些在深色外观下和正文、卡片颜色不是一回事，所以单独起名 */
+  --bar: #161a3a; /* 深底白字的大块：顶栏、页脚、拼团区、照片底 */
+  --pop: #161a3a; /* 浮在页面上的提示条 */
+  --stroke: #161a3a; /* 按钮和筛选的描边 */
+  --solid: #161a3a; /* 实心按钮、选中的筛选 */
+  --solid-press: #1f2170;
+  --solid-deep: #05071c;
+  --on-sticker: #161a3a; /* 贴纸黄、火影橙上的字 */
+  --violet-fill: #2d2f8c;
+  --violet-band: #2d2f8c;
+  --me: #161a3a;
+  --ok-fill: #17704b;
+  --danger-fill: #b0301b;
+  --hover: rgba(24, 24, 60, 0.08);
+  --veil: rgba(255, 255, 255, 0.94);
+  --poster: var(--sticker); /* 首页主视觉 */
+  --poster-title: currentColor;
+  --sunk: var(--plinth); /* 已满、已结束的团：退到后面去 */
+  --step: #161a3a;
+  --step-shade: #ffd92e;
   --shadow-box: 0 1px 0 rgba(22, 26, 58, 0.06), 0 14px 24px -14px rgba(22, 26, 58, 0.4);
 
   /* 标题：站酷庆科黄油体；数字与英文字标：Anton */
@@ -55,6 +74,67 @@
   --xray-h: var(--xray-max);
 
   color-scheme: light;
+}
+
+/* 深色外观：只管屏幕，打印照样是白纸黑字。用哪一种由 src/theme.ts 决定 */
+@media screen {
+  :root[data-theme='dark'] {
+    --paper: #10122a;
+    --card: #1a1d3a;
+    --plinth: #2b2f52;
+    --plinth-deep: #3b4070;
+    --line: #31355c;
+    --ink: #eceefa;
+    --graphite: #abb0cf;
+    --violet: #b4b7ff;
+    --violet-press: #d3d5ff;
+    --violet-mist: #2c3064;
+    --jjk: #5458d6;
+    --ok: #6fd3a5;
+    --ok-bg: #17392f;
+    --warn: #f2bd68;
+    --warn-bg: #3d3018;
+    --danger: #ff9f8c;
+    --danger-bg: #47222a;
+    --shadow-box: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 14px 24px -14px rgba(0, 0, 0, 0.7);
+    --bar: #080a1c;
+    --pop: #3a3f78;
+    --stroke: #7d83ab;
+    --solid: #5458d6;
+    --solid-press: #6468e2;
+    --solid-deep: #2f328c;
+    --violet-fill: #6468e2;
+    --violet-band: #2d2f8c;
+    --me: #3b4070;
+    --ok-fill: #1b7a53;
+    --danger-fill: #c03b25;
+    --hover: rgba(255, 255, 255, 0.08);
+    --veil: rgba(26, 29, 58, 0.96);
+    /* 整屏的黄在夜里刺眼：主视觉换成靛蓝底，黄留给标题 */
+    --poster: #1d2056;
+    --poster-dot: #3a3fa0;
+    --poster-title: var(--sticker);
+    --sunk: #15182f;
+    --step: var(--sticker);
+    --step-shade: #3b4070;
+    color-scheme: dark;
+  }
+
+  /* 圆底上的白勾、白杠：深色下圆是浅的，勾换成深的 */
+  :root[data-theme='dark'] svg circle + path[stroke='#fff'] {
+    stroke: #10122a;
+  }
+
+  /* 整块贴纸黄的提示：里面的字、座位、按钮都照浅色画 */
+  :root[data-theme='dark'] :is(.invite.open, .invite.mine, .invite.unpaid, .invite.unknown, .quick, .cheer) {
+    --card: #ffffff;
+    --ink: #161a3a;
+    --graphite: #565b76;
+    --violet: #2d2f8c;
+    --danger: #b0301b;
+    --stroke: #161a3a;
+    color: #161a3a;
+  }
 }
 
 *,
@@ -195,7 +275,7 @@ input {
   min-height: 48px;
   padding: 0 22px;
   border-radius: 12px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--stroke);
   font-weight: 900;
   font-size: var(--t-md);
   text-decoration: none;
@@ -217,20 +297,21 @@ input {
 }
 
 .btn-primary {
-  background: var(--ink);
+  border-color: var(--solid);
+  background: var(--solid);
   color: #fff;
-  box-shadow: 0 4px 0 var(--ink-deep);
+  box-shadow: 0 4px 0 var(--solid-deep);
 }
 
 @media (hover: hover) {
   .btn-primary:not(:disabled):hover {
-    background: var(--violet-press);
+    background: var(--solid-press);
   }
 }
 
 .btn-primary:not(:disabled):active {
   transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--ink-deep);
+  box-shadow: 0 1px 0 var(--solid-deep);
 }
 
 .btn-secondary {
@@ -241,11 +322,13 @@ input {
 @media (hover: hover) {
   .btn-secondary:not(:disabled):hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 
 .btn-secondary:not(:disabled):active {
   background: var(--sticker);
+  color: var(--on-sticker);
   transform: translateY(2px);
 }
 
@@ -301,6 +384,12 @@ input {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+  /* 一个接一个出场的：动画关了，等的那一下也要关，不然先空着再突然冒出来 */
+  .seat.on,
+  .hero-slot,
+  .confetti i {
+    animation-delay: 0s !important;
   }
 }
 
@@ -375,6 +464,10 @@ small {
     border-color: CanvasText !important;
     background: Highlight !important;
   }
+  /* 圆底上的白勾、白杠：圆会跟着文字变成白的，勾要换成底色才看得见 */
+  svg circle + path[stroke='#fff'] {
+    stroke: Canvas !important;
+  }
   svg.seat {
     stroke: CanvasText !important;
   }
@@ -395,7 +488,7 @@ small {
   /* 价格贴纸保留黄底墨字，本来就够清楚 */
   .sticker {
     forced-color-adjust: none;
-    color: var(--ink);
+    color: var(--on-sticker);
   }
 }
 
@@ -491,6 +584,7 @@ html {
     display: none;
   }
   .order,
+  .teams li,
   .box {
     break-inside: avoid;
   }
@@ -516,5 +610,55 @@ html {
   .box-back,
   .about-body > * {
     break-inside: avoid;
+  }
+}
+
+/* 盖在照片小样中间的说明：等了一秒多才出现，网络快的时候不闪 */
+.img-wait {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(5, 7, 28, 0.78);
+  color: #fff;
+  font-size: min(var(--t-sm), 20px);
+  transform: translate(-50%, -50%);
+}
+
+p.img-wait,
+span.img-wait {
+  pointer-events: none;
+  animation: img-wait 0.2s 1.2s both;
+}
+
+button.img-wait {
+  cursor: pointer;
+}
+
+.img-wait b {
+  color: var(--sticker);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.img-wait:focus-visible {
+  outline: 3px solid var(--sticker);
+  outline-offset: 2px;
+}
+
+@keyframes img-wait {
+  from {
+    opacity: 0;
   }
 }

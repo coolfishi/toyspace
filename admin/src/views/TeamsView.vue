@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { serverNow, useServerNow } from '@/serverClock'
+import { followOpen } from '@/revealRow'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
@@ -74,7 +76,7 @@ async function byOrder(orderId: string): Promise<Teams> {
 const { loading, error, load: fetchList } = useLoader(
   (): Promise<Teams> => isOrderId(keyword.value.trim()) ? byOrder(keyword.value.trim()) : api<Page<Team>>(`/teams?${new URLSearchParams({ page: String(page.value), pageSize: String(['0', 'timeout'].includes(status.value) ? MAX_PAGE : 20), status: status.value, keyword: keyword.value.trim() })}`),
   (d) => {
-    const list = status.value === '0' ? soonestFirst(d.list) : status.value === 'timeout' ? refundLeftFirst(d.list, Date.now()) : d.list
+    const list = status.value === '0' ? soonestFirst(d.list) : status.value === 'timeout' ? refundLeftFirst(d.list, serverNow()) : d.list
     data.value = { ...d, list }
     shownStatus.value = status.value
     shownKeyword.value = keyword.value.trim()
@@ -107,13 +109,15 @@ function search() {
   load()
 }
 
-async function toggle(teamId: string) {
+async function toggle(teamId: string, e?: Event) {
   if (expanded.value === teamId) {
     expanded.value = null
     return
   }
   expanded.value = teamId
-  if (!members.value[teamId]) await loadMembers(teamId)
+  const loaded = members.value[teamId] ? undefined : loadMembers(teamId)
+  if (e) void followOpen(e, loaded)
+  await loaded
 }
 
 async function loadMembers(teamId: string) {
@@ -126,14 +130,22 @@ async function loadMembers(teamId: string) {
 }
 
 // 剩余时间半分钟走一次，不用刷新页面
-const now = ref(Date.now())
-const ticker = window.setInterval(() => (now.value = Date.now()), 30_000)
-onBeforeUnmount(() => window.clearInterval(ticker))
+const now = useServerNow()
 const view = (t: Team) => teamView(t, now.value)
+/** 不用再管的：成团了、退完了 */
+const settled = (t: Team) => !view(t).remain && !view(t).alert
+/** 占了名额没付款的，只在还能付的时候才算数 */
+const progressText = (t: Team) => `${t.complete_count} 人付款，${view(t).remain ? `${t.lock_count} 人占了名额，` : ''}要 ${t.target_count} 人`
 
 const soonCount = computed(() => data.value?.list.filter((t) => view(t).soon).length ?? 0)
 const refundLeft = computed(() => data.value?.list.filter((t) => isRefundLeft(t, now.value)).length ?? 0)
 const partial = computed(() => !!data.value && data.value.total > data.value.list.length)
+
+/** 在“全部”里点提醒，直接看那一类 */
+function only(value: string) {
+  status.value = value
+  search()
+}
 
 /** 搜的东西可能在别的状态里 */
 function searchAll() {
@@ -190,29 +202,37 @@ useQueryChange(() => {
   </StateNote>
   <template v-else-if="data">
     <p v-if="shownStatus === '0' && data.list.length > 1" class="order-note">
-      {{ partial ? '这一页里先到期的排前面' : '先到期的排前面' }}<template v-if="soonCount">，<b>{{ soonCount }} 个半小时内到期</b></template>
+      {{ partial ? '这一页里先到期的排前面' : '先到期的排前面' }}<template v-if="soonCount">，<b>{{ soonCount }} 个队伍 30 分钟内到期</b></template>
     </p>
     <p v-else-if="shownStatus === 'timeout'" class="order-note">
       <template v-if="refundLeft"><b class="wait">{{ partial ? '这一页里有 ' : '' }}{{ refundLeft }} 个队伍的钱还没退完</b>{{ data.list.length > refundLeft ? '，排在最前面' : '' }}</template>
       <template v-else>{{ partial ? '这一页里的' : '' }}付过的钱都退完了</template>
+    </p>
+    <!-- “全部”按最新的排，要留意的散在里面：先说有几个，点了直接看 -->
+    <p v-else-if="!shownStatus && !shownKeyword && (soonCount || refundLeft)" class="order-note look">
+      <span>{{ partial ? '这一页里' : '要留意' }}</span>
+      <button v-if="soonCount" type="button" class="soon" @click="only('0')">{{ soonCount }} 个队伍 30 分钟内到期</button>
+      <button v-if="refundLeft" type="button" class="wait" @click="only('timeout')">{{ refundLeft }} 个队伍等退款</button>
     </p>
     <p v-if="data.via" class="order-note">订单 <span class="num">{{ data.via.orderId }}</span> 在这个队伍里</p>
     <!-- 手机：一队一行，点开看成员 -->
     <div v-if="phone" class="feed" :aria-busy="loading">
       <ul>
         <li v-for="t in data.list" :key="t.team_id">
-          <button type="button" class="feed-row foldable" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+          <button type="button" class="feed-row foldable" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id, $event)">
             <strong class="feed-title">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</strong>
             <Badge class="feed-end" :tone="view(t).tone" :label="view(t).label" />
-            <span class="feed-line">
-              <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
-                <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+            <!-- 还在拼的、钱没退完的才画进度；了结的收成两行，要处理的更显眼 -->
+            <span v-if="!settled(t)" class="feed-line">
+              <span class="progress" role="img" :aria-label="progressText(t)">
+                <span v-if="view(t).remain" class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                 <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
               </span>
               <span aria-hidden="true"><b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款</span>
               <span v-if="view(t).note" class="note" :class="{ alert: view(t).alert }">{{ view(t).note }}</span>
             </span>
-            <span class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
+            <span v-if="settled(t)" class="feed-meta num">{{ t.team_id }}<span>{{ view(t).note || `${t.complete_count}/${t.target_count} 人付款` }}</span><span>{{ fmtShortTime(t.valid_end_time).split(' ')[0] }} 截止</span></span>
+            <span v-else class="feed-meta num">{{ t.team_id }}<span v-if="view(t).remain" class="remain" :class="{ soon: view(t).soon }">剩 {{ view(t).remain }}</span><span v-else>{{ fmtShortTime(t.valid_end_time) }} 截止</span></span>
           </button>
           <div v-if="expanded === t.team_id" class="feed-detail">
             <TeamDetail :team="t" :now="now" :rows="members[t.team_id]" :order="data.via?.orderId" :error="memberError[t.team_id]" @retry="loadMembers(t.team_id)" />
@@ -235,15 +255,15 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
-            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id, $event))">
               <td class="name">
                 <b>{{ t.activity_name ?? '—' }}</b> <span class="muted num">#{{ t.activity_id }}</span>
                 <small class="num"><CopyId :value="t.team_id" name="队伍号" /></small>
               </td>
               <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
               <td>
-                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
-                  <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                <span class="progress" role="img" :aria-label="progressText(t)">
+                  <span v-if="view(t).remain" class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
                 <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b>
@@ -256,7 +276,7 @@ useQueryChange(() => {
                 <small>{{ fmtShortTime(t.valid_end_time) }} 截止</small>
               </td>
               <td>
-                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id, $event)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
                 </button>
               </td>
@@ -286,13 +306,13 @@ useQueryChange(() => {
         </thead>
         <tbody>
           <template v-for="t in data.list" :key="t.team_id">
-            <tr class="go" @click="onRow($event, () => toggle(t.team_id))">
+            <tr class="go" @click="onRow($event, () => toggle(t.team_id, $event))">
               <td class="num"><CopyId :value="t.team_id" name="队伍号" /></td>
               <td class="long">{{ t.activity_name ?? '—' }} <span class="muted num">#{{ t.activity_id }}</span></td>
               <td><Badge :tone="view(t).tone" :label="view(t).label" /></td>
               <td>
-                <span class="progress" role="img" :aria-label="`已付款 ${t.complete_count}，已锁单 ${t.lock_count}，目标 ${t.target_count}`">
-                  <span class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
+                <span class="progress" role="img" :aria-label="progressText(t)">
+                  <span v-if="view(t).remain" class="bar lock" :style="{ width: `${(t.lock_count / t.target_count) * 100}%` }" />
                   <span class="bar paid" :style="{ width: `${(t.complete_count / t.target_count) * 100}%` }" />
                 </span>
                 <b class="num">{{ t.complete_count }}/{{ t.target_count }}</b> 人付款
@@ -308,7 +328,7 @@ useQueryChange(() => {
                 <span v-else class="muted">{{ fmtShortTime(t.valid_end_time) }}</span>
               </td>
               <td>
-                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id)">
+                <button type="button" class="btn btn-link" :aria-expanded="expanded === t.team_id" @click="toggle(t.team_id, $event)">
                   {{ expanded === t.team_id ? '收起' : '成员' }}
                 </button>
               </td>
@@ -341,6 +361,34 @@ useQueryChange(() => {
 .order-note b.wait {
   color: var(--warn);
 }
+.look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.look button {
+  position: relative;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--warn-bg);
+  color: var(--warn);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+/* 看着不高，手指点的范围够 44 */
+.look button::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.look .soon {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
 .progress {
   position: relative;
   display: inline-block;
@@ -363,10 +411,10 @@ useQueryChange(() => {
   border-radius: inherit;
 }
 .bar.lock {
-  background: #a9ace0;
+  background: var(--violet-soft);
 }
 .bar.paid {
-  background: var(--violet);
+  background: var(--violet-fill);
 }
 .note {
   margin-left: auto;
@@ -391,5 +439,21 @@ useQueryChange(() => {
 }
 .mid .detail > td {
   padding: 4px 6px 12px;
+}
+/* 字号调得很大：人数和说明各占一行，不挤成一竖条 */
+@media (max-width: 19.9em) {
+  .feed .feed-line {
+    flex-wrap: wrap;
+  }
+  .feed .progress {
+    flex: 1 0 64px;
+  }
+  .feed-line > span:not(.progress) {
+    white-space: nowrap;
+  }
+  .feed .note {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
 }
 </style>

@@ -13,7 +13,8 @@ export const teamStatus: Record<string, { label: string; tone: Tone }> = {
   0: { label: '拼团中', tone: 'violet' },
   timeout: { label: '已超时', tone: 'muted' },
   1: { label: '已成团', tone: 'ok' },
-  2: { label: '已失败', tone: 'danger' },
+  // 后端叫“失败”：成了团，后来成员一个个都退了单。已经了结，不用红色
+  2: { label: '全部退单', tone: 'muted' },
   3: { label: '已成团（含退单）', tone: 'ok' },
 }
 
@@ -63,6 +64,10 @@ export function teamView(t: TeamLike, now: number) {
   if (key === 'timeout' && t.complete_count > 0) {
     return { ...base, tone: 'warn' as Tone, note: `${t.complete_count} 人等退款`, alert: true, remain: '', soon: false }
   }
+  if (key === 'timeout') return { ...base, note: '没有要退的钱', alert: false, remain: '', soon: false }
+  // 成团后每退一人，付款人数减一
+  const gone = t.target_count - t.complete_count
+  if (key === '3' && gone > 0) return { ...base, note: `${gone} 人退了单`, alert: false, remain: '', soon: false }
   return { ...base, note: '', alert: false, remain: '', soon: false }
 }
 
@@ -86,7 +91,7 @@ export function teamReply(t: TeamLike, now: number, own?: number): string {
     return `你的团到 ${at} 没有凑齐 ${t.target_count} 人，自动退款比平时慢。可以打开“我的订单”，在这笔订单上点“申请退单”，钱会原路退回。`
   if (Number(t.status) === 0) return `你的团到 ${at} 没有凑齐 ${t.target_count} 人，${t.complete_count ? '系统会自动退款，钱原路退回' : '付过的钱已经原路退款'}。`
   if (Number(t.status) === 1 || Number(t.status) === 3) return `你的团已经凑齐 ${t.target_count} 人，拼团成功，等待发货。`
-  return '你的团没有拼成，付过的钱会原路退回。'
+  return '你的团拼成过，后来成员都退了单，付过的钱会原路退回。'
 }
 
 /** 还有空位、没到期的团：跟在回话后面的邀请链接，和商城“邀请朋友”给的是同一个地址 */

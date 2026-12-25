@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { serverNow } from '@/utils/serverClock'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -23,15 +24,18 @@ import { api, errorMessage, isApiError } from '@/services'
 import { ACTIVITY_CLOSED, UNCLEAR } from '@/services/http'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
+import { appConfig } from '@/config/env'
 import { recall, remember, rememberPrice } from '@/utils/pageCache'
-import type { ActiveTeam, MarketInfo, PurchaseRequest, PurchaseType, Team } from '@/types'
+import type { ActiveTeam, MarketInfo, Order, PurchaseRequest, PurchaseType, Team } from '@/types'
 import { code39 } from '@/utils/code39'
 import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } from '@/utils/format'
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { maskUserId } from '@/services/demo/demoApi'
-import { invitedTeamId } from '@/utils/invite'
-import { joinedTeams, within } from '@/utils/myTeams'
-import { addPublicTeams, foldTeams, isJoinable, mergeTeams, rankTeams } from '@/utils/teamList'
+import { invitedTeamId, isCutTeamId } from '@/utils/invite'
+import { useJoinedTeam } from '@/composables/useJoinedTeam'
+import { joinedTeams, knownOrders, recentOrders, unpaidOf, within } from '@/utils/myTeams'
+import { payDeadline } from '@/utils/payDeadline'
+import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
 
 const props = defineProps<{ goodsId: string }>()
@@ -164,9 +168,38 @@ const wantedTeam = computed(() => {
   if (!wantedId.value) return undefined
   return (market.value?.teams ?? publicTeams.value ?? []).find((t) => t.teamId === wantedId.value)
 })
+/** 自己正在等人的团：这一页最该做的是喊朋友来，不是再开一个。想看的那个优先 */
+const ownTeam = computed(() => {
+  if (state.value !== 'ready') return undefined
+  const waiting = (market.value?.teams ?? []).filter((t) => t.isMine && t.validEndTime > now.value && t.lockCount < t.targetCount)
+  return waiting.find((t) => t.teamId === wantedId.value) ?? waiting[0]
+})
+const inviteMore = (t: Team) => invite(props.goodsId, t.teamId, { ...t, price: market.value?.payPrice })
+
+/** 这件商品下了单还没付款、还来得及付的：主按钮是去付款，免得以为没买成又下一单 */
+const myOrders = ref<Order[]>(knownOrders(session.user))
+async function loadMyOrders(fresh = false) {
+  const who = session.user?.userId
+  const got = await recentOrders(session.user, fresh)
+  // 查不到就沿用原来的
+  if (got && who === session.user?.userId) myOrders.value = got
+}
+const unpaid = computed(() => {
+  if (state.value !== 'ready') return undefined
+  const list = unpaidOf(myOrders.value.filter((o) => o.productId === props.goodsId), appConfig.payTimeoutMinutes, now.value)
+  return list.find((o) => o.team?.teamId === wantedId.value) ?? list[0]
+})
+const payMinutes = computed(() => (unpaid.value && payDeadline(unpaid.value, appConfig.payTimeoutMinutes, now.value)?.minutes) || 0)
+const unpaidTeam = computed(() => unpaid.value?.team?.teamId)
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
 const inviteState = computed(() => {
-  if (!wantedId.value || wantedTeam.value?.isMine || joinedId.value === wantedId.value) return null
+  if (!wantedId.value) return null
+  if (unpaidTeam.value === wantedId.value) return invitedId.value ? 'unpaid' : null
+  // 点开的是自己已经在的团：说清楚，不让人再下一单
+  if (wantedTeam.value?.isMine) return invitedId.value && ownTeam.value?.teamId === wantedId.value ? 'mine' : null
+  if (joinedId.value === wantedId.value) return null
+  // 队伍号不全，查了也查不到，不用等
+  if (isCutTeamId(invitedId.value)) return purchasability.value.ok ? 'gone' : null
   // 没加载出来也要让人知道是朋友喊来的
   if (state.value === 'error') return invitedId.value ? 'unknown' : null
   if (state.value !== 'ready' && state.value !== 'login') return null
@@ -180,9 +213,10 @@ const inviteState = computed(() => {
 const inviteLoading = computed(
   () =>
     !!invitedId.value &&
+    !isCutTeamId(invitedId.value) &&
     purchasability.value.ok &&
     joinedId.value !== invitedId.value &&
-    (state.value === 'loading' || state.value === 'idle' || (state.value === 'login' && !wantedTeam.value && publicLoad.value === 'loading')),
+    (checkingMine.value || state.value === 'loading' || state.value === 'idle' || (state.value === 'login' && !wantedTeam.value && publicLoad.value === 'loading')),
 )
 
 /** 朋友的团能加入时，它就是这一页的主按钮；自己开团和单买退到次要位置 */
@@ -199,6 +233,7 @@ function loginThenJoin() {
 /** 朋友的团进不去了：查得到就说清是满员还是结束，查不到才说可能 */
 const inviteGone = computed(() => {
   const t = wantedTeam.value
+  if (isCutTeamId(invitedId.value)) return { head: '邀请链接没复制全', why: '让朋友重发一次吧。' }
   if (!t) return { head: '没找到朋友的拼团', why: '可能满员或结束了。' }
   return t.validEndTime <= now.value ? { head: '朋友的团已经结束了', why: '' } : { head: '朋友的团已经满员了', why: '' }
 })
@@ -262,7 +297,7 @@ async function loadPublicTeams(quiet = false) {
     // 列表取满了却没有这件商品，不能断定没人开团
     if (!mine.length && all.length >= PUBLIC_LIMIT) publicTeams.value = null
     // 正在看的留在原位，只换人数
-    else if (quiet && publicTeams.value?.length) publicTeams.value = mergeTeams(publicTeams.value, mine, { teams: mine, complete: all.length < PUBLIC_LIMIT }) as ActiveTeam[]
+    else if (quiet && publicTeams.value?.length) publicTeams.value = mergeTeams(publicTeams.value, mine, { teams: mine, complete: all.length < PUBLIC_LIMIT }, null, undefined, watchingTeams()) as ActiveTeam[]
     else publicTeams.value = rankTeams(mine, wantedId.value)
   }
   if (!quiet) {
@@ -311,7 +346,7 @@ async function refreshMarket() {
       if (all) open = { teams: all.filter((t) => t.productId === id && t.activityId === info.activityId), complete: all.length < PUBLIC_LIMIT }
     }
     if (id !== props.goodsId) return
-    const teams = mergeTeams(before, info.teams, open, checkoutOpen.value ? pending.value?.teamId : null)
+    const teams = mergeTeams(before, info.teams, open, checkoutOpen.value ? pending.value?.teamId : null, undefined, watchingTeams())
     const wanted = teams.some((t) => t.teamId === wantedId.value) ? undefined : open?.teams.find((t) => t.teamId === wantedId.value)
     market.value = { ...info, teams: invitedFirst(wanted ? [wanted, ...teams] : teams) }
   } catch (e) {
@@ -329,9 +364,9 @@ watch(
   () => market.value?.teams,
   (teams) => {
     clearTimeout(deadline)
-    const ends = (teams ?? []).map((t) => t.validEndTime).filter((t) => t > Date.now())
+    const ends = (teams ?? []).map((t) => t.validEndTime).filter((t) => t > serverNow())
     if (!ends.length) return
-    const wait = Math.min(...ends) - Date.now() + 1000
+    const wait = Math.min(...ends) - serverNow() + 1000
     // 一天以后的事不用等，回到页面时会刷新
     if (wait < 86_400_000) deadline = setTimeout(() => refreshMarket(), wait)
   },
@@ -349,12 +384,21 @@ async function refreshCounts() {
   const mine = all.filter((t) => t.productId === id && t.activityId === activityId)
   // 原来没有团，现在有人开了
   if (!teams.length) return mine.length ? refreshMarket() : undefined
-  const next = mergeTeams(teams, [], { teams: mine, complete: all.length < PUBLIC_LIMIT }, checkoutOpen.value ? pending.value?.teamId : null)
+  const next = mergeTeams(teams, [], { teams: mine, complete: all.length < PUBLIC_LIMIT }, checkoutOpen.value ? pending.value?.teamId : null, undefined, watchingTeams())
   market.value = { ...market.value, teams: next }
 }
 
 // 拼团列表在屏幕里时每半分钟更新一次；开着透视时不查，免得刷掉正在看的记录
 const teamsSection = ref<HTMLElement | null>(null)
+let teamsInView = false
+/** 正看着列表；切到后台不算 */
+const watchingTeams = () => teamsInView && !document.hidden
+/** 往上滑走了：满员、到期的留着没用，收掉；朋友喊来的那个和自己的留着 */
+function dropGone() {
+  const keep = (t: Team) => t.isMine || t.teamId === wantedId.value || t.teamId === pending.value?.teamId || isJoinable(t)
+  if (market.value?.teams.some((t) => !keep(t))) market.value = { ...market.value, teams: market.value.teams.filter(keep) }
+  if (publicTeams.value?.some((t) => !keep(t))) publicTeams.value = publicTeams.value.filter(keep)
+}
 const countsWatcher = usePolling(async () => {
   if (!document.hidden && !xrayEnabled.value) await refreshCounts()
   return false
@@ -366,12 +410,47 @@ watch(
     teamsSeen?.disconnect()
     countsWatcher.stop()
     if (!el || typeof IntersectionObserver === 'undefined') return
-    teamsSeen = new IntersectionObserver(([e]) => (e.isIntersecting ? countsWatcher.start() : countsWatcher.stop()))
+    teamsSeen = new IntersectionObserver(([e]) => {
+      teamsInView = e.isIntersecting
+      if (teamsInView) countsWatcher.start()
+      else {
+        countsWatcher.stop()
+        // 往下滑过去的先不收：上面少几行，正在看的内容会跳
+        if (e.boundingClientRect.top > 0) dropGone()
+      }
+    })
     teamsSeen.observe(el)
   },
   { flush: 'post' },
 )
 onBeforeUnmount(() => teamsSeen?.disconnect())
+
+// 手机上拼团列表在第二屏：还没滚到时，先在购买栏上面露出最快能成的那个团
+const teamsAhead = ref(false)
+let aheadWatcher: IntersectionObserver | undefined
+watch(
+  teamsSection,
+  (el) => {
+    aheadWatcher?.disconnect()
+    teamsAhead.value = false
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    // 底下让出购买栏和这一条的高度，标题真的露出来了才收；上面不设边，滚过去了也算看过，从页底一下跳回来照样会触发
+    aheadWatcher = new IntersectionObserver(([e]) => (teamsAhead.value = !e.isIntersecting), { rootMargin: '99999px 0px -150px' })
+    aheadWatcher.observe(el)
+  },
+  { flush: 'post' },
+)
+onBeforeUnmount(() => aheadWatcher?.disconnect())
+/** 有朋友的团要进、自己已经在拼时不提；首页点过来的那个优先 */
+const quickTeam = computed(() => {
+  if (!teamsAhead.value || invitedId.value || unpaid.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
+  if (allTeams.value.some((t) => t.isMine && t.validEndTime > now.value)) return undefined
+  return nextBest(allTeams.value, new Set(), quickId.value ?? wantedId.value, now.value)
+})
+/** 露出来的还能加入就不换，免得手指要点时变成别的 */
+const quickId = ref<string | null>(null)
+watch(quickTeam, (t) => t && (quickId.value = t.teamId))
+watch(() => props.goodsId, () => (quickId.value = null))
 
 function onUnauthorized() {
   session.logout()
@@ -445,20 +524,36 @@ function switchToSingle() {
   pending.value = { productId: pending.value.productId, type: 'single', activityId: market.value.activityId, teamId: undefined }
 }
 
+function onCheckoutClose() {
+  checkoutOpen.value = false
+  // 可能下了单没付款：主按钮马上换成去付款
+  loadMyOrders(true)
+}
+
 function onCheckoutChanged() {
   // 已经加入朋友的团，邀请条用不上了；团满后也不会误报“没找到”
   if (pending.value?.teamId && pending.value.teamId === wantedId.value) joinedId.value = pending.value.teamId
   refreshMarket()
 }
 
+/** 朋友的团加不进去：可能是自己早就在里面 */
+const cannotJoin = computed(() => inviteState.value === 'gone' && state.value === 'ready' && !isCutTeamId(invitedId.value))
+const { checking: checkingMine, joined } = useJoinedTeam(() => session.user, invitedId, cannotJoin, myOrders, now)
+/** 已经在里面的，再开一团不是这一页最该做的事 */
+const staying = computed(() => !!joined.value?.going)
+
 watch([() => props.goodsId, wantedId], loadMarket, { immediate: true })
+watch([() => props.goodsId, () => session.user?.userId], () => loadMyOrders(), { immediate: true })
 useBackOnline(() => {
   if (state.value === 'error') loadMarket()
   else if (outdated.value && state.value === 'ready') updateSeen(props.goodsId)
 })
 useFreshOnReturn(() => {
-  if (state.value === 'ready') refreshMarket()
-  else if (state.value === 'login') loadPublicTeams(true)
+  if (state.value === 'ready') {
+    refreshMarket()
+    // 可能在别的窗口付完了
+    loadMyOrders(!!unpaid.value)
+  } else if (state.value === 'login') loadPublicTeams(true)
 })
 useFreshOnReturn(() => state.value === 'error' && !retryCooldown.value && loadMarket(), RETRY_AWAY_MS)
 watch(
@@ -517,6 +612,14 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <span class="when">稍等一下</span>
       </p>
     </div>
+    <div v-else-if="joined" class="invite" :class="joined.going ? 'mine' : 'gone back'" role="status">
+      <p>
+        <span class="from">{{ joined.from }}</span>
+        <strong>{{ joined.head }}</strong>
+        <span class="when">{{ joined.why }}</span>
+      </p>
+      <RouterLink to="/orders" class="btn btn-small stay" :class="joined.going ? 'btn-primary' : 'btn-secondary'">看订单</RouterLink>
+    </div>
     <div v-else-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
       <p v-if="inviteState === 'open' && wantedTeam">
         <span class="from">朋友喊你来拼团<template v-if="saving > 0">，<b>省 ¥{{ formatPrice(saving) }}</b></template></span>
@@ -524,6 +627,18 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <span class="when">
           <span>{{ wantedTeam.ownerLabel }} 的团</span>
           <span :class="{ soon: endsSoon(wantedTeam.validEndTime - now) }">{{ endsSoon(wantedTeam.validEndTime - now) ? '快结束' : '剩余' }} <time class="num">{{ formatCountdown(wantedTeam.validEndTime - now) }}</time></span>
+        </span>
+      </p>
+      <p v-else-if="inviteState === 'unpaid'">
+        <span class="from">这个团给你留了位置</span>
+        <strong>还没付款</strong>
+        <span class="when"><span :class="{ soon: payMinutes <= 5 }">{{ payMinutes }} 分钟内付款，超时位置会让出来</span></span>
+      </p>
+      <p v-else-if="inviteState === 'mine' && ownTeam">
+        <span class="from">你已经在这个团里了</span>
+        <strong>还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人</strong>
+        <span class="when">
+          <span :class="{ soon: endsSoon(ownTeam.validEndTime - now) }">{{ endsSoon(ownTeam.validEndTime - now) ? '快结束' : '剩余' }} <time class="num">{{ formatCountdown(ownTeam.validEndTime - now) }}</time></span>
         </span>
       </p>
       <p v-else-if="inviteState === 'unknown'">
@@ -536,7 +651,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </p>
       <!-- 五人以内画座位，一眼看到自己补哪个位置 -->
       <SeatRow v-if="inviteTeam && inviteTeam.targetCount <= 5" class="invite-seats" :class="{ many: inviteTeam.targetCount > 3 }" :total="inviteTeam.targetCount" :filled="inviteTeam.lockCount" :you="inviteTeam.lockCount + 1" />
-      <button v-if="inviteState === 'gone' && otherTeams" type="button" class="btn btn-secondary btn-small see-teams" @click="seeTeams">看别的团</button>
+      <SeatRow v-if="inviteState === 'mine' && ownTeam && ownTeam.targetCount <= 5" class="invite-seats" :class="{ many: ownTeam.targetCount > 3 }" :total="ownTeam.targetCount" :filled="ownTeam.lockCount" />
+      <RouterLink v-if="inviteState === 'unpaid'" to="/orders" class="btn btn-primary btn-small">去付款</RouterLink>
+      <button v-if="inviteState === 'mine' && ownTeam" type="button" class="btn btn-primary btn-small" @click="inviteMore(ownTeam)">邀请朋友</button>
+      <button v-if="inviteState === 'gone' && otherTeams" type="button" class="btn btn-secondary btn-small stay" @click="seeTeams">看别的团</button>
       <button
         v-if="inviteState === 'open'"
         type="button"
@@ -561,9 +679,9 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
       <div class="info">
       <section ref="buySection" class="buy" aria-labelledby="product-name">
-        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span></p>
+        <p class="kicker"><span class="series-tag" :class="product.category">{{ categoryName(product.category) }}</span><span v-if="linePrefix" class="line-name num" aria-hidden="true">{{ linePrefix }}</span></p>
         <h1 id="product-name">
-          <span v-if="linePrefix" class="line-name num">{{ linePrefix }}</span>
+          <span v-if="linePrefix" class="visually-hidden">{{ linePrefix }}</span>
           {{ characterName(product) }}
         </h1>
         <p class="tagline"><span v-for="part in product.tagline.match(/[^，]+，?/g)" :key="part">{{ part }}</span></p>
@@ -588,9 +706,15 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <div v-else-if="state === 'loading' || state === 'idle'" class="ghost" role="status">
           <span class="visually-hidden">正在加载价格</span>
           <SlowNote />
-          <div class="price-box" aria-hidden="true"><i class="g-price" /><i class="g-sub" /><i class="g-rule" /></div>
-          <p class="stats" aria-hidden="true"><i class="g-stats" /></p>
-          <div class="actions" aria-hidden="true"><i class="g-btn" /><i class="g-btn" /></div>
+          <!-- 用同样的字占位，只是看不见：字号调大、窄屏折行时也和加载后一样高 -->
+          <div class="price-box" aria-hidden="true">
+            <div class="price-main"><span class="price-label g-text">拼团价</span><PriceTag :value="169" size="lg" class="g-text" /></div>
+            <p class="price-sub"><span class="g-text">单买 <PriceTag :value="199" size="sm" /></span><span class="save g-text">拼团省 ¥30</span></p>
+            <p class="rule"><span class="g-text">3 人成团，到期没凑齐原路退款。</span></p>
+            <SeatRow class="price-seats g-seats" :total="3" :filled="0" />
+          </div>
+          <div class="actions" aria-hidden="true"><span class="btn g-btn">单独购买 ¥199</span><span class="btn g-btn">发起拼团 ¥169</span></div>
+          <p class="xray-line" aria-hidden="true" />
         </div>
 
         <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '这件暂时没有在卖，价格也查不到。先看看别的手办吧。'">
@@ -632,22 +756,21 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             </p>
             <p class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
-            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="inviteTeam ? inviteTeam.lockCount : 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
+            <SeatRow v-if="targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(inviteTeam ?? ownTeam)?.lockCount ?? 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
-          <p class="stats">
-            <template v-if="market.stats.teamCount">已开团 {{ groupDigits(market.stats.teamCount) }} 个，参团 {{ groupDigits(market.stats.userCount) }} 人</template>
-            <template v-else>来当这件手办的第一个团长。</template>
-            <span v-if="!isLive" class="demo-tag">演示数据</span>
-          </p>
-          <div class="actions" :class="{ invited: inviteTeam }">
+          <div class="actions" :class="{ invited: inviteTeam || unpaid || ownTeam }">
             <button v-if="inviteTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
               加入朋友的团 ¥{{ formatPrice(market.payPrice) }}
+            </button>
+            <RouterLink v-else-if="unpaid" to="/orders" class="btn btn-primary join">去付款，还剩 {{ payMinutes }} 分钟</RouterLink>
+            <button v-else-if="ownTeam" type="button" class="btn btn-primary join" @click="inviteMore(ownTeam)">
+              邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人
             </button>
             <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
               单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
-            <button type="button" class="btn" :class="inviteTeam ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
-              发起拼团 ¥{{ formatPrice(market.payPrice) }}
+            <button type="button" class="btn" :class="inviteTeam || unpaid || ownTeam || staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
+              {{ ownTeam || unpaidTeam || staying ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
             </button>
           </div>
           <p class="xray-line">
@@ -660,6 +783,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </section>
 
       <section id="teams" ref="teamsSection" class="team-block" aria-labelledby="teams-title">
+          <div class="team-head">
           <h2 id="teams-title">
             正在拼团
             <XrayNote
@@ -667,6 +791,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
               text="参团时拼团服务用 Redis 原子自增抢占队伍名额，超过目标人数直接失败，避免高并发下超卖；退单后通过恢复键把名额补回来。"
             />
           </h2>
+          <p v-if="state === 'ready' && market?.stats.teamCount" class="stats">
+            已开团 {{ groupDigits(market.stats.teamCount) }} 个，参团 {{ groupDigits(market.stats.userCount) }} 人
+            <span v-if="!isLive" class="demo-tag">演示数据</span>
+          </p>
+          <p v-else-if="state === 'loading' || state === 'idle'" class="stats ghost" aria-hidden="true"><span class="g-text">已开团 12 个，参团 31 人</span></p>
+          </div>
           <!-- 从首页点进来会直接滚到这里，提示就放在这里 -->
           <p v-if="inviteState === 'gone' && !invitedId" class="pick-gone" role="status">你选的团可能已经满员或结束了，看看别的团，或者自己发起一个。</p>
           <template v-if="state === 'ready' && market">
@@ -676,9 +806,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
                 :key="t.teamId"
                 :team="t"
                 :busy="checkoutOpen"
+                :pay-minutes="t.teamId === unpaidTeam ? payMinutes : undefined"
                 :tag="t.teamId === wantedId && !t.isMine ? wantedLabel : undefined"
                 @join="startPurchase('join', $event)"
-                @invite="invite(product.id, $event.teamId, { ...$event, price: market?.payPrice })"
+                @invite="inviteMore($event)"
               />
             </ul>
             <p v-else class="empty-teams">还没有人开团。发起拼团后，把邀请链接发给朋友一起拼。</p>
@@ -741,6 +872,11 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
     <!-- 购买栏：手机固定在底部；电脑上滚过价格后出现在顶栏下面 -->
     <div v-if="purchasability.ok" class="buy-bar" :class="{ passed: buyPassed }" role="region" aria-label="购买">
+      <button v-if="quickTeam && !xrayEnabled" type="button" class="quick" :disabled="checkoutOpen" @click="startPurchase('join', quickTeam)">
+        <span class="quick-left">{{ quickTeam.teamId === wantedId ? '你选的团' : '' }}还差 <b>{{ quickTeam.targetCount - quickTeam.lockCount }}</b> 人{{ quickTeam.teamId === wantedId ? '' : '就成团' }}</span>
+        <time class="num" :class="{ soon: endsSoon(quickTeam.validEndTime - now) }">{{ formatCountdown(quickTeam.validEndTime - now) }}</time>
+        <span class="quick-go">去参团</span>
+      </button>
       <div class="bar-goods">
         <img :src="product.images[0].src" :style="{ backgroundImage: product.images[0].preview }" alt="" width="40" height="48" />
         <p>
@@ -750,12 +886,14 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </div>
       <button v-if="loginToJoin" type="button" class="btn btn-primary" @click="loginThenJoin">登录后加入朋友的团</button>
       <button v-else-if="inviteTeam && market" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">加入朋友的团 ¥{{ formatPrice(market.payPrice) }}</button>
+      <RouterLink v-else-if="unpaid" to="/orders" class="btn btn-primary">去付款，还剩 {{ payMinutes }} 分钟</RouterLink>
+      <button v-else-if="ownTeam" type="button" class="btn btn-primary" @click="inviteMore(ownTeam)">邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人</button>
       <template v-else-if="state === 'ready' && market">
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ formatPrice(market.originalPrice) }}
         </button>
-        <button type="button" class="btn btn-primary" @click="startPurchase('open')">
-          发起拼团 ¥{{ formatPrice(market.payPrice) }}
+        <button type="button" class="btn" :class="staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
+          {{ staying ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
         </button>
       </template>
       <RouterLink
@@ -787,8 +925,9 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       :request="pending"
       :missed-team="missedTeam"
       :user="session.user"
-      @close="checkoutOpen = false"
+      @close="onCheckoutClose"
       @changed="onCheckoutChanged"
+      @placed="loadMyOrders(true)"
       @stale="refreshMarket"
       @open-own="openOwnTeam"
       @join-other="joinOtherTeam"
@@ -856,6 +995,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 }
 
 .invite.open,
+.invite.mine,
+.invite.unpaid,
 .invite.unknown {
   background: var(--sticker);
 }
@@ -874,7 +1015,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   font-size: var(--t-sm);
 }
 
-.invite.open strong {
+.invite.open strong,
+.invite.mine strong,
+.invite.unpaid strong,
+.invite.back strong {
   font-size: 1.25rem;
   line-height: 1.35;
 }
@@ -986,7 +1130,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 /* 左侧大手办盒 */
 .box {
   --series: var(--naruto);
-  --series-fg: var(--ink);
+  --series-fg: var(--on-sticker);
   border-radius: 12px;
   background: var(--card);
   box-shadow: var(--shadow-box);
@@ -1028,6 +1172,13 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   flex: none;
 }
 
+/* 只剩一两个字母就不如不写 */
+@media (max-width: 14em) {
+  .box-top .num + span {
+    display: none;
+  }
+}
+
 .box-gallery {
   padding: 12px 12px 16px;
 }
@@ -1045,7 +1196,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   padding: 2px 10px;
   border-radius: 6px;
   background: var(--naruto);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
 }
 
@@ -1061,9 +1212,8 @@ h1 {
 }
 
 .line-name {
-  display: block;
   font-family: var(--font-line);
-  margin-bottom: 6px;
+  line-height: 1.2;
   font-size: 1.25rem;
   letter-spacing: 0.05em;
   color: var(--graphite);
@@ -1150,45 +1300,30 @@ h1 {
   position: relative;
 }
 
-.ghost i {
-  display: block;
+.ghost .g-text,
+.ghost .g-btn {
   border-radius: 6px;
   background: var(--plinth);
+  color: transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  user-select: none;
   animation: breathe 1.4s ease-in-out infinite alternate;
 }
 
-.ghost .g-price {
-  width: 150px;
-  /* 跟价格的字号（PriceTag 的 lg）一起变 */
-  height: calc(clamp(2.75rem, 5.4vw, 3.75rem) * 0.92);
-  margin-block: 6px 8px;
-}
-
-.ghost .g-sub {
-  width: 170px;
-  height: 14px;
-  margin-top: 16px;
-}
-
-.ghost .g-rule {
-  width: 230px;
-  max-width: 100%;
-  height: 14px;
-  margin-block: 20px 6px;
-}
-
-.ghost .g-stats {
-  display: inline-block;
-  width: 130px;
-  height: 14px;
-  vertical-align: middle;
+.stats.ghost .g-text {
   background: var(--plinth-deep);
+}
+
+.ghost .g-seats {
+  visibility: hidden;
 }
 
 .ghost .g-btn {
-  height: 48px;
+  border-color: transparent;
   border-radius: 12px;
   background: var(--plinth-deep);
+  box-shadow: none;
 }
 
 @keyframes breathe {
@@ -1225,7 +1360,7 @@ h1 {
   padding: 2px 10px;
   border-radius: 6px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: var(--t-xs);
   font-weight: 900;
 }
@@ -1235,14 +1370,25 @@ h1 {
   font-size: var(--t-sm);
 }
 
+.team-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin-bottom: 14px;
+}
+
 .stats {
-  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
   font-size: var(--t-sm);
   color: var(--graphite);
 }
 
 .demo-tag {
-  margin-left: 6px;
   padding: 1px 8px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -1372,7 +1518,6 @@ h1 {
 }
 
 .team-block h2 {
-  margin-bottom: 14px;
   font-size: 1.625rem;
 }
 
@@ -1416,8 +1561,16 @@ h1 {
   color: var(--graphite);
 }
 
-.buy-bar {
+.buy-bar,
+.quick {
   display: none;
+}
+
+@keyframes quick-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
 }
 
 @keyframes bar-in {
@@ -1532,13 +1685,6 @@ h1 {
   h1 {
     margin-top: 0;
   }
-  .line-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
 }
 
 /* 横屏高度紧，价格尽量进第一屏 */
@@ -1587,18 +1733,11 @@ h1 {
     position: absolute;
     margin: 0;
   }
-  .ghost .g-price {
-    height: 33px;
-  }
   /* 开团人数挪到按钮下面 */
   .buy,
   .ghost {
     display: flex;
     flex-direction: column;
-  }
-  .stats {
-    order: 1;
-    margin-top: 10px;
   }
   .actions {
     margin-top: 12px;
@@ -1609,7 +1748,7 @@ h1 {
   /* 底部购买栏已经有同一个按钮 */
   .buy .actions:not(.invited),
   .actions .join,
-  .invite .btn:not(.see-teams),
+  .invite .btn:not(.stay),
   .ways .in-bar,
   .dead .ways,
   .locked .btn-block {
@@ -1649,6 +1788,52 @@ h1 {
   .buy-bar > .bar-why {
     display: block;
   }
+  /* 贴在购买栏上沿，不占页面高度 */
+  .quick {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 6px max(16px, var(--edge));
+    border: 0;
+    border-radius: 14px 14px 0 0;
+    background: var(--sticker);
+    color: var(--on-sticker);
+    font: inherit;
+    font-size: min(var(--t-sm), 5.4vw);
+    font-weight: 700;
+    white-space: nowrap;
+    cursor: pointer;
+    animation: quick-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .quick:focus-visible {
+    outline-offset: -4px;
+  }
+  .quick .num {
+    font-size: 1.125em;
+    font-weight: 400;
+  }
+  .quick .soon {
+    color: var(--danger);
+  }
+  .quick-go {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+  .quick-go::after {
+    content: '';
+    width: 7px;
+    height: 7px;
+    border: solid;
+    border-width: 2px 2px 0 0;
+    transform: rotate(45deg);
+  }
   /* 主按钮宽一些；字号调得很大、一行放不下时各占一行 */
   .buy-bar .btn {
     flex: 1 1 0;
@@ -1674,6 +1859,10 @@ h1 {
 }
 
 @media (max-width: 45em) and (max-height: 500px) and (orientation: landscape) {
+  /* 太矮，再盖一条就看不到东西了 */
+  .quick {
+    display: none;
+  }
   .buy-bar {
     padding-block: 7px max(9px, env(safe-area-inset-bottom));
   }
@@ -1682,6 +1871,13 @@ h1 {
 /* 手机把系统字号调得很大时（em 按系统字号算）：价格旁边没有空位，示意的小人让开 */
 @media (max-width: 17em), (max-width: 30em) and (max-height: 500px) and (orientation: landscape) {
   .price-seats {
+    display: none;
+  }
+}
+
+/* 字号调得很大：只留还差几人和去参团 */
+@media (max-width: 14em) {
+  .quick .num {
     display: none;
   }
 }

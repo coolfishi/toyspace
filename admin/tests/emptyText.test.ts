@@ -11,6 +11,6 @@ describe('搜不到时怎么说', () => {
     expect(emptyDetail('teams', '82345671', '')).toBe('没有找到“82345671”。')
   })
   it('只筛了状态', () => {
-    expect(emptyDetail('orders', '', '待支付')).toBe('“待支付”里现在是空的。')
+    expect(emptyDetail('orders', '', '待付款')).toBe('“待付款”里现在是空的。')
   })
 })

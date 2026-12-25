@@ -16,6 +16,8 @@ interface Box {
 
 export const MAX_SCALE = 3
 export const TAP_SCALE = 2.2
+/** 放大后按一次方向键移动多少 */
+const PAN_STEP = 120
 
 /** 照片边缘不离开屏幕边：放大后超出的部分才能拖，没超出的方向居中 */
 export function clampZoom(z: Zoom, photo: Box, room: Box): Zoom {
@@ -86,6 +88,13 @@ export function usePhotoZoom(photo: () => HTMLElement | null | undefined, room: 
     set(zoomAt(zoom, Math.min(MAX_SCALE, Math.max(1, zoom.scale * by)), { x: 0, y: 0 }))
   }
 
+  /** 方向键：看照片的那一边，照片往反方向走。已经到边、挪不动了返回 false */
+  function pan(right: number, below: number): boolean {
+    const { x, y } = zoom
+    set({ ...zoom, x: x - right * PAN_STEP, y: y - below * PAN_STEP })
+    return zoom.x !== x || zoom.y !== y
+  }
+
   /** 上下滚是放大缩小，鼠标指着的地方不动；没放大时左右滚留给翻页 */
   function wheel(e: WheelEvent) {
     const sideways = !e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)
@@ -139,5 +148,5 @@ export function usePhotoZoom(photo: () => HTMLElement | null | undefined, room: 
     } else lastTap = { ...p, at: e.timeStamp }
   }
 
-  return { zoom, zoomed, reset, toggle, step, wheel, down, move, up, dragged: () => moved || pinched }
+  return { zoom, zoomed, reset, toggle, step, pan, wheel, down, move, up, dragged: () => moved || pinched }
 }

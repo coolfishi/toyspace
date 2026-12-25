@@ -1,10 +1,17 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+/** 跟在提示后面的一个按钮，如“撤销”；点了提示就收起 */
+export interface ToastAction {
+  label: string
+  run: () => void
+}
+
 export interface Toast {
   id: number
   text: string
   tone: 'info' | 'success' | 'error'
+  action?: ToastAction
 }
 
 /** 停多久看字数：一句话读得完，出错的再多留一会儿 */
@@ -37,14 +44,15 @@ export const useToastStore = defineStore('toast', () => {
     if (!items.value.length) held = false
   }
 
-  function show(text: string, tone: Toast['tone'] = 'info') {
+  function show(text: string, tone: Toast['tone'] = 'info', action?: ToastAction) {
     // 同一句话还在屏幕上：沿用那一条、重新计时，不叠两条也不闪
     const same = items.value.find((t) => t.text === text && t.tone === tone)
     const rest = items.value.filter((t) => t !== same).slice(-2)
     items.value.filter((t) => t !== same && !rest.includes(t)).forEach((t) => stop(t.id))
     const id = same?.id ?? ++seq
-    items.value = [...rest, { id, text, tone }]
-    if (!held) start(id, readingTime(text, tone))
+    items.value = [...rest, { id, text, tone, action }]
+    // 要点的多留一会儿，来得及反应
+    if (!held) start(id, readingTime(text, tone) + (action ? 3000 : 0))
   }
 
   /** 鼠标停在上面、手指按着或焦点在里面时，整组都不消失（只留一条的话，别的走了它会移位） */

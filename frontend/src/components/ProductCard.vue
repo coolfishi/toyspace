@@ -79,7 +79,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 
 .box {
   --series: var(--naruto);
-  --series-fg: var(--ink);
+  --series-fg: var(--on-sticker);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 32px;
@@ -132,13 +132,14 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   margin: 10px 0 0 10px;
   border-radius: 14px;
   overflow: hidden;
-  background: var(--ink);
+  background: var(--bar);
 }
 
 .window img {
   width: 100%;
   height: 100%;
-  aspect-ratio: 11 / 14;
+  /* 手机货架收矮一点，一屏排得下两行（HomeView） */
+  aspect-ratio: var(--cover, 11 / 14);
   object-fit: cover;
   background-size: cover;
   object-position: center 30%;
@@ -215,7 +216,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   width: 92px;
   height: 92px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   text-align: center;
   line-height: 1.05;
   transform: rotate(10deg);
@@ -230,6 +231,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 
 .sticker.shut {
   background: var(--plinth-deep);
+  color: var(--ink);
   color: var(--graphite);
 }
 

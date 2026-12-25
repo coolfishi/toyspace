@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock'
 import { fmtShortTime } from './api'
 
 export interface DayGroup<T> {
@@ -6,7 +7,7 @@ export interface DayGroup<T> {
 }
 
 /** 按日期把相邻的记录分到一起，日期只在组头写一次；今天和昨天直接写出来 */
-export function groupByDay<T>(rows: T[], timeOf: (row: T) => unknown, now = new Date()): DayGroup<T>[] {
+export function groupByDay<T>(rows: T[], timeOf: (row: T) => unknown, now = new Date(serverNow())): DayGroup<T>[] {
   const today = fmtShortTime(now).split(' ')[0]
   const yesterday = fmtShortTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)).split(' ')[0]
   const groups: DayGroup<T>[] = []

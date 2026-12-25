@@ -44,3 +44,19 @@ test('首页筛选留在原位，点导航的首页会清掉筛选', async ({ pa
   await expect(shelf.locator('.slot')).toHaveCount(6)
   await expect.poll(top).toBe(0)
 })
+
+test('点首页清掉筛选后再返回，条件和位置都回来', async ({ page }) => {
+  await page.goto('./')
+  await page.getByRole('searchbox', { name: '搜索手办' }).fill('鸣人')
+  await page.locator('#shelf .chip.naruto').click()
+  await expect(page.locator('#shelf .grid .slot')).toHaveCount(1)
+  await page.evaluate(() => window.scrollTo(0, 400))
+  const home = (await page.locator('header.bar .brand').boundingBox())!
+  await page.mouse.click(home.x + 20, home.y + 10)
+  await expect(page.locator('#shelf .grid .slot')).toHaveCount(6)
+  await page.goBack()
+  await expect(page.locator('#shelf .grid .slot')).toHaveCount(1)
+  await expect(page.getByRole('searchbox', { name: '搜索手办' })).toHaveValue('鸣人')
+  await expect(page.locator('#shelf .chip.naruto')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(400)
+})

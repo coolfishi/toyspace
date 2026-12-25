@@ -14,10 +14,11 @@ import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
 import { rememberFocus } from '@/focusBack'
 import { shielded } from '@/router/doubleTap'
-import { notifyNote, notifyStatus, resendMode, undelivered } from '@/notifyStatus'
+import { notifyNote, notifyStatus, resendMode, sentText, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
 import { resendOne, sendNotify, settle } from '@/resend'
 import { resendAll, tallyText } from '@/resendAll'
+import { followOpen } from '@/revealRow'
 import { toast } from '@/toast'
 import { useTodoCounts } from '@/todoCounts'
 
@@ -63,6 +64,10 @@ const options = computed(() => [
 /** 正在重发的几条：可以同时发，各记各的 */
 const retrying = ref(new Set<number>())
 const shown = ref<number | null>(null)
+function toggle(id: number, e: Event) {
+  shown.value = shown.value === id ? null : id
+  if (shown.value) void followOpen(e)
+}
 const resendText = (t: Task) => {
   const queue = resendMode(t) === 'queue'
   if (retrying.value.has(t.id)) return queue ? '排队中' : '发送中'
@@ -88,6 +93,8 @@ async function load() {
 
 /** 这一页里能重发的：只在看“失败”或“待重试”时给，免得在全部里误点 */
 const resendable = computed(() => (status.value === '3' || status.value === '2' ? (data.value?.list ?? []).filter((t) => String(t.notify_status) === status.value && resendMode(t)) : []))
+/** 全是发给消息队列的：点了也只是排到 0 点，按钮上就写明，和单条的一样 */
+const allQueued = computed(() => resendable.value.every((t) => resendMode(t) === 'queue'))
 /** 发送途中条数一直在变，说明停在开始时的样子 */
 const held = ref<ReturnType<typeof undelivered>>(null)
 const digest = computed(() => (batch.value ? held.value : undelivered(resendable.value)))
@@ -182,8 +189,8 @@ useQueryChange(() => {
       <template v-else>{{ data && data.total > data.list.length ? '这一页' : '' }}有 <b class="num">{{ resendable.length }}</b> 条可以重发</template>
     </p>
     <button v-if="batch" type="button" class="btn btn-secondary" :disabled="batch.stopping" @click="batch.stopping = true">停下</button>
-    <button v-else type="button" class="btn btn-secondary" @click="retryAll">全部重发</button>
-    <p v-if="digest" class="digest"><b v-if="digest.stuck">有 {{ digest.stuck }} 笔订单因此还停在“支付完成”。</b><span>{{ digest.where }}，{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
+    <button v-else type="button" class="btn btn-secondary" @click="retryAll">{{ allQueued ? '全部 0 点重发' : '全部重发' }}</button>
+    <p v-if="digest" class="digest"><b v-if="digest.stuck">有 {{ digest.stuck }} 笔订单因此还停在“已付款”。</b><span>{{ digest.where }}。</span><span v-if="digest.when">{{ digest.when }}。</span><span>{{ digest.check }}。</span></p>
     <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
   </div>
 
@@ -201,17 +208,18 @@ useQueryChange(() => {
         <h2 class="feed-day">{{ g.day }}</h2>
         <ul>
           <li v-for="{ row: t, time } in g.items" :key="t.id" :class="{ bad: t.notify_status === 3 }">
-            <button type="button" class="feed-row foldable" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
+            <button type="button" class="feed-row foldable" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">
               <strong class="feed-title">{{ categories[t.notify_category ?? ''] ?? t.notify_category ?? '通知' }}</strong>
               <Badge class="feed-end" :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" />
-              <span class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，发送 {{ t.notify_count }} 次</span>
+              <!-- 送达了的不用再看怎么发的，收成两行；点开还有 -->
+              <span v-if="t.notify_status !== 1" class="feed-sub">{{ t.notify_type === 'MQ' && t.notify_mq ? `MQ ${t.notify_mq}` : t.notify_type }}，{{ sentText(t.notify_count) }}</span>
               <span class="feed-meta num"><time>{{ time }}</time>队伍 {{ t.team_id }}</span>
             </button>
             <div v-if="shown === t.id || t.notify_status > 1" class="feed-detail" :class="{ slim: shown !== t.id }">
-              <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders v-if="shown !== t.id" :task="t" /></p>
+              <p v-if="notifyNote(t)" class="note"><b v-if="notifyNote(t)!.effect"><span v-for="part in notifyNote(t)!.effect.match(/[^，]+，?/g)" :key="part">{{ part }}</span></b>{{ notifyNote(t)!.next }}<NotifyOrders v-if="shown !== t.id" :task="t" :max="1" /></p>
               <template v-if="shown === t.id">
                 <NotifyParams :json="t.parameter_json" />
-                <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}</p>
+                <p class="muted">最近更新 {{ fmtShortTime(t.update_time) }}<template v-if="t.notify_status === 1">，{{ t.notify_type }} 发送 {{ t.notify_count }} 次</template></p>
               </template>
               <div v-if="shown === t.id || resendMode(t)" class="feed-actions">
                 <RouterLink v-if="shown === t.id" :to="{ path: '/teams', query: { keyword: t.team_id } }" class="btn btn-soft">查看队伍</RouterLink>
@@ -245,7 +253,7 @@ useQueryChange(() => {
               </td>
               <td>
                 <Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" />
-                <small>{{ t.notify_type }}，发送 {{ t.notify_count }} 次</small>
+                <small>{{ t.notify_type }}，{{ sentText(t.notify_count) }}</small>
               </td>
               <td class="note">
                 <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders :task="t" :max="1" /></template>
@@ -258,7 +266,7 @@ useQueryChange(() => {
                 <button v-if="resendMode(t)" type="button" class="btn btn-link" :disabled="!!batch || retrying.has(t.id)" :aria-busy="retrying.has(t.id)" @click="retry(t)">
                   {{ resendText(t) }}
                 </button>
-                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">
+                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">
                   {{ shown === t.id ? '收起' : '参数' }}
                 </button>
               </td>
@@ -296,7 +304,7 @@ useQueryChange(() => {
                 <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" title="查看这个队伍">{{ t.team_id }}</RouterLink>
               </td>
               <td>{{ t.notify_type }} <span class="muted">{{ t.notify_type === 'MQ' ? t.notify_mq : '' }}</span></td>
-              <td><Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" /><span class="sub muted">发送 {{ t.notify_count }} 次</span></td>
+              <td><Badge :tone="notifyStatus[t.notify_status]?.tone ?? 'muted'" :label="notifyStatus[t.notify_status]?.label ?? String(t.notify_status)" /><span class="sub muted">{{ sentText(t.notify_count) }}</span></td>
               <td class="note">
                 <template v-if="notifyNote(t)"><b v-if="notifyNote(t)!.effect">{{ notifyNote(t)!.effect }}</b>{{ notifyNote(t)!.next }}<NotifyOrders :task="t" /></template>
               </td>
@@ -315,7 +323,7 @@ useQueryChange(() => {
                 >
                   {{ resendText(t) }}
                 </button>
-                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="shown = shown === t.id ? null : t.id">参数</button>
+                <button type="button" class="btn btn-link" :aria-expanded="shown === t.id" @click="toggle(t.id, $event)">{{ shown === t.id ? '收起' : '参数' }}</button>
               </td>
             </tr>
             <tr v-if="shown === t.id" class="detail">
@@ -346,7 +354,7 @@ useQueryChange(() => {
   justify-content: space-between;
   gap: 4px 12px;
   margin-bottom: 14px;
-  padding: 8px 8px 8px 16px;
+  padding: 10px 14px 10px 16px;
   border-radius: 12px;
   background: var(--panel);
   box-shadow: var(--shadow-panel);
@@ -357,7 +365,7 @@ useQueryChange(() => {
 }
 .batch .digest {
   flex: 1 0 100%;
-  padding: 0 8px 4px 0;
+  padding: 0 0 2px;
   color: var(--graphite);
   font-size: 0.8125rem;
   line-height: 1.6;
@@ -375,7 +383,7 @@ useQueryChange(() => {
 .batch .track i {
   display: block;
   height: 100%;
-  background: var(--violet);
+  background: var(--violet-fill);
   transform-origin: left;
   transition: transform 0.2s ease-out;
 }
@@ -384,6 +392,24 @@ useQueryChange(() => {
   margin: 0;
   color: var(--graphite);
   line-height: 1.5;
+}
+/* 手机没展开时：说明在左、重发在右，一屏多看到几条；放不下就换到下一行 */
+.feed-detail.slim {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.feed-detail.slim .note {
+  flex: 1 1 12.5em;
+}
+/* 放不下时在逗号处换行，不拆开词 */
+.feed-detail .note b span {
+  display: inline-block;
+}
+.feed-detail.slim .feed-actions {
+  flex: none;
+  margin-left: auto;
 }
 /* 队伍号不从中间断开，窄的时候让说明那一列去换行 */
 .mid > table > tbody > tr:not(.detail) > td.note {

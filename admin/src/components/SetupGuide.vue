@@ -78,7 +78,7 @@ li:not(:last-child)::after {
 }
 .now .mark {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
 }
 .done .mark {
   background: var(--ok-bg);

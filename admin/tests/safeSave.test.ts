@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { AdminError } from '../src/api'
-import { editError, safeCreate } from '../src/safeSave'
+import { editError, safeCreate, safeRemove } from '../src/safeSave'
 
 const lost = () => Promise.reject(new AdminError('x', 0, true))
 const old = { id: 1, name: '五条悟 2 人团' }
@@ -28,5 +28,16 @@ describe('新增时没等到结果', () => {
   it('编辑时可以放心再点', () => {
     expect(editError(new AdminError('x', 0, true))).toContain('不会重复')
     expect(editError(new AdminError('填得不对', 400))).toBe('填得不对')
+  })
+})
+
+describe('删除时没等到结果', () => {
+  it('列表里没有了就当删好了；还在就请再点一次；查不了就说清楚', async () => {
+    await expect(safeRemove(lost, async () => false)).resolves.toBeUndefined()
+    await expect(safeRemove(lost, async () => true)).rejects.toThrow('还没删掉')
+    await expect(safeRemove(lost, () => Promise.reject(new Error('断网')))).rejects.toThrow('可能已经删掉')
+  })
+  it('服务器明确拒绝时原样报错', async () => {
+    await expect(safeRemove(() => Promise.reject(new AdminError('还有活动在用', 400)), async () => false)).rejects.toThrow('还有活动')
   })
 })

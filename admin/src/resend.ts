@@ -1,3 +1,4 @@
+import { serverNow } from './serverClock'
 import { api } from '@/api'
 import type { ResendResult } from '@/resendAll'
 import { toast } from '@/toast'
@@ -17,5 +18,5 @@ export async function resendOne(id: number) {
 export function settle(t: { notify_status: number; notify_count: number; update_time?: string }, result: ResendResult) {
   t.notify_status = result === 'success' ? 1 : 2
   if (result !== 'queued') t.notify_count++
-  t.update_time = new Date().toISOString()
+  t.update_time = new Date(serverNow()).toISOString()
 }

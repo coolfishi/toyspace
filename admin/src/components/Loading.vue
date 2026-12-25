@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useSlow } from '@/slow'
 
 /** 首次加载占位，行高和真实内容一样，数据到了不跳：列表、概览、运行开关 */
 withDefaults(
@@ -18,11 +18,7 @@ withDefaults(
   { kind: 'list', rows: 6 },
 )
 
-// 几秒还没加载完就说一声还在等，不让人对着灰块猜
-const slow = ref(false)
-let timer: ReturnType<typeof setTimeout> | undefined
-onMounted(() => (timer = setTimeout(() => (slow.value = true), 4000)))
-onBeforeUnmount(() => clearTimeout(timer))
+const slow = useSlow()
 </script>
 
 <template>
@@ -34,7 +30,7 @@ onBeforeUnmount(() => clearTimeout(timer))
         <div v-for="i in 3" :key="i" class="panel figure"><i /><i class="big" /><i /></div>
       </div>
       <div class="blocks" aria-hidden="true">
-        <div v-for="(n, area) in { today: 3, todo: 3, teams: 3, setup: 6, orders: 5 }" :key="area" class="panel block" :class="area"><i class="title" /><i v-for="j in n" :key="j" /></div>
+        <div v-for="(n, area) in { today: 5, todo: 3, teams: 3, setup: 6, orders: 5 }" :key="area" class="panel block" :class="area"><i class="title" /><i v-for="j in n" :key="j" /></div>
       </div>
     </template>
     <template v-else>
@@ -61,7 +57,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   padding: 6px 16px;
   border-radius: 999px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: 0.875rem;
   font-weight: 700;
   white-space: nowrap;
@@ -187,7 +183,7 @@ i {
   padding: 24px 20px;
 }
 .figure:nth-of-type(1) {
-  background: var(--ink);
+  background: var(--bar);
 }
 .figure:nth-of-type(1) i {
   background: rgba(255, 255, 255, 0.18);
@@ -223,30 +219,33 @@ i {
 }
 .today {
   grid-area: today;
-  min-height: 302px;
+  min-height: 242px;
 }
 .todo {
   grid-area: todo;
+  min-height: var(--todo-h-wide, 0);
 }
 .teams {
   grid-area: teams;
 }
 .setup {
   grid-area: setup;
-  min-height: 325px;
+  min-height: 372px;
 }
 .orders {
   grid-area: orders;
-  min-height: 367px;
+  min-height: 428px;
 }
 @media (min-width: 78.8125em) {
   .blocks {
     grid-template-areas:
-      'today todo teams'
-      'orders orders setup';
+      'orders orders todo'
+      'orders orders setup'
+      'today teams setup';
+    grid-template-rows: auto 1fr auto;
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr);
   }
-  .today {
+  .teams {
     min-height: 315px;
   }
 }
@@ -265,7 +264,7 @@ i {
   .overview .todo {
     order: -1;
     justify-content: center;
-    min-height: 48px;
+    min-height: var(--todo-h, 48px);
     padding-block: 0;
   }
   .todo i:not(.title) {
@@ -283,6 +282,15 @@ i {
   }
   .today {
     min-height: 243px;
+  }
+  /* 接入状态平时收成一行 */
+  .overview .setup {
+    min-height: 56px;
+    padding-block: 0;
+    justify-content: center;
+  }
+  .setup i:not(.title) {
+    display: none;
   }
 }
 
@@ -331,10 +339,17 @@ i {
     height: 71px;
   }
   .settings .line {
-    min-height: 99px;
+    min-height: 110px;
   }
-  .settings .line:nth-child(1) {
-    min-height: 123px;
+  .settings .line:nth-child(5) {
+    min-height: 86px;
+  }
+  /* 开关和名称同一行，说明在下面 */
+  .settings i:nth-child(2) {
+    grid-row: 1;
+  }
+  .settings i:nth-child(3) {
+    grid-column: 1 / -1;
   }
   .settings .line:nth-child(2),
   .settings .line:nth-child(3) {
@@ -356,6 +371,18 @@ i {
   .settings .line:nth-child(2) i:nth-child(2) {
     height: 92px;
     margin-top: 16px;
+  }
+}
+
+@media (max-width: 23em) {
+  .settings .line:nth-child(n) {
+    min-height: 125px;
+  }
+  .settings .line:nth-child(2) {
+    min-height: 204px;
+  }
+  .settings .line:nth-child(3) {
+    min-height: 179px;
   }
 }
 

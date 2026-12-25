@@ -2,21 +2,24 @@
 import { useBackOnline } from '@/composables/useBackOnline'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
+import HeroTeam from '@/components/HeroTeam.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { useNow } from '@/composables/useNow'
 import { shielded } from '@/router/doubleTap'
 import { usePolling } from '@/composables/usePolling'
-import { categories, filterProducts, findProduct, products } from '@/data/products'
+import { categories, filterProducts, findProduct, nearProducts, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { useSessionStore } from '@/stores/session'
-import { joinedTeams, markMine, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, markMine, recentOrders, unpaidOf, waitingOf, within } from '@/utils/myTeams'
+import { appConfig } from '@/config/env'
 import { recall, remember } from '@/utils/pageCache'
+import { payDeadline } from '@/utils/payDeadline'
 import { fillSlots, pickTeams, rankTeams } from '@/utils/teamList'
-import type { ActiveTeam, CategoryId } from '@/types'
+import type { ActiveTeam, CategoryId, Order } from '@/types'
 import { characterName, endsSoon, formatCountdown, formatPrice } from '@/utils/format'
 
 const route = useRoute()
@@ -24,37 +27,47 @@ const router = useRouter()
 const now = useNow()
 const session = useSessionStore()
 
-const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
-const category = ref<CategoryId | 'all'>(
-  categories.some((c) => c.id === route.query.c) ? (route.query.c as CategoryId) : 'all',
-)
+const textOf = (q: LocationQuery) => (typeof q.q === 'string' ? q.q : '')
+const categoryOf = (q: LocationQuery) => categories.find((c) => c.id === q.c)?.id ?? 'all'
+const query = ref(textOf(route.query))
+const category = ref<CategoryId | 'all'>(categoryOf(route.query))
 const results = computed(() => filterProducts(products, query.value, category.value))
 
 // 每个分类在当前搜索词下有几件
 const countOf = (c: CategoryId | 'all') => filterProducts(products, query.value, c).length
 
 // 筛选条件写回地址栏，刷新和返回时保留
-watch([query, category], ([q, c]) => {
-  router.replace({
+/** 正在写的有几次：这时地址落后于输入框，不能反过来盖掉刚打的字 */
+let writing = 0
+watch([query, category], async ([q, c]) => {
+  // 是地址变了带过来的：不用写回，再写一次会把返回时恢复的位置冲掉
+  if (!writing && q.trim() === textOf(route.query) && c === categoryOf(route.query)) return
+  writing += 1
+  await router.replace({
     query: { ...(q.trim() ? { q: q.trim() } : {}), ...(c !== 'all' ? { c } : {}) },
     hash: route.hash,
     // 告诉路由这是筛选，不要滚回顶部
     state: { filtering: true },
   })
+  writing -= 1
 })
 
-// 从导航点“首页”等途径换了地址：筛选跟着地址走
+// 从导航点“首页”、又返回等途径换了地址：筛选跟着地址走
 watch(
   () => route.query,
   (q) => {
-    if (route.name !== 'home' || window.history.state?.filtering) return
-    query.value = typeof q.q === 'string' ? q.q : ''
-    category.value = categories.some((c) => c.id === q.c) ? (q.c as CategoryId) : 'all'
+    if (route.name !== 'home' || writing) return
+    if (textOf(q) !== query.value.trim()) query.value = textOf(q)
+    category.value = categoryOf(q)
   },
 )
 
 /** 搜的词在别的分类里有几件：这个分类没有时提示去看 */
 const elsewhere = computed(() => (query.value.trim() && category.value !== 'all' ? countOf('all') : 0))
+
+/** 哪儿都没有：可能打错了，或把两件的词混在一起，摆出相近的 */
+const near = computed(() => (results.value.length || elsewhere.value ? [] : nearProducts(products, query.value)))
+const shown = computed(() => (results.value.length ? results.value : near.value))
 
 const searchInput = ref<HTMLInputElement | null>(null)
 /** 打字时结果在屏幕外（手机键盘占掉半屏）就把搜索框提到顶栏下面，边打边看得到结果 */
@@ -84,7 +97,7 @@ function clearQuery() {
   searchInput.value?.focus()
 }
 
-const filtered = computed(() => results.value.length < products.length)
+const filtered = computed(() => shown.value.length < products.length)
 
 function clearFilters() {
   query.value = ''
@@ -119,15 +132,28 @@ function lastCount() {
   }
 }
 const skeletonCount = lastCount()
+const rowOf = (n: number) => (n === 3 || n === 5 || n === 6 ? 3 : n > 3 ? 4 : 2)
 
 /** 列表本身分不出哪个是自己的团：同时去查，最多多等一会儿，不耽误列表出来 */
 async function fetchTeams() {
   const joined = joinedTeams(session.user)
+  void recentOrders(session.user).then((o) => o && (myOrders.value = o))
   const all = await api.listActiveTeams(TEAM_POOL)
   // 这次没查到就沿用已经标着的
   const known = () => new Set(everyTeam.value.filter((t) => t.isMine).map((t) => t.teamId))
   return all && markMine(all, (await within(joined, 800)) ?? known())
 }
+/** 占了名额还没付款的团：卡片直接去付款，不叫人喊朋友 */
+const myOrders = ref<Order[]>(knownOrders(session.user))
+const unpaidTeams = computed(
+  () => new Map(unpaidOf(myOrders.value, appConfig.payTimeoutMinutes, now.value).map((o) => [o.team?.teamId, payDeadline(o, appConfig.payTimeoutMinutes, now.value)!.minutes])),
+)
+/** 自己等着的团，放在主视觉里：没付款的最急，其次是最快到期的 */
+const heroTeams = computed(() => {
+  const known = (o: Order) => !!o.team && !!findProduct(o.productId ?? '')
+  return [...unpaidOf(myOrders.value, appConfig.payTimeoutMinutes, now.value), ...waitingOf(myOrders.value, now.value)].filter(known)
+})
+
 // 在首页退出登录：不再标着“我的团”
 watch(() => session.user?.userId, () => refreshTeams())
 
@@ -162,6 +188,8 @@ const liveRest = computed(() => restTeams.value.filter((t) => t.validEndTime > n
 /** 剩下的不多，全都摆出来 */
 const fewLeft = computed(() => liveRest.value.length <= FEW)
 const everyTeam = computed(() => [...liveTeams.value, ...liveRest.value])
+/** 大显示器上一排放几张票：四张一排，三张和六张按三张排；按手办筛选时不跟着变 */
+const teamsPerRow = computed(() => rowOf(everyTeam.value.length))
 const whoOptions = computed(() =>
   products.flatMap((p) => {
     const count = everyTeam.value.filter((t) => t.productId === p.id).length
@@ -271,7 +299,11 @@ watch(
     <div class="container hero-grid">
       <div class="hero-copy">
         <h1 id="hero-title"><span>拉上朋友</span><span>拼团拆盒</span></h1>
-        <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
+        <div class="hero-note" :class="{ taken: heroTeams.length }">
+          <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
+          <!-- 换掉的是写给新客看的介绍，占的地方一样高，页面不跳 -->
+          <HeroTeam v-if="heroTeams.length" :order="heroTeams[0]" :count="heroTeams.length" :pay-minutes="unpaidTeams.get(heroTeams[0].team?.teamId)" :now="now" />
+        </div>
         <div class="hero-actions">
           <a href="#shelf" class="btn btn-primary">看全部手办</a>
           <!-- 查过了确实没有团：不领人去看空的一栏 -->
@@ -332,11 +364,14 @@ watch(
         </div>
       </div>
     </div>
-    <!-- 没搜索时件数已经写在“全部”上 -->
-    <p class="count" :class="{ plain: !query.trim() }" aria-live="polite">共 {{ results.length }} 件</p>
+    <!-- 件数已经写在分类按钮上，这里只念给读屏；搜不到、有相近的才显示出来 -->
+    <p class="count" :class="{ plain: !near.length }" aria-live="polite">
+      <template v-if="near.length">没有“{{ query.trim() }}”，相近的有：</template>
+      <template v-else>共 {{ results.length }} 件</template>
+    </p>
 
-    <TransitionGroup v-if="results.length" name="sort" tag="div" class="grid">
-      <div v-for="p in results" :key="p.id" class="slot">
+    <TransitionGroup v-if="shown.length" name="sort" tag="div" class="grid">
+      <div v-for="p in shown" :key="p.id" class="slot">
         <ProductCard :product="p" />
       </div>
       <!-- 筛选后最后一行没排满：空位放一个虚线盒子，点了看全部 -->
@@ -345,10 +380,10 @@ watch(
         key="rest"
         type="button"
         class="rest"
-        :class="{ 'full-3': results.length % 3 === 0, 'full-2': results.length % 2 === 0, wide: results.length % 3 === 1 }"
+        :class="{ 'full-3': shown.length % 3 === 0, 'full-2': shown.length % 2 === 0, wide: shown.length % 3 === 1 }"
         @click="clearFilters"
       >
-        <span>还有 <b class="num">{{ products.length - results.length }}</b> 件</span>
+        <span>还有 <b class="num">{{ products.length - shown.length }}</b> 件</span>
         <span class="rest-go">看全部</span>
       </button>
     </TransitionGroup>
@@ -368,7 +403,7 @@ watch(
         <h2 id="teams-title">正在拼团</h2>
         <p v-if="teamsState === 'loading' || shownTeams.length">{{ oneLeft ? '补上最后一个名额，马上成团。' : '人齐就成团，到期没凑齐原路退款。' }}</p>
       </div>
-      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :count="skeletonCount" label="正在加载拼团" />
+      <SkeletonCards v-if="teamsState === 'loading'" kind="ticket" :style="{ '--per': rowOf(skeletonCount) }" :count="skeletonCount" label="正在加载拼团" />
       <StateBlock
         v-else-if="teamsState === 'error'"
         kind="error"
@@ -393,17 +428,17 @@ watch(
         <button type="button" :aria-pressed="!whoNow" @click="who = ''">全部 <span class="num">{{ everyTeam.length }}</span></button>
         <button v-for="o in whoOptions" :key="o.id" type="button" :aria-pressed="whoNow === o.id" @click="who = o.id">{{ o.name }} <span class="num">{{ o.count }}</span></button>
       </div>
-      <ul class="team-strip">
+      <ul class="team-strip" :style="{ '--per': teamsPerRow }">
         <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
-            :to="{ path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
+            :to="unpaidTeams.has(t.teamId) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
             class="team-card"
             :data-team="t.teamId"
             :class="findProduct(t.productId)?.category"
           >
             <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
-              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">我的团</span></span>
+              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">{{ unpaidTeams.has(t.teamId) ? '待付款' : '我的团' }}</span></span>
               <span class="team-meta">
                 <!-- 十人以上的大团只写还差几人 -->
                 <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
@@ -411,11 +446,13 @@ watch(
                 </span>
                 <span class="left">还差 <b>{{ t.targetCount - t.lockCount }}</b> 人</span>
               </span>
-              <span class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
+              <!-- 没付款的，时限以付款为准 -->
+              <span v-if="unpaidTeams.has(t.teamId)" class="team-time" :class="{ soon: unpaidTeams.get(t.teamId)! <= 5 }">付款还剩 <span class="num">{{ unpaidTeams.get(t.teamId) }}</span> 分钟</span>
+              <span v-else class="team-time" :class="{ soon: endsSoon(t.validEndTime - now) }">{{ endsSoon(t.validEndTime - now) ? '快结束' : '剩余' }} <span class="num">{{ formatCountdown(t.validEndTime - now) }}</span></span>
             </span>
             <span class="team-go">
               <span v-if="t.payPrice" class="team-price" :class="{ long: formatPrice(t.payPrice).length > 5 }"><span class="visually-hidden">拼团价</span><b class="num">¥{{ formatPrice(t.payPrice) }}</b></span>
-              <span class="go">{{ t.isMine ? '去邀请' : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
+              <span class="go">{{ unpaidTeams.has(t.teamId) ? '去付款' : t.isMine ? '去邀请' : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
             </span>
           </RouterLink>
         </li>
@@ -452,7 +489,7 @@ watch(
 .hero {
   position: relative;
   isolation: isolate;
-  background: var(--sticker);
+  background: var(--poster);
 }
 
 /* 网点：漫画印刷的网纹，从右下角向左上淡出 */
@@ -461,7 +498,7 @@ watch(
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: radial-gradient(circle, var(--naruto) 28%, transparent 30%) 0 0 / 16px 16px;
+  background: radial-gradient(circle, var(--poster-dot, var(--naruto)) 28%, transparent 30%) 0 0 / 16px 16px;
   mask-image: linear-gradient(300deg, rgba(0, 0, 0, 0.75), transparent 62%);
 }
 
@@ -481,6 +518,7 @@ watch(
   font-size: clamp(4rem, 10.4vw, 9rem);
   line-height: 0.96;
   margin-left: -0.03em;
+  color: var(--poster-title);
 }
 
 .hero-copy h1 span {
@@ -495,6 +533,24 @@ watch(
   text-wrap: balance;
 }
 
+.hero-note {
+  display: grid;
+}
+
+.hero-note > * {
+  grid-area: 1 / 1;
+}
+
+.hero-note.taken > p {
+  visibility: hidden;
+}
+
+.hero-note > .mine {
+  align-self: end;
+  width: 100%;
+  margin-top: 4px;
+}
+
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -504,7 +560,7 @@ watch(
 
 @media (hover: hover) {
   .hero-actions .btn-secondary:hover {
-    background: var(--ink);
+    background: var(--solid);
     color: #fff;
   }
 }
@@ -654,7 +710,7 @@ h2 {
 
 @media (hover: hover) {
   .wipe:hover svg {
-    background: var(--ink);
+    background: var(--solid);
   }
 }
 
@@ -676,7 +732,7 @@ h2 {
 .chip {
   height: max(40px, 2.5rem);
   padding: 0 16px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--stroke);
   border-radius: 10px;
   background: var(--card);
   font-size: var(--t-sm);
@@ -694,18 +750,19 @@ h2 {
 @media (hover: hover) {
   .chip:hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--ink);
+  background: var(--solid);
   color: #fff;
 }
 
 /* 选中作品时用它的盒子颜色 */
 .chip.naruto[aria-pressed='true'] {
   background: var(--naruto);
-  color: var(--ink);
+  color: var(--on-sticker);
 }
 
 .chip.jjk[aria-pressed='true'] {
@@ -713,6 +770,7 @@ h2 {
 }
 
 .count {
+  overflow-wrap: anywhere;
   margin: 20px 0 16px;
   font-size: var(--t-sm);
   color: var(--graphite);
@@ -793,7 +851,7 @@ h2 {
 .teams {
   margin-top: 88px;
   padding: 56px 0 64px;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
   /* 正好停在导航下沿，不露出上一段的底色 */
   scroll-margin-top: -13px;
@@ -880,7 +938,7 @@ h2 {
 .who button[aria-pressed='true'] {
   border-color: var(--sticker);
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
 }
 
 .who button[aria-pressed='true'] .num {
@@ -974,7 +1032,7 @@ h2 {
   padding: 0 6px;
   border-radius: 5px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-family: var(--font-body, inherit);
   font-size: 11px;
   font-weight: 700;
@@ -1060,6 +1118,7 @@ h2 {
   gap: 2px;
   border-left: 2px dashed rgba(22, 26, 58, 0.35);
   background: var(--sticker);
+  color: var(--on-sticker);
   font-family: var(--font-display);
   font-size: 1.25rem;
   white-space: nowrap;
@@ -1150,8 +1209,8 @@ h2 {
   font-family: var(--font-num);
   font-size: 4.5rem;
   line-height: 0.95;
-  color: var(--ink);
-  text-shadow: 4px 4px 0 var(--sticker);
+  color: var(--step);
+  text-shadow: 4px 4px 0 var(--step-shade);
 }
 
 .steps h3 {
@@ -1368,20 +1427,41 @@ h2 {
 @media (max-width: 30em) {
   .grid {
     --shelf-gap: 12px;
-    gap: 28px var(--shelf-gap);
+    --cover: 11 / 12.6;
+    gap: 20px var(--shelf-gap);
   }
   .hero-slot:nth-child(2) {
     transform: translateY(-14px) scale(1.06);
   }
+  /* 标题和搜索框一行，分类一行：省下的高度给商品，一屏看全四件的价格。字号调大放不下时搜索框自己换行 */
   .shelf-head {
-    align-items: stretch;
-    gap: 16px;
+    align-items: center;
+    gap: 12px;
+  }
+  .shelf {
+    padding-top: 18px;
+  }
+  .count.plain {
+    margin-top: 14px;
+  }
+  .shelf-head h2 {
+    flex: none;
+    font-size: 1.875rem;
   }
   .filters {
-    width: 100%;
+    display: contents;
   }
   .search {
-    flex-basis: 100%;
+    flex: 1 1 8.5em;
+  }
+  .search > svg {
+    left: 12px;
+  }
+  .search input {
+    padding-left: 36px;
+  }
+  .search input:placeholder-shown {
+    padding-right: 6px;
   }
   /* 分类等分成一排，拇指好点 */
   .chips {
@@ -1488,7 +1568,7 @@ h2 {
 }
 
 .team-card:focus-visible .team-go {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--on-sticker);
   outline-offset: -9px;
   border-radius: 14px;
 }
@@ -1521,6 +1601,33 @@ h2 {
   .grid {
     --shelf-gap: 20px;
     grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  /* 拼团票也排成一行，不再是两张宽票中间空着一大片；开着透视面板放不下时自动少放一张 */
+  .team-strip,
+  .teams :deep(.as-ticket) {
+    grid-template-columns: repeat(auto-fill, minmax(max(19rem, (100% - (var(--per) - 1) * 16px) / var(--per) - 0.5px), 1fr));
+  }
+  .team-strip .team-card {
+    --stub: 6rem;
+    grid-template-columns: 84px minmax(0, 1fr) var(--stub);
+  }
+  .team-strip .team-body {
+    padding-inline: 13px 6px;
+  }
+  .seats.many i {
+    width: 9px;
+    height: 9px;
+  }
+  .seats.many {
+    gap: 1px;
+    margin-right: 4px;
+  }
+  .own {
+    position: absolute;
+    left: 5px;
+    bottom: 6px;
+    margin: 0;
   }
 }
 </style>

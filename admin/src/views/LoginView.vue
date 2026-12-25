@@ -11,6 +11,12 @@ const password = ref('')
 const busy = ref(false)
 const error = ref('')
 const shown = ref(false)
+/** 大写锁定开着时提醒：密码看不见，最容易错在这里 */
+const caps = ref(false)
+function watchCaps(e: KeyboardEvent | MouseEvent) {
+  // 自动填充触发的键盘事件没有这个方法
+  caps.value = !!e.getModifierState?.('CapsLock')
+}
 const field = ref<HTMLInputElement | null>(null)
 
 // 电脑上用户名已填好，直接输密码；手机不自动弹键盘
@@ -48,15 +54,16 @@ async function submit() {
       <p v-if="session.expired" class="expired" role="status">登录已失效，请重新登录。登录后回到刚才的页面<template v-if="hasDraft()">，没保存的表单会恢复</template>。</p>
       <label class="field">
         <span>用户名</span>
-        <input v-model="username" enterkeyhint="next" class="input" autocomplete="username" autocapitalize="off" spellcheck="false" required />
+        <input v-model="username" enterkeyhint="next" class="input" autocomplete="username" autocapitalize="off" spellcheck="false" required @input="error = ''" />
       </label>
       <label class="field">
-        <span>密码</span>
+        <span>密码<b v-if="caps" class="caps" aria-hidden="true">大写锁定已打开</b></span>
         <span class="secret">
-          <input ref="field" v-model="password" enterkeyhint="go" class="input" :type="shown ? 'text' : 'password'" autocomplete="current-password" autocapitalize="off" spellcheck="false" required @input="error = ''" />
+          <input ref="field" v-model="password" enterkeyhint="go" class="input" :type="shown ? 'text' : 'password'" autocomplete="current-password" autocapitalize="off" spellcheck="false" required @input="error = ''" @keydown="watchCaps" @keyup="watchCaps" @mousedown="watchCaps" @blur="caps = false" />
           <button type="button" class="peek" :aria-pressed="shown" aria-label="显示密码" @click="shown = !shown">{{ shown ? '隐藏' : '显示' }}</button>
         </span>
       </label>
+      <span class="visually-hidden" role="status">{{ caps ? '大写锁定已打开' : '' }}</span>
       <p v-if="error" class="error-line" role="alert">{{ error }}</p>
       <button type="submit" class="btn btn-primary" :disabled="busy" :aria-busy="busy">
         {{ busy ? '正在登录' : '登录' }}
@@ -72,7 +79,7 @@ async function submit() {
   min-height: 100vh;
   padding: 16px var(--page-x);
   /* 与商城首页同款：贴纸黄 + 网点 */
-  background: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
+  background: var(--wall);
 }
 .card {
   display: grid;
@@ -96,7 +103,7 @@ async function submit() {
   margin: -30px -30px 8px;
   padding: 14px 30px;
   border-radius: 18px 18px 0 0;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 .brand .cn {
@@ -108,6 +115,10 @@ async function submit() {
   font-family: var(--font-figure);
   letter-spacing: 0.04em;
   color: var(--sticker);
+}
+.caps {
+  float: right;
+  color: var(--danger);
 }
 .secret {
   position: relative;

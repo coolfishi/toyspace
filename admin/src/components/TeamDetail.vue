@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { copyText } from '@/copy'
 import TeamMembers, { type Member } from '@/components/TeamMembers.vue'
 import { teamInvite, teamReply, teamStatus, teamView, type TeamLike } from '@/teamStatus'
+import { usePhone } from '@/media'
 import { toast } from '@/toast'
 
 /** 展开的一个队伍：先是能直接回给买家的话，再是成员 */
@@ -15,6 +16,7 @@ const props = defineProps<{
   error?: string
 }>()
 defineEmits<{ retry: [] }>()
+const phone = usePhone()
 
 const over = computed(() => teamView(props.team, props.now).label === teamStatus.timeout.label)
 const own = computed(() => (props.order ? props.rows?.find((m) => m.out_trade_no === props.order)?.status : undefined))
@@ -52,7 +54,9 @@ async function copy(e: MouseEvent) {
     <b>可以这样回买家</b>
     <p v-if="reply">
       {{ reply }}
-      <span v-if="invite" class="invite">{{ INVITE }}<span class="url">{{ invite }}</span></span>
+      <!-- 手机上链接要占好几行，把成员挤到下一屏：说一声会带上就行 -->
+      <span v-if="invite && phone" class="invite muted">复制时会带上这个团的邀请链接。</span>
+      <span v-else-if="invite" class="invite">{{ INVITE }}<span class="url">{{ invite }}</span></span>
     </p>
     <p v-else class="muted">正在看这笔付没付款…</p>
     <button type="button" class="btn btn-secondary" :disabled="!reply" @click="copy">复制</button>

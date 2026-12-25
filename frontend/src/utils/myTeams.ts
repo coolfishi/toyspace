@@ -1,6 +1,8 @@
+import { serverNow } from '@/utils/serverClock'
 import { api } from '@/services'
 import type { Order, Team, User } from '@/types'
 import { readAwaited } from './orderNews'
+import { payDeadline } from './payDeadline'
 
 /** 公开的拼团列表分不出哪个是自己的：从自己的订单里认。退掉的不算 */
 export const teamsOf = (orders: Order[]) =>
@@ -9,21 +11,47 @@ export const teamsOf = (orders: Order[]) =>
 export const markMine = <T extends Team>(teams: T[], joined: ReadonlySet<string>): T[] =>
   teams.map((t) => (joined.has(t.teamId) ? { ...t, isMine: true } : t))
 
-const KEEP_MS = 15_000
-let last: { who: string; at: number; ids: Promise<Set<string> | null> } | null = null
+/** 占了名额还没付款、现在还能付的，快到时限的在前 */
+export const unpaidOf = (orders: Order[], limit: number, now = serverNow()): Order[] =>
+  orders.filter((o) => (payDeadline(o, limit, now)?.minutes ?? 0) > 0).sort((a, b) => a.orderTime - b.orderTime)
 
-/** 自己正在参加的团；有订单在等时才查，查不到给 null。首页和商品页前后脚进来共用一次结果 */
-export function joinedTeams(user: User | null): Promise<Set<string> | null> {
-  if (!user || !Object.keys(readAwaited()).length) return Promise.resolve(new Set())
-  if (last && last.who === user.userId && Date.now() - last.at < KEEP_MS) return last.ids
-  const ids = api.listOrders(user, null, 20).then((page) => teamsOf(page.orders), () => null)
-  const mine = (last = { who: user.userId, at: Date.now(), ids })
+/** 付过款、还在等人的团，快到期的在前。名额占满、只等别人付款的不算，没有人可以再喊 */
+export const waitingOf = (orders: Order[], now = serverNow()): Order[] =>
+  orders
+    .filter((o) => o.status === 'PAY_SUCCESS' && o.team?.state === 'open' && o.team.validEndTime > now && o.team.lockCount < o.team.targetCount)
+    .sort((a, b) => a.team!.validEndTime - b.team!.validEndTime)
+
+const KEEP_MS = 15_000
+let last: { key: string; at: number; orders: Promise<Order[] | null> } | null = null
+
+/**
+ * 自己最近的订单；有订单在等（付款、成团、退款）时才查，查不到给 null。
+ * 首页和商品页前后脚进来共用一次结果；刚下过单时用 fresh 重新查。
+ */
+export function recentOrders(user: User | null, fresh = false): Promise<Order[] | null> {
+  if (!user || !Object.keys(readAwaited()).length) {
+    known = null
+    return Promise.resolve([])
+  }
+  // 等着的订单变了（例如刚在订单页付完）也重新查
+  const key = user.userId + JSON.stringify(readAwaited())
+  if (!fresh && last && last.key === key && Date.now() - last.at < KEEP_MS) return last.orders
+  const orders = api.listOrders(user, null, 20).then((page) => page.orders, () => null)
+  const mine = (last = { key, at: Date.now(), orders })
   // 没查到就不留着，下次重新查
-  void ids.then((v) => {
-    if (!v && last === mine) last = null
+  void orders.then((v) => {
+    if (v) known = { who: user.userId, orders: v }
+    else if (last === mine) last = null
   })
-  return ids
+  return orders
 }
+
+/** 上次查到的：换页回来先按它显示，按钮不会先是“发起拼团”再跳成“去付款” */
+let known: { who: string; orders: Order[] } | null = null
+export const knownOrders = (user: User | null): Order[] => (user && known?.who === user.userId ? known.orders : [])
+
+/** 自己正在参加的团，查不到给 null */
+export const joinedTeams = (user: User | null): Promise<Set<string> | null> => recentOrders(user).then((o) => o && teamsOf(o))
 
 /** 等到了就用，超过这么久就算了 */
 export const within = <T>(p: Promise<T>, ms: number): Promise<T | null> =>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityErrors, discountErrors, exprError, meantRate, previewGap, priceRefused, skuErrors } from '../src/formCheck'
+import { activityErrors, discountErrors, exprError, meantRate, namedTarget, previewGap, priceRefused, skuErrors } from '../src/formCheck'
 
 const act = { activityName: '两人团', discountId: '1', takeLimitCount: 1, target: 2, validTime: 60, startTime: '2026-12-01T10:00', endTime: '2026-12-02T10:00' }
 
@@ -14,6 +14,12 @@ describe('表单填写检查，和后端的规则一致', () => {
     })
     expect(activityErrors({ ...act, endTime: act.startTime }).endTime).toBe('要晚于开始时间')
     expect(activityErrors({ ...act, startTime: '', endTime: '' })).toEqual({ startTime: '还没选开始时间', endTime: '还没选结束时间' })
+  })
+
+  it('名称里的人数和成团人数对不上', () => {
+    expect(namedTarget('五条悟 2 人团', 3)).toBe(2)
+    expect(namedTarget('两人团直减', '5')).toBe(2)
+    for (const [name, n] of [['五条悟 2 人团', 2], ['两人团', 2], ['新番周边', 3], ['十二人团', 5], ['3人拼团', ''], ['100 人团', 'x']] as const) expect(namedTarget(name, n), name).toBeNull()
   })
 
   it('优惠规则', () => {

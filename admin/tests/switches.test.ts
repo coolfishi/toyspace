@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buyerImpact, confirmFor, guardOff, parseChannels } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, parseChannels, notApplied, notAppliedText } from '@/switches'
 
 const item = (key: string, value: string | null, x = {}) => ({ key, label: key, kind: 'text', value, ...x })
 const own = ['s01c01']
@@ -41,5 +41,27 @@ describe('运行开关的影响', () => {
     expect(confirmFor(cache, '0')).toBeNull()
     expect(confirmFor(limit, 'close')?.action).toBe('关闭限流')
     expect(confirmFor(limit, 'open')).toBeNull()
+  })
+
+  it('改好以后说清改成了什么', () => {
+    const down = item('downgradeSwitch', '0', { label: '降级开关', kind: 'switch', on: '1', off: '0' })
+    expect(doneText(down, '1')).toBe('降级开关已开启')
+    expect(doneText(down, '0')).toBe('降级开关已关闭')
+    expect(doneText(item('cutRange', '100', { label: '切量比例', kind: 'range' }), '50')).toBe('切量比例已改为 50%')
+    expect(doneText(item('scBlacklist', '', { label: '渠道黑名单' }), 's02c02,s03c03')).toBe('渠道黑名单已保存，现在有 2 个渠道')
+    expect(doneText(item('scBlacklist', 's02c02', { label: '渠道黑名单' }), '')).toBe('渠道黑名单已清空')
+  })
+})
+
+describe('保存后核对有没有生效', () => {
+  const item = (key: string, kind: string, value: string | null) => ({ key, label: '某项', kind, on: '1', off: '0', value })
+  it('只挑出还没变成新值的，没改过的不管', () => {
+    const list = [item('a', 'switch', '0'), item('b', 'range', '50'), item('c', 'text', null), item('d', 'switch', '1')]
+    expect(notApplied(list, { a: '1', b: '50', c: '' })).toEqual(['a'])
+  })
+  it('说清现在实际是什么', () => {
+    expect(notAppliedText(item('a', 'switch', '0'))).toContain('没有生效，现在仍是关闭')
+    expect(notAppliedText(item('b', 'range', '100'))).toContain('现在仍是 100%')
+    expect(notAppliedText(item('c', 'text', null))).toContain('现在仍是空')
   })
 })
