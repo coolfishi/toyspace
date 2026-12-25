@@ -1,3 +1,4 @@
+import { seats } from '@/seats'
 import { serverNow } from '../serverClock'
 /**
  * 买家来问时，客服最想知道的两件事：我要不要做什么、怎么回买家。
@@ -123,10 +124,11 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
         : `您好，这个拼团到期没有凑齐，${money} 会原路退回您的付款账户。`,
     }
   }
+  const { vacant, unpaid } = seats(team)
   return {
     act: '不用处理，等人凑齐。到期没凑齐，系统会自动退款。',
     todo: false,
-    reply: `您好，您的拼团还差 ${team.target_count - team.complete_count} 人，${day(team.valid_end_time)} 截止，可以把拼团链接发给朋友。到期没凑齐，${money} 会原路退回。`,
+    reply: `您好，您的拼团${vacant ? `还差 ${vacant} 人${unpaid ? `，另有 ${unpaid} 人占了名额还没付款` : ''}` : `名额已经占满，就等 ${unpaid} 人付款`}，${day(team.valid_end_time)} 截止${vacant ? '，可以把拼团链接发给朋友' : '，不用再喊人'}。到期没凑齐，${money} 会原路退回。`,
   }
 }
 

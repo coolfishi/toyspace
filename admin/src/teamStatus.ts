@@ -1,3 +1,4 @@
+import { seats } from '@/seats'
 import type { Tone } from '@/orderStatus'
 import { STUCK_MS } from '@/trace/timeline'
 
@@ -55,8 +56,7 @@ export function teamView(t: TeamLike, now: number) {
   const left = new Date(t.valid_end_time).getTime() - now
   const key = Number(t.status) === 0 && left <= 0 ? 'timeout' : String(t.status)
   const base = teamStatus[key] ?? { label: key, tone: 'muted' as Tone }
-  const unpaid = Math.max(0, t.lock_count - t.complete_count)
-  const vacant = Math.max(0, t.target_count - t.lock_count)
+  const { unpaid, vacant } = seats(t)
   if (key === '0') {
     const note = [unpaid && `${unpaid} 人待付`, vacant && `还差 ${vacant} 人`].filter(Boolean).join('，')
     return { ...base, note, alert: false, remain: remainText(left), soon: left <= SOON_MS }
@@ -79,12 +79,14 @@ export function teamReply(t: TeamLike, now: number, own?: number): string {
   const at = `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())}`
   const over = d.getTime() <= now
   if (Number(t.status) === 0 && !over) {
-    const need = Math.max(0, t.target_count - t.complete_count)
+    const { vacant, unpaid } = seats(t)
     // 占了名额没付款的，不把买家自己算进去
-    const holding = Math.max(0, t.lock_count - t.complete_count - (own === 0 ? 1 : 0))
-    const held = holding ? `（其中 ${holding} 人占了名额还没付款）` : ''
-    const paid = t.complete_count ? `已有 ${t.complete_count} 人付款，${own === 0 ? '算上你' : ''}还差 ${need} 人` : `还没有人付款，要 ${need} 人付款才成团`
-    return `${own === 0 ? '你这笔还没付款，付了款才算数。' : ''}你的团 ${t.target_count} 人成团，${paid}${held}，${at} 截止。到时没凑齐会自动退款，钱原路退回。`
+    const others = Math.max(0, unpaid - (own === 0 ? 1 : 0))
+    const paid = t.complete_count ? `已有 ${t.complete_count} 人付款` : '还没有人付款'
+    const wait = vacant
+      ? `还差 ${vacant} 人${others ? `，另有 ${others} 人占了名额还没付款` : ''}`
+      : `名额占满了，就等${own === 0 ? (others ? `你和另外 ${others} 人` : '你') : ` ${unpaid} 人`}付款`
+    return `${own === 0 ? '你这笔还没付款，付了款才算数。' : ''}你的团 ${t.target_count} 人成团，${paid}，${wait}，${at} 截止。到时没凑齐会自动退款，钱原路退回。`
   }
   if (own === 0) return `你的团 ${at} 已经截止，这笔没有付款，不会扣钱。`
   if (Number(t.status) === 0 && t.complete_count && now - d.getTime() > STUCK_MS)

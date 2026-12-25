@@ -152,7 +152,7 @@ function search() {
 
 /** 队伍还在查：先占住那行字的位置，查到了后面的行不会往下跳 */
 const awaited = (o: Order) => needsTeam(o) && asking.has(o.team_id!) && !teams.value[o.team_id!]
-const FILLER = '还差 1 人付款'
+const FILLER = '还差 1 人'
 /** 还没退出去的：付款多久了，一眼看出谁等得最久 */
 const owedFor = (o: Order) => (o.status === 'WAIT_REFUND' ? about(o.pay_time, now.value) : '')
 /** 手机上一行写全：在等什么、为什么关闭，退款的带上付款多久了 */

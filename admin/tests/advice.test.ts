@@ -21,7 +21,11 @@ describe('要不要处理、怎么回买家', () => {
   it('还在凑人：不用处理，告诉买家差几人和截止时间', () => {
     const a = adviceFor(order(), team(), [], NOW)
     expect(a.todo).toBe(false)
-    expect(a.reply).toContain('还差 1 人，9 月 28 日 13:00 截止')
+    expect(a.reply).toContain('还差 1 人，9 月 28 日 13:00 截止，可以把拼团链接发给朋友')
+    // 名额占满、有人没付款：再喊人也进不来
+    const full = adviceFor(order(), team({ lock_count: 2 }), [], NOW).reply
+    expect(full).toContain('就等 1 人付款')
+    expect(full).not.toContain('发给朋友')
   })
   it('成团通知失败：要处理；MQ 说明要等到 0 点', () => {
     const formed = team({ status: 1, complete_count: 2 })

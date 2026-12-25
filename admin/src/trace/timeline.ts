@@ -1,3 +1,4 @@
+import { seats } from '@/seats'
 import { serverNow } from '../serverClock'
 /**
  * 订单全链路：把商城库的订单、拼团库的队伍与成员、通知任务拼成一条时间线。
@@ -395,11 +396,11 @@ function summarize(
             ? { summary: '已成团，但商城没有更新订单', summaryTone: 'fail' }
           : { summary: '已成团，等待商城更新订单', summaryTone: settleTask?.notify_status === 2 ? 'warn' : 'wait' }
       }
-      const left = team.target_count - team.complete_count
+      const { vacant, unpaid } = seats(team)
       const expired = (time(team.valid_end_time)?.getTime() ?? 0) <= now.getTime()
       return expired
         ? { summary: waited ? `队伍到期 ${waited}了，还没自动退款` : '队伍已到期未凑齐，等待自动退款', summaryTone: 'warn' }
-        : { summary: `拼团进行中，还差 ${left} 人，截止 ${fmt(team.valid_end_time)}`, summaryTone: 'wait' }
+        : { summary: `拼团进行中，${vacant ? `还差 ${vacant} 人${unpaid ? `，${unpaid} 人待付` : ''}` : `名额占满，等 ${unpaid} 人付款`}，截止 ${fmt(team.valid_end_time)}`, summaryTone: 'wait' }
     }
     default:
       return { summary: order.status, summaryTone: 'wait' }

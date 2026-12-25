@@ -1,3 +1,4 @@
+import { seats } from '@/seats'
 import { sinceText } from '@/trace/gap'
 import { STUCK_MS } from '@/trace/timeline'
 
@@ -13,6 +14,7 @@ export interface WaitTeam {
   team_id: string
   status: number
   target_count: number
+  lock_count: number
   complete_count: number
   valid_end_time: string
 }
@@ -39,5 +41,6 @@ export function orderWait(o: PaidOrder, team: WaitTeam | undefined, now: Date): 
   const past = now.getTime() - new Date(team.valid_end_time).getTime()
   if (past > STUCK_MS) return { text: `到期 ${about(team.valid_end_time, now)}，还没退款`, alert: true, overdue: true }
   if (past >= 0 || status === 2) return { text: '没凑齐，会自动退款', alert: false, label: '等待退款' }
-  return { text: `还差 ${Math.max(1, team.target_count - team.complete_count)} 人付款`, alert: false, label: '拼团中' }
+  const { vacant, unpaid } = seats(team)
+  return { text: vacant ? `还差 ${vacant} 人` : `等 ${Math.max(1, unpaid)} 人付款`, alert: false, label: '拼团中' }
 }
