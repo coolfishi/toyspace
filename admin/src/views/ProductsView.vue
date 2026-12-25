@@ -307,7 +307,7 @@ useDrafts(load, () => {
           <GoodsThumb :id="s.goods_id" @art="onArt" />
           <strong class="feed-title clip2">{{ s.goods_name }}</strong>
           <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
-          <span class="feed-sub" :class="{ blocked: !s.activity_id }">{{ s.activity_id ? s.activity_name : blocked(s) }}</span>
+          <span class="feed-sub" :class="s.activity_id ? 'clip2' : 'blocked'">{{ s.activity_id ? s.activity_name : blocked(s) }}</span>
           <Badge v-if="s.activity_id && blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
           <span v-if="teamPrice(s) !== null" class="feed-state team-price">拼团 {{ fmtMoney(teamPrice(s)) }}</span>
           <span class="feed-meta num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">商城里看不到</span><span v-else-if="s.activity_id && blocked(s).includes('，')" class="blocked">{{ blocked(s).split('，')[1] }}</span><span v-else>更新 {{ fmtShortTime(s.update_time) }}</span></span>
@@ -509,6 +509,10 @@ useDrafts(load, () => {
   color: var(--violet);
   font-size: 0.8125rem;
   font-weight: 700;
+}
+/* 活动名折成两行时，拼团价对着第一行，和上面的原价挨着 */
+.feed-state.team-price {
+  align-self: start;
 }
 /* 文字自己换行，按钮留在右边；字号调大放不下时按钮才换行 */
 .intro {
