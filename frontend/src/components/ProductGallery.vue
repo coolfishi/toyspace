@@ -341,7 +341,9 @@ function onKeydown(e: KeyboardEvent) {
   }
   .main {
     order: 0;
-    height: clamp(240px, min(96vw, 47vh), 620px);
+    /* svh 是浏览器地址栏露着时的高度；用 vh 的话 iPhone 上图会偏高，把名称顶到购买栏后面 */
+    height: clamp(240px, min(92vw, 45vh), 620px);
+    height: clamp(240px, min(92vw, 45svh), 620px);
     min-height: 0;
   }
   /* 手机直接左右滑：缩略图收成图上的小横条，省下的高度让名称和价格进第一屏 */
@@ -417,6 +419,7 @@ function onKeydown(e: KeyboardEvent) {
 @media (max-width: 30em) and (max-height: 640px) and (orientation: portrait) {
   .main {
     height: clamp(190px, 35vh, 230px);
+    height: clamp(190px, 35svh, 230px);
   }
 }
 
@@ -424,6 +427,7 @@ function onKeydown(e: KeyboardEvent) {
 @media (max-height: 500px) and (min-width: 561px) {
   .main {
     height: clamp(220px, calc(100vh - 150px), 340px);
+    height: clamp(220px, calc(100svh - 150px), 340px);
   }
 }
 

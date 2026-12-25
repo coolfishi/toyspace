@@ -510,7 +510,8 @@
     padding: 0 10px 10px;
   }
   .boot-box i {
-    height: clamp(240px, min(96vw, 47vh), 620px);
+    height: clamp(240px, min(92vw, 45vh), 620px);
+    height: clamp(240px, min(92vw, 45svh), 620px);
     min-height: 0;
     margin-top: 53px;
     margin-left: 0;
@@ -562,6 +563,7 @@
 @media (max-width: 30em) and (max-height: 640px) and (orientation: portrait) {
   .boot-box i {
     height: clamp(190px, 35vh, 230px);
+    height: clamp(190px, 35svh, 230px);
   }
 }
 
@@ -644,6 +646,7 @@
   }
   .boot-box i {
     height: clamp(220px, calc(100vh - 150px), 340px);
+    height: clamp(220px, calc(100svh - 150px), 340px);
   }
   .boot-login {
     padding-top: 12px;
