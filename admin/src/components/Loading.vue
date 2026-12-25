@@ -294,8 +294,8 @@ i {
   }
 }
 
-/* 平板竖着放不下一行说明时，数字卡片高一些 */
-@media (max-width: 50em) {
+/* 平板竖着、侧栏刚展开的窄窗口放不下一行说明，数字卡片高一些 */
+@media (max-width: 55em), (min-width: 62.5625em) and (max-width: 68em) {
   .figure {
     min-height: 161px;
   }

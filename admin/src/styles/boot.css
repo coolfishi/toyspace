@@ -206,7 +206,7 @@
   }
 }
 
-@media (max-width: 50em) {
+@media (max-width: 55em), (min-width: 62.5625em) and (max-width: 68em) {
   .boot-cards:not(.boot-blocks) i {
     height: 161px;
   }
