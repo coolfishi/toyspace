@@ -191,6 +191,8 @@ const unpaid = computed(() => {
   return list.find((o) => o.team?.teamId === wantedId.value) ?? list[0]
 })
 const payMinutes = computed(() => (unpaid.value && payDeadline(unpaid.value, appConfig.payTimeoutMinutes, now.value)?.minutes) || 0)
+/** 参加不了，自己也没有这件的团在拼或等付款：这一页只剩单独购买 */
+const singleOnly = computed(() => !!barred.value && !unpaid.value && !ownTeam.value)
 const unpaidTeam = computed(() => unpaid.value?.team?.teamId)
 /** 确实查过、但找不到或已经不能加入，才说团没了 */
 interface Barred { goods: string; activity: number | string; reason: string }
@@ -782,21 +784,21 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <template v-else-if="market">
           <div class="price-box">
             <div class="price-main">
-              <span class="price-label">{{ barred ? '单买价' : '拼团价' }}</span>
-              <PriceTag :value="barred ? market.originalPrice : market.payPrice" size="lg" :tone="barred ? 'ink' : 'violet'" />
+              <span class="price-label">{{ singleOnly ? '单买价' : '拼团价' }}</span>
+              <PriceTag :value="singleOnly ? market.originalPrice : market.payPrice" size="lg" :tone="singleOnly ? 'ink' : 'violet'" />
               <XrayNote
                 label="规则树试算"
                 text="价格不是写死的：拼团服务用规则树逐个节点算出来。限流 → 参数校验 → DCC 降级与切量 → 多线程查活动和折扣（直减、满减、折扣、N 元购四种策略）→ 人群标签 → 组装结果。"
               />
             </div>
-            <p v-if="!barred" class="price-sub">
+            <p v-if="!singleOnly" class="price-sub">
               单买 <PriceTag :value="market.originalPrice" size="sm" tone="muted" strike />
               <span v-if="saving > 0" class="save">拼团省 ¥{{ formatPrice(saving) }}</span>
             </p>
             <p v-if="barred" class="rule barred" role="status">{{ barred }}</p>
             <p v-else class="rule">{{ targetText }}，到期没凑齐原路退款。</p>
             <!-- 开团后自己占一个位置，其余等朋友来 -->
-            <SeatRow v-if="!barred && targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(inviteTeam ?? ownTeam)?.lockCount ?? 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
+            <SeatRow v-if="!singleOnly && targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(inviteTeam ?? ownTeam)?.lockCount ?? 1" :you="inviteTeam ? inviteTeam.lockCount + 1 : undefined" />
           </div>
           <div class="actions" :class="{ invited: inviteTeam || unpaid || ownTeam }">
             <button v-if="inviteTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">
@@ -806,7 +808,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <button v-else-if="ownTeam" type="button" class="btn btn-primary join" @click="inviteMore(ownTeam)">
               邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人
             </button>
-            <button type="button" class="btn" :class="barred && !unpaid && !ownTeam ? 'btn-primary' : 'btn-secondary'" @click="startPurchase('single')">
+            <button type="button" class="btn" :class="singleOnly ? 'btn-primary' : 'btn-secondary'" @click="startPurchase('single')">
               单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
             <button v-if="!barred" type="button" class="btn" :class="inviteTeam || unpaid || ownTeam || staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
