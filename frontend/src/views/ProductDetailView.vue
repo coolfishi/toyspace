@@ -32,6 +32,7 @@ import { endsSoon, characterName, formatCountdown, formatPrice, groupDigits } fr
 import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/utils/intent'
 import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId, isCutTeamId } from '@/utils/invite'
+import { useJoinedTeam } from '@/composables/useJoinedTeam'
 import { joinedTeams, knownOrders, recentOrders, unpaidOf, within } from '@/utils/myTeams'
 import { payDeadline } from '@/utils/payDeadline'
 import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
@@ -215,7 +216,7 @@ const inviteLoading = computed(
     !isCutTeamId(invitedId.value) &&
     purchasability.value.ok &&
     joinedId.value !== invitedId.value &&
-    (state.value === 'loading' || state.value === 'idle' || (state.value === 'login' && !wantedTeam.value && publicLoad.value === 'loading')),
+    (checkingMine.value || state.value === 'loading' || state.value === 'idle' || (state.value === 'login' && !wantedTeam.value && publicLoad.value === 'loading')),
 )
 
 /** 朋友的团能加入时，它就是这一页的主按钮；自己开团和单买退到次要位置 */
@@ -535,6 +536,12 @@ function onCheckoutChanged() {
   refreshMarket()
 }
 
+/** 朋友的团加不进去：可能是自己早就在里面 */
+const cannotJoin = computed(() => inviteState.value === 'gone' && state.value === 'ready' && !isCutTeamId(invitedId.value))
+const { checking: checkingMine, joined } = useJoinedTeam(() => session.user, invitedId, cannotJoin, myOrders, now)
+/** 已经在里面的，再开一团不是这一页最该做的事 */
+const staying = computed(() => !!joined.value?.going)
+
 watch([() => props.goodsId, wantedId], loadMarket, { immediate: true })
 watch([() => props.goodsId, () => session.user?.userId], () => loadMyOrders(), { immediate: true })
 useBackOnline(() => {
@@ -605,6 +612,14 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <span class="when">稍等一下</span>
       </p>
     </div>
+    <div v-else-if="joined" class="invite" :class="joined.going ? 'mine' : 'gone back'" role="status">
+      <p>
+        <span class="from">{{ joined.from }}</span>
+        <strong>{{ joined.head }}</strong>
+        <span class="when">{{ joined.why }}</span>
+      </p>
+      <RouterLink to="/orders" class="btn btn-small stay" :class="joined.going ? 'btn-primary' : 'btn-secondary'">看订单</RouterLink>
+    </div>
     <div v-else-if="inviteState && invitedId" class="invite" :class="inviteState" role="status">
       <p v-if="inviteState === 'open' && wantedTeam">
         <span class="from">朋友喊你来拼团<template v-if="saving > 0">，<b>省 ¥{{ formatPrice(saving) }}</b></template></span>
@@ -639,7 +654,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <SeatRow v-if="inviteState === 'mine' && ownTeam && ownTeam.targetCount <= 5" class="invite-seats" :class="{ many: ownTeam.targetCount > 3 }" :total="ownTeam.targetCount" :filled="ownTeam.lockCount" />
       <RouterLink v-if="inviteState === 'unpaid'" to="/orders" class="btn btn-primary btn-small">去付款</RouterLink>
       <button v-if="inviteState === 'mine' && ownTeam" type="button" class="btn btn-primary btn-small" @click="inviteMore(ownTeam)">邀请朋友</button>
-      <button v-if="inviteState === 'gone' && otherTeams" type="button" class="btn btn-secondary btn-small see-teams" @click="seeTeams">看别的团</button>
+      <button v-if="inviteState === 'gone' && otherTeams" type="button" class="btn btn-secondary btn-small stay" @click="seeTeams">看别的团</button>
       <button
         v-if="inviteState === 'open'"
         type="button"
@@ -754,8 +769,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
               单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
-            <button type="button" class="btn" :class="inviteTeam || unpaid || ownTeam ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
-              {{ ownTeam || unpaidTeam ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
+            <button type="button" class="btn" :class="inviteTeam || unpaid || ownTeam || staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
+              {{ ownTeam || unpaidTeam || staying ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
             </button>
           </div>
           <p class="xray-line">
@@ -877,8 +892,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         <button type="button" class="btn btn-secondary" @click="startPurchase('single')">
           单买 ¥{{ formatPrice(market.originalPrice) }}
         </button>
-        <button type="button" class="btn btn-primary" @click="startPurchase('open')">
-          发起拼团 ¥{{ formatPrice(market.payPrice) }}
+        <button type="button" class="btn" :class="staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
+          {{ staying ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
         </button>
       </template>
       <RouterLink
@@ -1002,7 +1017,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 
 .invite.open strong,
 .invite.mine strong,
-.invite.unpaid strong {
+.invite.unpaid strong,
+.invite.back strong {
   font-size: 1.25rem;
   line-height: 1.35;
 }
@@ -1732,7 +1748,7 @@ h1 {
   /* 底部购买栏已经有同一个按钮 */
   .buy .actions:not(.invited),
   .actions .join,
-  .invite .btn:not(.see-teams),
+  .invite .btn:not(.stay),
   .ways .in-bar,
   .dead .ways,
   .locked .btn-block {
