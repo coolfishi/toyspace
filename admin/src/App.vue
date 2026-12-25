@@ -403,7 +403,7 @@ nav {
 }
 .look .now {
   margin-left: auto;
-  font-size: 0.8125rem;
+  font-size: 0.87em;
 }
 
 .side-foot {
@@ -893,7 +893,13 @@ nav {
   .side nav {
     display: grid;
     grid-template-columns: 1fr 1fr;
+    /* 菜单到了高度上限时整块滚动，不把格子压扁 */
+    grid-auto-rows: max-content;
     gap: 10px;
+  }
+  .side .link {
+    /* 字号调大时，四个字的名字仍放得下一行 */
+    font-size: min(0.9375rem, 5.6vw);
   }
   .side .group {
     display: contents;
@@ -969,6 +975,9 @@ nav {
   }
   .side nav {
     grid-template-columns: repeat(4, 1fr);
+  }
+  .side .link {
+    font-size: min(0.9375rem, 3.7vw);
   }
   .side nav .link {
     min-height: 48px;
