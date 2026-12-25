@@ -1287,6 +1287,13 @@ h2 {
   }
 }
 
+/* 宽一些的竖屏：盒子大，中间那张抬得更高，留够空别顶到上面的按钮 */
+@media (min-width: 500px) and (max-width: 53.75em) and (orientation: portrait) {
+  .hero-shelf {
+    margin-top: 64px;
+  }
+}
+
 /* 平板竖屏：标题排成一行，手办留在第一屏 */
 @media (min-width: 600px) and (max-width: 53.75em) and (orientation: portrait) {
   .hero-copy h1 {
@@ -1297,6 +1304,9 @@ h2 {
   .hero-copy p {
     margin-top: 18px;
     font-size: var(--t-lg);
+    /* 只在标点处换行，不把“拼一团”拆开 */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 }
 
