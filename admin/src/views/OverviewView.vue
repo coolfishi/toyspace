@@ -135,15 +135,21 @@ const paid = computed(() => {
   }
 })
 const created = computed(() => Object.values(data.value?.todayOrders ?? {}).reduce((s, v) => s + v.count, 0))
+const mainStatuses = ['PAY_WAIT', 'PAY_SUCCESS', 'DEAL_DONE', 'WAIT_REFUND', 'CLOSE']
 // 今日各状态的订单，条长是占今日全部订单的比例
 const breakdown = computed(() => {
   const t = data.value?.todayOrders ?? {}
   const all = Math.max(1, created.value)
   const known = Object.keys(orderStatuses)
   const keys = [...known, ...Object.keys(t).filter((k) => !known.includes(k))]
+  // 平板和电脑上这块很高：主要状态一直列着，没有的写 0，不留大片空白，也看得出今天没有退款
+  const always = phone.value || !created.value ? [] : mainStatuses
   return keys
-    .filter((k) => t[k]?.count)
-    .map((k) => ({ key: k, label: orderStatuses[k]?.label ?? k, ...t[k], share: t[k].count / all }))
+    .filter((k) => t[k]?.count || always.includes(k))
+    .map((k) => {
+      const { count, amount } = t[k] ?? { count: 0, amount: 0 }
+      return { key: k, label: orderStatuses[k]?.label ?? k, count, amount, share: count / all }
+    })
 })
 
 // 笔数、金额两列按最长的一行留宽，各行的条才对得齐
@@ -252,11 +258,11 @@ onMounted(load)
           <h2 id="today-title">今日订单</h2>
           <ul v-if="breakdown.length" :style="{ ...columnWidths, '--rows': breakdown.length }">
             <li v-for="b in breakdown" :key="b.key">
-              <RouterLink :to="{ path: '/orders', query: { status: b.key } }" class="row" :title="`查看${b.label}的订单`">
+              <RouterLink :to="{ path: '/orders', query: { status: b.key } }" class="row" :class="{ zero: !b.count }" :title="`查看${b.label}的订单`">
                 <span>{{ b.label }}</span>
-                <span class="track" aria-hidden="true"><span class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
+                <span class="track" aria-hidden="true"><span v-if="b.count" class="fill" :style="{ width: `${b.share * 100}%` }" /></span>
                 <span class="qty"><span class="num">{{ fmtCount(b.count) }}</span> 笔</span>
-                <span class="num sum">{{ fmtMoney(b.amount) }}</span>
+                <span class="num sum">{{ b.count ? fmtMoney(b.amount) : '' }}</span>
               </RouterLink>
             </li>
           </ul>
@@ -487,6 +493,9 @@ onMounted(load)
   min-width: 4px;
   border-radius: 4px;
   background: var(--violet-fill);
+}
+.today .zero > :not(.track) {
+  color: var(--graphite);
 }
 .qty,
 .sum {

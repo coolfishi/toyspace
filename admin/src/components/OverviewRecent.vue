@@ -85,7 +85,7 @@ defineExpose({
       <i v-for="i in 3" :key="i" aria-hidden="true" />
     </div>
     <p v-else-if="!teams.rows.length" class="none">现在没有正在拼的队伍。</p>
-    <ul v-else>
+    <ul v-else :style="{ '--most': `${teams.rows.length * 104}px` }">
       <li v-for="t in teams.rows" :key="t.team_id">
         <RouterLink :to="{ path: '/teams', query: { keyword: t.team_id } }" class="line">
           <span class="name">{{ t.activity_name ?? `活动 #${t.activity_id}` }}</span>
@@ -112,7 +112,7 @@ defineExpose({
       <i v-for="i in 6" :key="i" aria-hidden="true" />
     </div>
     <p v-else-if="!orders.rows.length" class="none">还没有订单。</p>
-    <ul v-else>
+    <ul v-else :style="{ '--most': `${orders.rows.length * 80}px` }">
       <li v-for="o in orders.rows" :key="o.order_id">
         <RouterLink :to="{ path: '/trace', query: { orderId: o.order_id } }" class="line">
           <GoodsThumb :id="o.product_id" />
@@ -263,9 +263,23 @@ time {
   }
 }
 @media (min-width: 45.0625em) {
-  .teams {
+  .recent {
     display: flex;
     flex-direction: column;
+  }
+  /* 旁边的卡片更高时把行距放宽，不在底下空一块；每行有上限，只有一两行时不会撑得太开 */
+  .recent ul {
+    flex: 1;
+    display: grid;
+    grid-auto-rows: 1fr;
+    min-height: min-content;
+    max-height: var(--most);
+  }
+  .recent li {
+    display: grid;
+  }
+  .teams .line {
+    align-content: center;
   }
   .teams .none {
     margin: auto;

@@ -30,7 +30,7 @@ const slow = useSlow()
         <div v-for="i in 3" :key="i" class="panel figure"><i /><i class="big" /><i /></div>
       </div>
       <div class="blocks" aria-hidden="true">
-        <div v-for="(n, area) in { today: 3, todo: 3, teams: 3, setup: 6, orders: 5 }" :key="area" class="panel block" :class="area"><i class="title" /><i v-for="j in n" :key="j" /></div>
+        <div v-for="(n, area) in { today: 5, todo: 3, teams: 3, setup: 6, orders: 5 }" :key="area" class="panel block" :class="area"><i class="title" /><i v-for="j in n" :key="j" /></div>
       </div>
     </template>
     <template v-else>
