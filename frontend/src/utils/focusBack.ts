@@ -1,3 +1,5 @@
+import { nextTick } from 'vue'
+
 /** 关掉弹窗后焦点回到打开它的按钮；按钮办完事就没了（退单、删除）时，落在它原来那一条上，不掉回页面最外层 */
 const PLACES = 'li, tr, article, section, main'
 
@@ -29,4 +31,10 @@ export function rememberFocus(): FocusBack {
       for (const ms of [0, 300, 1500]) setTimeout(settle, ms)
     },
   }
+}
+
+/** “看全部”“清除筛选”点完自己就没了：焦点交给选中的那个筛选标签，键盘接着往下走，不用从页首重来 */
+export async function focusChip() {
+  await nextTick()
+  document.querySelector<HTMLElement>('main .chip[aria-pressed="true"]')?.focus({ preventScroll: true })
 }

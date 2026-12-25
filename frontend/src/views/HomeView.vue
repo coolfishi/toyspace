@@ -17,6 +17,7 @@ import { useSessionStore } from '@/stores/session'
 import { joinedTeams, knownOrders, markMine, recentOrders, unpaidOf, waitingOf, within } from '@/utils/myTeams'
 import { appConfig } from '@/config/env'
 import { recall, remember } from '@/utils/pageCache'
+import { focusChip } from '@/utils/focusBack'
 import { payDeadline } from '@/utils/payDeadline'
 import { fillSlots, pickTeams, rankTeams } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId, Order } from '@/types'
@@ -101,7 +102,11 @@ const filtered = computed(() => shown.value.length < products.length)
 
 function clearFilters() {
   query.value = ''
+  showAll()
+}
+function showAll() {
   category.value = 'all'
+  void focusChip()
 }
 
 // 从商品页返回时先显示刚才的拼团，再悄悄换新
@@ -392,7 +397,7 @@ watch(
       title="没有找到这款手办"
       :detail="elsewhere ? `这个分类里没有“${query.trim()}”，全部手办里有 ${elsewhere} 件。` : `没有和“${query.trim()}”对得上的，换个关键词试试。`"
     >
-      <button v-if="elsewhere" type="button" class="btn btn-primary" @click="category = 'all'">看这 {{ elsewhere }} 件</button>
+      <button v-if="elsewhere" type="button" class="btn btn-primary" @click="showAll">看这 {{ elsewhere }} 件</button>
       <button v-else type="button" class="btn btn-primary" @click="clearFilters">看全部手办</button>
     </EmptyPanel>
   </section>

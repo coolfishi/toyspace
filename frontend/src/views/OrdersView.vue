@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { focusChip } from '@/utils/focusBack'
 import { serverNow } from '@/utils/serverClock'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useSlow } from '@/composables/useSlow'
@@ -74,6 +75,10 @@ const hasMore = ref(seen?.hasMore ?? false)
 /** 提到最前面的待付款、等人的订单；只影响显示，加载和刷新仍按 orders 的顺序 */
 const pins = ref(seen?.pins ?? [])
 const filter = ref<OrderFilter>(seen?.filter ?? 'all')
+function showAll() {
+  filter.value = 'all'
+  void focusChip()
+}
 const filterLabel = computed(() => orderFilters.find((f) => f.id === filter.value)!.label)
 /** 要动手的两类写上几笔；更早的还没取完时，拼团中的可能不止这些 */
 const todoCount = computed(() => {
@@ -728,7 +733,7 @@ onMounted(async () => {
 
       <template v-else>
         <p v-if="!listed.length && !hasMore" class="nothing" role="status">
-          没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="filter = 'all'">看全部订单</button>
+          没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="showAll">看全部订单</button>
         </p>
         <ul v-if="listed.length" class="list">
           <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
