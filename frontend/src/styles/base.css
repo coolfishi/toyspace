@@ -76,6 +76,67 @@
   color-scheme: light;
 }
 
+/* 深色外观：只管屏幕，打印照样是白纸黑字。用哪一种由 src/theme.ts 决定 */
+@media screen {
+  :root[data-theme='dark'] {
+    --paper: #10122a;
+    --card: #1a1d3a;
+    --plinth: #2b2f52;
+    --plinth-deep: #3b4070;
+    --line: #31355c;
+    --ink: #eceefa;
+    --graphite: #abb0cf;
+    --violet: #b4b7ff;
+    --violet-press: #d3d5ff;
+    --violet-mist: #2c3064;
+    --jjk: #5458d6;
+    --ok: #6fd3a5;
+    --ok-bg: #17392f;
+    --warn: #f2bd68;
+    --warn-bg: #3d3018;
+    --danger: #ff9f8c;
+    --danger-bg: #47222a;
+    --shadow-box: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 14px 24px -14px rgba(0, 0, 0, 0.7);
+    --bar: #080a1c;
+    --pop: #3a3f78;
+    --stroke: #7d83ab;
+    --solid: #5458d6;
+    --solid-press: #6468e2;
+    --solid-deep: #2f328c;
+    --violet-fill: #6468e2;
+    --violet-band: #2d2f8c;
+    --me: #3b4070;
+    --ok-fill: #1b7a53;
+    --danger-fill: #c03b25;
+    --hover: rgba(255, 255, 255, 0.08);
+    --veil: rgba(26, 29, 58, 0.96);
+    /* 整屏的黄在夜里刺眼：主视觉换成靛蓝底，黄留给标题 */
+    --poster: #1d2056;
+    --poster-dot: #3a3fa0;
+    --poster-title: var(--sticker);
+    --sunk: #15182f;
+    --step: var(--sticker);
+    --step-shade: #3b4070;
+    color-scheme: dark;
+  }
+
+  /* 圆底上的白勾、白杠：深色下圆是浅的，勾换成深的 */
+  :root[data-theme='dark'] svg circle + path[stroke='#fff'] {
+    stroke: #10122a;
+  }
+
+  /* 整块贴纸黄的提示：里面的字、座位、按钮都照浅色画 */
+  :root[data-theme='dark'] :is(.invite.open, .invite.mine, .invite.unpaid, .invite.unknown, .quick, .cheer) {
+    --card: #ffffff;
+    --ink: #161a3a;
+    --graphite: #565b76;
+    --violet: #2d2f8c;
+    --danger: #b0301b;
+    --stroke: #161a3a;
+    color: #161a3a;
+  }
+}
+
 *,
 *::before,
 *::after {

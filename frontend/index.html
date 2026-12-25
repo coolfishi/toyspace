@@ -25,6 +25,18 @@
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
+    <script>
+      // 深色外观：和 src/theme.ts 同一套判断，赶在第一次画之前定好，不先闪一下白
+      ;(function () {
+        var t = null
+        try {
+          t = localStorage.getItem('toyspace.theme')
+        } catch (e) {}
+        var dark = t === 'dark' || (t !== 'light' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
+        if (dark) document.querySelector('meta[name="theme-color"]').setAttribute('content', '#080a1c')
+      })()
+    </script>
     <div id="app">
       <!-- 脚本到达前先显示顶栏，页面挂载时整体换掉 -->
       <div class="boot" role="status" aria-label="正在打开页面">

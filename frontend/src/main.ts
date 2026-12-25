@@ -9,11 +9,13 @@ import { rememberScrollOnLeave } from './router/reloadScroll'
 import { skipDropAfterBoot } from './router/bootHandoff'
 import { setupBrokenImages } from './utils/brokenImage'
 import { useToastStore } from './stores/toast'
+import { setupTheme } from './theme'
 import './assets/fonts/title-subset.css'
 import '@fontsource/anton/latin-400.css'
 import './styles/base.css'
 import './styles/boot.css'
 
+setupTheme()
 const app = createApp(App)
 app.use(createPinia())
 rememberScrollOnLeave()

@@ -11,6 +11,7 @@ import ToastHost from '@/components/ToastHost.vue'
 import { appConfig } from '@/config/env'
 import { copyrightNotice } from '@/data/products'
 import { firstPageFailed } from '@/router/loadFailure'
+import { nextTheme, setTheme, theme, themeName } from '@/theme'
 import { asset } from '@/utils/asset'
 import XrayPanel from '@/xray/XrayPanel.vue'
 
@@ -68,6 +69,10 @@ const showWechatTip = isLive && isWechat()
           <a :href="asset('demo/')">打开演示站</a>：不用登录和付款，先体验完整拼团流程；
           <a :href="asset('demo/?xray=1')">带透视模式打开</a>，边操作边看后端处理链。
         </p>
+        <button type="button" class="look" @click="setTheme(nextTheme(theme))">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" /></svg>
+          外观：<span aria-live="polite">{{ themeName }}</span>
+        </button>
       </div>
     </div>
   </footer>
@@ -85,7 +90,7 @@ const showWechatTip = isLive && isWechat()
   z-index: 300;
   padding: 10px 16px;
   border-radius: 999px;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 
@@ -110,7 +115,7 @@ main:focus {
 
 .site-footer {
   margin-top: 96px;
-  background: var(--ink);
+  background: var(--bar);
   color: rgba(255, 255, 255, 0.72);
   font-size: var(--t-xs);
 }
@@ -149,6 +154,46 @@ main:focus {
 
 .foot-text a {
   color: #fff;
+}
+
+.look {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  margin: 4px 0 -8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.look svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 8px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.look path {
+  fill: currentColor;
+  stroke: none;
+}
+
+.look span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media print {
+  .look {
+    display: none;
+  }
 }
 
 @media (max-width: 45em) {
