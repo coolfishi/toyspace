@@ -85,7 +85,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   border: 0;
   border-radius: 999px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: 0.75rem;
   font-weight: 900;
   letter-spacing: 0;
@@ -103,7 +103,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 }
 
 .open .pin {
-  background: var(--ink);
+  background: var(--pop);
   color: var(--sticker);
 }
 
@@ -115,7 +115,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   width: min(300px, 80vw);
   padding: 10px 12px;
   border-radius: 10px;
-  background: var(--ink);
+  background: var(--pop);
   color: #fff;
   font-size: var(--t-xs);
   font-weight: 400;

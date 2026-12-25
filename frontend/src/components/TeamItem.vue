@@ -111,7 +111,7 @@ const blockedLabel = computed(() => {
 }
 
 .inactive {
-  background: var(--plinth);
+  background: var(--sunk);
   color: var(--graphite);
 }
 
@@ -211,7 +211,7 @@ const blockedLabel = computed(() => {
   padding: 0 7px;
   border-radius: 5px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.7;

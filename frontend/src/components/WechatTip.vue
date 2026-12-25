@@ -115,6 +115,7 @@ async function copy() {
   height: min(1.5rem, 36px);
   border-radius: 50%;
   background: var(--sticker);
+  color: var(--on-sticker);
   font-family: var(--font-num);
   font-size: min(var(--t-sm), 21px);
   font-weight: 400;

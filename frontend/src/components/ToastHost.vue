@@ -101,7 +101,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
   gap: 12px;
   min-height: var(--header-h);
   padding: 8px var(--gutter);
-  background: var(--ink);
+  background: var(--pop);
   color: #fff;
   box-shadow: 0 10px 24px -10px rgba(22, 26, 58, 0.6);
   touch-action: none;
@@ -110,26 +110,26 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
 }
 
 .toast.success {
-  background: var(--ok);
+  background: var(--ok-fill);
 }
 
 .toast.error {
-  background: var(--danger);
+  background: var(--danger-fill);
 }
 
 .icon {
   flex: none;
   fill: none;
-  stroke: var(--ink);
+  stroke: var(--on-sticker);
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 .success .icon {
-  stroke: var(--ok);
+  stroke: var(--ok-fill);
 }
 .error .icon {
-  stroke: var(--danger);
+  stroke: var(--danger-fill);
 }
 
 .toast .x {

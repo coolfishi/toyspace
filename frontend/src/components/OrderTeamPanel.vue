@@ -206,14 +206,14 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
   width: 30px;
   height: 30px;
   border-radius: 50%;
-  background: var(--violet);
+  background: var(--violet-fill);
   color: #fff;
   font-size: min(1em, 18px);
   font-weight: 700;
 }
 
 .me .dot {
-  background: var(--ink);
+  background: var(--me);
 }
 
 .unpaid .dot {
@@ -317,7 +317,7 @@ button.vacant .who {
   white-space: nowrap;
   padding: 0 6px;
   border-radius: 4px;
-  background: var(--violet);
+  background: var(--violet-fill);
   color: #fff;
   font-style: normal;
   font-size: 11px;
@@ -325,7 +325,7 @@ button.vacant .who {
 
 .tag.new {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 700;
 }
 

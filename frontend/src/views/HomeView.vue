@@ -478,7 +478,7 @@ watch(
 .hero {
   position: relative;
   isolation: isolate;
-  background: var(--sticker);
+  background: var(--poster);
 }
 
 /* 网点：漫画印刷的网纹，从右下角向左上淡出 */
@@ -487,7 +487,7 @@ watch(
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: radial-gradient(circle, var(--naruto) 28%, transparent 30%) 0 0 / 16px 16px;
+  background: radial-gradient(circle, var(--poster-dot, var(--naruto)) 28%, transparent 30%) 0 0 / 16px 16px;
   mask-image: linear-gradient(300deg, rgba(0, 0, 0, 0.75), transparent 62%);
 }
 
@@ -507,6 +507,7 @@ watch(
   font-size: clamp(4rem, 10.4vw, 9rem);
   line-height: 0.96;
   margin-left: -0.03em;
+  color: var(--poster-title);
 }
 
 .hero-copy h1 span {
@@ -530,7 +531,7 @@ watch(
 
 @media (hover: hover) {
   .hero-actions .btn-secondary:hover {
-    background: var(--ink);
+    background: var(--solid);
     color: #fff;
   }
 }
@@ -680,7 +681,7 @@ h2 {
 
 @media (hover: hover) {
   .wipe:hover svg {
-    background: var(--ink);
+    background: var(--solid);
   }
 }
 
@@ -702,7 +703,7 @@ h2 {
 .chip {
   height: max(40px, 2.5rem);
   padding: 0 16px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--stroke);
   border-radius: 10px;
   background: var(--card);
   font-size: var(--t-sm);
@@ -720,18 +721,19 @@ h2 {
 @media (hover: hover) {
   .chip:hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--ink);
+  background: var(--solid);
   color: #fff;
 }
 
 /* 选中作品时用它的盒子颜色 */
 .chip.naruto[aria-pressed='true'] {
   background: var(--naruto);
-  color: var(--ink);
+  color: var(--on-sticker);
 }
 
 .chip.jjk[aria-pressed='true'] {
@@ -820,7 +822,7 @@ h2 {
 .teams {
   margin-top: 88px;
   padding: 56px 0 64px;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
   /* 正好停在导航下沿，不露出上一段的底色 */
   scroll-margin-top: -13px;
@@ -907,7 +909,7 @@ h2 {
 .who button[aria-pressed='true'] {
   border-color: var(--sticker);
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
 }
 
 .who button[aria-pressed='true'] .num {
@@ -1001,7 +1003,7 @@ h2 {
   padding: 0 6px;
   border-radius: 5px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-family: var(--font-body, inherit);
   font-size: 11px;
   font-weight: 700;
@@ -1087,6 +1089,7 @@ h2 {
   gap: 2px;
   border-left: 2px dashed rgba(22, 26, 58, 0.35);
   background: var(--sticker);
+  color: var(--on-sticker);
   font-family: var(--font-display);
   font-size: 1.25rem;
   white-space: nowrap;
@@ -1177,8 +1180,8 @@ h2 {
   font-family: var(--font-num);
   font-size: 4.5rem;
   line-height: 0.95;
-  color: var(--ink);
-  text-shadow: 4px 4px 0 var(--sticker);
+  color: var(--step);
+  text-shadow: 4px 4px 0 var(--step-shade);
 }
 
 .steps h3 {
@@ -1536,7 +1539,7 @@ h2 {
 }
 
 .team-card:focus-visible .team-go {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--on-sticker);
   outline-offset: -9px;
   border-radius: 14px;
 }

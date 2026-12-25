@@ -23,6 +23,7 @@ defineProps<{ label: string }>()
   padding: 8px 16px;
   border-radius: 12px 12px 0 0;
   background: var(--sticker);
+  color: var(--on-sticker);
   font-size: 1.5rem;
   line-height: 1.3;
 }

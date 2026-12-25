@@ -1114,7 +1114,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
 /* 左侧大手办盒 */
 .box {
   --series: var(--naruto);
-  --series-fg: var(--ink);
+  --series-fg: var(--on-sticker);
   border-radius: 12px;
   background: var(--card);
   box-shadow: var(--shadow-box);
@@ -1180,7 +1180,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   padding: 2px 10px;
   border-radius: 6px;
   background: var(--naruto);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
 }
 
@@ -1344,7 +1344,7 @@ h1 {
   padding: 2px 10px;
   border-radius: 6px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: var(--t-xs);
   font-weight: 900;
 }
@@ -1786,7 +1786,7 @@ h1 {
     border: 0;
     border-radius: 14px 14px 0 0;
     background: var(--sticker);
-    color: var(--ink);
+    color: var(--on-sticker);
     font: inherit;
     font-size: min(var(--t-sm), 5.4vw);
     font-weight: 700;

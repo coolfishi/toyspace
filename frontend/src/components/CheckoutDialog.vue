@@ -943,7 +943,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
 .cheer .num {
   padding: 2px 12px;
   border-radius: 8px;
-  background: var(--ink);
+  background: var(--bar);
   color: var(--sticker);
   font-size: 1.5rem;
   line-height: 1.4;

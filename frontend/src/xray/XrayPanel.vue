@@ -258,7 +258,7 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   width: var(--xray-w);
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
   box-shadow: -12px 0 30px -18px rgba(0, 0, 0, 0.6);
   animation: panel-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -283,7 +283,7 @@ onBeforeUnmount(() => {
   border: 0;
   border-radius: 12px 0 0 12px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   box-shadow: 0 8px 18px -8px rgba(22, 26, 58, 0.6);
   cursor: pointer;
 }
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
   height: 20px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
   font-size: 0.75rem;
   line-height: 20px;
@@ -422,7 +422,7 @@ onBeforeUnmount(() => {
 
 .flow li.current .num {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
 }
 
 .empty {
@@ -483,13 +483,13 @@ onBeforeUnmount(() => {
 
 .live .badge {
   background: #7d80e6;
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
 }
 
 .server .badge {
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
 }
 
@@ -578,7 +578,7 @@ onBeforeUnmount(() => {
   height: 18px;
   border-radius: 50%;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
   font-size: 0.6875rem;
 }

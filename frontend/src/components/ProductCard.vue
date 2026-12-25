@@ -79,7 +79,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 
 .box {
   --series: var(--naruto);
-  --series-fg: var(--ink);
+  --series-fg: var(--on-sticker);
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 32px;
@@ -132,7 +132,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   margin: 10px 0 0 10px;
   border-radius: 14px;
   overflow: hidden;
-  background: var(--ink);
+  background: var(--bar);
 }
 
 .window img {
@@ -216,7 +216,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
   width: 92px;
   height: 92px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   text-align: center;
   line-height: 1.05;
   transform: rotate(10deg);
@@ -231,6 +231,7 @@ const size = computed(() => props.product.size.replace(/（.*?）/g, ''))
 
 .sticker.shut {
   background: var(--plinth-deep);
+  color: var(--ink);
   color: var(--graphite);
 }
 

@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
 .art {
   position: relative;
   min-height: 560px;
-  background: var(--ink);
+  background: var(--bar);
 }
 
 .art img {
@@ -388,12 +388,13 @@ h1 {
 .qr .spinner {
   width: 28px;
   height: 28px;
-  color: var(--violet);
+  color: var(--jjk);
 }
 
 .qr-mask {
   position: absolute;
-  inset: 0;
+  /* 连边框一起盖住，四角不漏白边 */
+  inset: -1.5px;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -402,7 +403,7 @@ h1 {
   text-align: center;
   line-height: 1.4;
   border-radius: inherit;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--veil);
   font-weight: 700;
 }
 
@@ -493,7 +494,7 @@ h1 {
   height: min(1.375rem, 36px);
   border-radius: 50%;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-family: var(--font-num);
   font-size: min(0.8125rem, 21px);
 }

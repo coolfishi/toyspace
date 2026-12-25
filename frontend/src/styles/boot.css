@@ -1,7 +1,7 @@
 /* 启动画面（index.html 里的静态外壳），尺寸与 AppHeader 一致 */
 .boot-mode[data-mode='demo'] {
   height: 38px;
-  background: var(--violet);
+  background: var(--violet-band);
 }
 
 @media (max-width: 45em) {
@@ -11,7 +11,7 @@
 }
 
 .boot-bar {
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 
@@ -95,7 +95,7 @@
 .boot-home {
   position: relative;
   isolation: isolate;
-  background: var(--sticker);
+  background: var(--poster);
 }
 
 .boot-home::before {
@@ -103,7 +103,7 @@
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: radial-gradient(circle, var(--naruto) 28%, transparent 30%) 0 0 / 16px 16px;
+  background: radial-gradient(circle, var(--poster-dot, var(--naruto)) 28%, transparent 30%) 0 0 / 16px 16px;
   -webkit-mask-image: linear-gradient(300deg, rgba(0, 0, 0, 0.75), transparent 62%);
   mask-image: linear-gradient(300deg, rgba(0, 0, 0, 0.75), transparent 62%);
 }
@@ -213,7 +213,7 @@
   margin-top: 55px;
   margin-left: 88px;
   border-radius: 14px;
-  background: var(--ink);
+  background: var(--bar);
 }
 
 .boot-info i {
@@ -255,7 +255,7 @@
 .boot-card > i {
   min-height: 560px;
   border-radius: 0;
-  background: var(--ink);
+  background: var(--bar);
 }
 
 .boot-panel {
@@ -621,4 +621,9 @@
   .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
     height: 300px;
   }
+}
+
+/* 深色外观：标题和正式页面一样是贴纸黄 */
+.boot-home h1 {
+  color: var(--poster-title);
 }

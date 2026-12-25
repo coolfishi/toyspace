@@ -91,7 +91,7 @@ function resetDemo() {
 }
 
 .mode.demo {
-  background: var(--violet);
+  background: var(--violet-band);
   color: #fff;
 }
 
@@ -141,7 +141,7 @@ function resetDemo() {
   position: sticky;
   top: 0;
   z-index: 50;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 
@@ -230,7 +230,7 @@ nav {
   padding: 0 5px;
   border-radius: 9px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: 0.75rem;
   line-height: 18px;
   text-align: center;
@@ -253,14 +253,14 @@ nav {
 .xray-toggle[aria-pressed='true'] {
   border-color: var(--sticker);
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
 }
 
 .login {
   margin-left: 6px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-weight: 900;
   padding: 0 18px;
 }
@@ -268,7 +268,7 @@ nav {
 .login:hover,
 .login.current {
   background: #fff;
-  color: var(--ink);
+  color: var(--on-sticker);
   box-shadow: none;
   border-radius: 10px;
 }

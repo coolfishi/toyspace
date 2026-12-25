@@ -22,7 +22,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   padding: 6px 16px;
   border-radius: 999px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: var(--t-sm);
   font-weight: 700;
   white-space: nowrap;

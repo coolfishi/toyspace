@@ -20,7 +20,26 @@
   --warn-bg: #fcefcf;
   --danger: #b0301b;
   --danger-bg: #fbe3dd;
-  --ink-deep: #05071c;
+  /* 下面这些在深色外观下和正文、卡片颜色不是一回事，所以单独起名 */
+  --bar: #161a3a; /* 深底白字的大块：顶栏、页脚、拼团区、照片底 */
+  --pop: #161a3a; /* 浮在页面上的提示条 */
+  --stroke: #161a3a; /* 按钮和筛选的描边 */
+  --solid: #161a3a; /* 实心按钮、选中的筛选 */
+  --solid-press: #1f2170;
+  --solid-deep: #05071c;
+  --on-sticker: #161a3a; /* 贴纸黄、火影橙上的字 */
+  --violet-fill: #2d2f8c;
+  --violet-band: #2d2f8c;
+  --me: #161a3a;
+  --ok-fill: #17704b;
+  --danger-fill: #b0301b;
+  --hover: rgba(24, 24, 60, 0.08);
+  --veil: rgba(255, 255, 255, 0.94);
+  --poster: var(--sticker); /* 首页主视觉 */
+  --poster-title: currentColor;
+  --sunk: var(--plinth); /* 已满、已结束的团：退到后面去 */
+  --step: #161a3a;
+  --step-shade: #ffd92e;
   --shadow-box: 0 1px 0 rgba(22, 26, 58, 0.06), 0 14px 24px -14px rgba(22, 26, 58, 0.4);
 
   /* 标题：站酷庆科黄油体；数字与英文字标：Anton */
@@ -195,7 +214,7 @@ input {
   min-height: 48px;
   padding: 0 22px;
   border-radius: 12px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--stroke);
   font-weight: 900;
   font-size: var(--t-md);
   text-decoration: none;
@@ -217,20 +236,21 @@ input {
 }
 
 .btn-primary {
-  background: var(--ink);
+  border-color: var(--solid);
+  background: var(--solid);
   color: #fff;
-  box-shadow: 0 4px 0 var(--ink-deep);
+  box-shadow: 0 4px 0 var(--solid-deep);
 }
 
 @media (hover: hover) {
   .btn-primary:not(:disabled):hover {
-    background: var(--violet-press);
+    background: var(--solid-press);
   }
 }
 
 .btn-primary:not(:disabled):active {
   transform: translateY(3px);
-  box-shadow: 0 1px 0 var(--ink-deep);
+  box-shadow: 0 1px 0 var(--solid-deep);
 }
 
 .btn-secondary {
@@ -241,11 +261,13 @@ input {
 @media (hover: hover) {
   .btn-secondary:not(:disabled):hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 
 .btn-secondary:not(:disabled):active {
   background: var(--sticker);
+  color: var(--on-sticker);
   transform: translateY(2px);
 }
 
@@ -405,7 +427,7 @@ small {
   /* 价格贴纸保留黄底墨字，本来就够清楚 */
   .sticker {
     forced-color-adjust: none;
-    color: var(--ink);
+    color: var(--on-sticker);
   }
 }
 

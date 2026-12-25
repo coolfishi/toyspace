@@ -69,7 +69,7 @@ defineEmits<{ close: [] }>()
 
 @media (hover: hover) {
   .close:hover {
-    background: rgba(24, 24, 60, 0.08);
+    background: var(--hover);
   }
 }
 

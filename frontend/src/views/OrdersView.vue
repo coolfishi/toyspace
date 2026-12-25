@@ -981,7 +981,7 @@ h1 {
 .chip {
   height: max(40px, 2.5rem);
   padding: 0 16px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--stroke);
   border-radius: 10px;
   background: var(--card);
   font-size: var(--t-sm);
@@ -1005,11 +1005,12 @@ h1 {
 @media (hover: hover) {
   .chip:hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 
 .chip[aria-pressed='true'] {
-  background: var(--ink);
+  background: var(--solid);
   color: #fff;
 }
 
@@ -1335,7 +1336,7 @@ h1 {
     padding: 0 5px;
     border-radius: 10px;
     background: var(--sticker);
-    color: var(--ink);
+    color: var(--on-sticker);
     font-size: min(0.8125rem, 16px);
     line-height: 20px;
     opacity: 1;

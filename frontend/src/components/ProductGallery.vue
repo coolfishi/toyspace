@@ -139,7 +139,7 @@ function onKeydown(e: KeyboardEvent) {
   /* 高度够时不低于 440，矮屏（手机横屏）才继续压缩 */
   min-height: min(440px, 78vh);
   border-radius: 14px;
-  background: var(--ink);
+  background: var(--bar);
   overflow: hidden;
 }
 
@@ -222,7 +222,7 @@ function onKeydown(e: KeyboardEvent) {
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.88);
-  color: var(--ink);
+  color: var(--on-sticker);
   opacity: 0;
   cursor: pointer;
   transition: opacity 0.15s, background-color 0.15s;

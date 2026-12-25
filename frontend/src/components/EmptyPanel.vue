@@ -24,7 +24,7 @@ defineProps<{ title: string; detail: string }>()
   gap: 32px clamp(24px, 6vw, 72px);
   padding: 36px 24px;
   border-radius: var(--r-plinth);
-  background: radial-gradient(circle, rgba(240, 106, 26, 0.4) 22%, transparent 24%) 0 0 / 16px 16px, var(--sticker);
+  background: radial-gradient(circle, var(--poster-dot, rgba(240, 106, 26, 0.4)) 22%, transparent 24%) 0 0 / 16px 16px, var(--poster);
 }
 
 .none-box {
@@ -33,7 +33,7 @@ defineProps<{ title: string; detail: string }>()
 }
 
 .none-box :deep(.box-top) {
-  background: var(--violet);
+  background: var(--violet-fill);
   color: #fff;
 }
 
