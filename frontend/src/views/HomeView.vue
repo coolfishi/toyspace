@@ -279,6 +279,14 @@ function refreshTeams(): Promise<void> {
 // 这一段在屏幕里时每半分钟更新一次人数；滑走或切到后台就不查
 const TEAMS_EVERY_MS = 30_000
 const teamsSection = ref<HTMLElement | null>(null)
+// 点进商品页：先看到是哪件、多少钱，选的团在底部黄条里或同一屏内。横屏手机、矮屏电脑上两样都没有，直接落到拼团列表
+const roomy = window.matchMedia?.('(min-height: 780px), (max-width: 45em) and (min-height: 501px)')
+const teamHash = ref('')
+const setTeamHash = () => (teamHash.value = roomy && !roomy.matches ? '#teams' : '')
+setTeamHash()
+window.addEventListener('resize', setTeamHash)
+onBeforeUnmount(() => window.removeEventListener('resize', setTeamHash))
+
 const teamsWatcher = usePolling(async () => {
   if (!document.hidden && Date.now() - freshAt >= TEAMS_EVERY_MS / 2) await refreshTeams()
   return false
@@ -442,7 +450,7 @@ watch(
       <ul class="team-strip" :style="{ '--per': teamsPerRow }">
         <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
-            :to="unpaidTeams.has(t.teamId) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
+            :to="unpaidTeams.has(t.teamId) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: teamHash }"
             class="team-card"
             :data-team="t.teamId"
             :class="findProduct(t.productId)?.category"

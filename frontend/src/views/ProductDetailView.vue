@@ -428,20 +428,32 @@ onBeforeUnmount(() => teamsSeen?.disconnect())
 
 // 手机上拼团列表在第二屏：还没滚到时，先在购买栏上面露出最快能成的那个团
 const teamsAhead = ref(false)
+const teamsPlaced = ref(false)
 let aheadWatcher: IntersectionObserver | undefined
 watch(
   teamsSection,
   (el) => {
     aheadWatcher?.disconnect()
-    teamsAhead.value = false
+    teamsAhead.value = teamsPlaced.value = false
     if (!el || typeof IntersectionObserver === 'undefined') return
     // 底下让出购买栏和这一条的高度，标题真的露出来了才收；上面不设边，滚过去了也算看过，从页底一下跳回来照样会触发
-    aheadWatcher = new IntersectionObserver(([e]) => (teamsAhead.value = !e.isIntersecting), { rootMargin: '99999px 0px -150px' })
+    aheadWatcher = new IntersectionObserver(([e]) => {
+      teamsAhead.value = !e.isIntersecting
+      teamsPlaced.value = true
+    }, { rootMargin: '99999px 0px -150px' })
     aheadWatcher.observe(el)
   },
   { flush: 'post' },
 )
 onBeforeUnmount(() => aheadWatcher?.disconnect())
+/** 首页点过来的团没了，说明写在拼团列表里；列表还在屏幕外就另外提一句，免得把黄条上的当成刚才选的 */
+let toldGone = ''
+watch([() => inviteState.value === 'gone' && !invitedId.value, teamsPlaced], ([gone, placed]) => {
+  const id = wantedId.value
+  if (!gone || !placed || !id || toldGone === id) return
+  toldGone = id
+  if (teamsAhead.value && !checkoutOpen.value) toast.show('你选的团可能已经满员或结束了，可以换一个，或者自己发起。')
+})
 /** 有朋友的团要进、自己已经在拼时不提；首页点过来的那个优先 */
 const quickTeam = computed(() => {
   if (!teamsAhead.value || invitedId.value || unpaid.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
