@@ -100,7 +100,7 @@ function recheck(turn = 0) {
     checking.value = {}
     if (!list) return toast('改动已保存，但没能核对是否生效，请刷新看看', 'error')
     take(list)
-    for (const i of list.filter((x) => late.includes(x.key))) toast(notAppliedText(i), 'error')
+    for (const i of list.filter((x) => late.includes(x.key))) toast(notAppliedText(i), 'error', undefined, i.key)
   }, CHECK_AFTER[turn])
 }
 onBeforeUnmount(() => clearTimeout(timer))
@@ -125,7 +125,7 @@ async function apply(item: Item, value: string) {
   failed.value = ''
   try {
     await api(`/dcc/${item.key}`, { method: 'PUT', body: { value } })
-    toast(doneText(item, value))
+    toast(doneText(item, value), 'ok', undefined, item.key)
     pending.value = null
     // 配置通过消息下发，先显示新值，稍等再核对
     item.value = value
@@ -137,7 +137,7 @@ async function apply(item: Item, value: string) {
     // 弹窗开着就写在弹窗里，离按钮近，可以直接重试
     const unsure = e instanceof AdminError && e.unsure
     if (pending.value) failed.value = unsure ? why : `没有改成：${why}`
-    else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error')
+    else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error', undefined, item.key)
   } finally {
     saving.value = null
     void keepFocus(item.key)

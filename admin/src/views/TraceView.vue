@@ -246,7 +246,7 @@ async function resend(t: TraceNotify) {
   try {
     await resendOne(t.id)
   } catch (e) {
-    toast(e instanceof Error ? e.message : '重发失败', 'error')
+    toast(e instanceof Error ? e.message : '重发失败', 'error', undefined, `notify${t.id}`)
   }
   // 发没发成都重新查一次，订单和步骤跟着变；这期间换了别的订单就不用了
   if (id === current && order.value) await refresh()

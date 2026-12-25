@@ -145,7 +145,7 @@ async function retry(t: Task) {
     shielded()
     void countTodo()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '重试失败', 'error')
+    toast(e instanceof Error ? e.message : '重试失败', 'error', undefined, `notify${t.id}`)
   } finally {
     retrying.value.delete(t.id)
     await nextTick()

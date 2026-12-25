@@ -8,9 +8,10 @@ export const sendNotify = async (id: number) => (await api<{ result: ResendResul
 /** 重发一条并说明结果；通知任务页和链路追踪共用 */
 export async function resendOne(id: number) {
   const result = await sendNotify(id)
-  if (result === 'success') toast('已重新发送，对方已确认收到')
-  else if (result === 'queued') toast('已排队，0 点会重新发送')
-  else toast('还是没有送达，0 点会自动再试', 'error')
+  const about = `notify${id}`
+  if (result === 'success') toast('已重新发送，对方已确认收到', 'ok', undefined, about)
+  else if (result === 'queued') toast('已排队，0 点会重新发送', 'ok', undefined, about)
+  else toast('还是没有送达，0 点会自动再试', 'error', undefined, about)
   return result
 }
 
