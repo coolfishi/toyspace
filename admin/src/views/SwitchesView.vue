@@ -413,6 +413,15 @@ code {
 .inline .btn-secondary {
   min-width: 68px;
 }
+/* 转圈和“保存中”用掉两边留白，按钮不变宽，滑杆和输入框就不会被挤一下 */
+.inline .btn-secondary[aria-busy='true'] {
+  gap: 4px;
+  padding-inline: 0;
+}
+.inline .btn-secondary[aria-busy='true']::before {
+  width: 11px;
+  height: 11px;
+}
 .slider {
   width: 200px;
   height: 32px;

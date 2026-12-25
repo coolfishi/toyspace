@@ -340,6 +340,11 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
+/* “重新发送”变成转圈加“发送中”会宽 6px，往两边各让 3px，旁边的不跟着挪 */
+.btn-soft[aria-busy='true'],
+.btn-link[aria-busy='true'] {
+  margin-inline: -3px;
+}
 /* 平板上单独一行：待办数出来后标签会变宽，不让它临时掉下去 */
 @media (max-width: 62.5em) {
   .about {
