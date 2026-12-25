@@ -12,7 +12,7 @@ import NotifyOrders from '@/components/NotifyOrders.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
-import { rememberFocus } from '@/focusBack'
+import { focusChip, rememberFocus } from '@/focusBack'
 import { shielded } from '@/router/doubleTap'
 import { notifyNote, notifyStatus, resendMode, sentText, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
@@ -165,6 +165,7 @@ function reset() {
   status.value = ''
   page.value = 1
   load()
+  void focusChip()
 }
 
 onMounted(load)

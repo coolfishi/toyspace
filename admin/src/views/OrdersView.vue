@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import { useLoader } from '@/loader'
+import { focusChip } from '@/focusBack'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import CopyId from '@/components/CopyId.vue'
 import Loading from '@/components/Loading.vue'
@@ -195,6 +196,7 @@ function reset() {
   keyword.value = ''
   page.value = 1
   load()
+  void focusChip()
 }
 
 onMounted(load)
