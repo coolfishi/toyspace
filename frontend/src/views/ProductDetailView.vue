@@ -1714,6 +1714,29 @@ h1 {
   }
 }
 
+/* 笔记本把网页放大后，窗口只剩五百多高：收紧间距，购买按钮不被屏幕底边切掉 */
+@media (min-width: 45.0625em) and (min-height: 501px) and (max-height: 600px) and (orientation: landscape) {
+  .detail {
+    padding-top: 14px;
+  }
+  .crumbs {
+    margin-bottom: 12px;
+  }
+  h1 {
+    margin-top: 8px;
+  }
+  .tagline {
+    margin-top: 6px;
+  }
+  .price-box {
+    margin-top: 14px;
+    padding-block: 14px;
+  }
+  .actions {
+    margin-top: 14px;
+  }
+}
+
 /* 手机横屏：名字、价格和购买按钮要一起留在第一屏。顶栏能回首页，不再写位置 */
 @media (max-height: 500px) and (min-width: 561px) and (orientation: landscape) {
   .crumbs {

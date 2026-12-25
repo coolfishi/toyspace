@@ -567,6 +567,26 @@
   }
 }
 
+/* 笔记本放大网页后窗口很矮，和商品页一样收紧 */
+@media (min-width: 45.0625em) and (min-height: 501px) and (max-height: 600px) and (orientation: landscape) {
+  .boot-product {
+    padding-top: 14px;
+  }
+  .boot-crumbs {
+    margin-bottom: 12px;
+  }
+  .boot-info i:first-child {
+    margin-top: 35px;
+  }
+  .boot-info i + i {
+    margin-top: 9px;
+  }
+  .boot-info i + i + i {
+    height: 160px;
+    margin-top: 18px;
+  }
+}
+
 @media (max-height: 500px) and (min-width: 561px) and (orientation: landscape) {
   .boot-crumbs {
     display: none;
