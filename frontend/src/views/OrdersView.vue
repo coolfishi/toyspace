@@ -1481,9 +1481,14 @@ h1 {
     grid-template-columns: 52px minmax(0, 1fr);
     column-gap: 12px;
   }
-  .thumb {
+  /* 文字很长时图也不跟着拉成细条 */
+  .thumb,
+  .slim .thumb,
+  .slim .thumb.gone {
+    align-self: start;
     width: 52px;
     height: 66px;
+    min-height: 0;
   }
   .badge {
     position: static;
