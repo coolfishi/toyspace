@@ -238,6 +238,11 @@ onUpdated(() => {
   border-top: 1px solid var(--line);
   background: var(--panel);
 }
+/* 按“转圈 + 正在保存”留好宽度：点下去时旁边的“取消”不跟着挪 */
+.foot :deep(.btn-primary),
+.foot :deep(.btn-danger:not(.aside)) {
+  min-width: 6.75rem;
+}
 .ask {
   flex-wrap: wrap;
   align-items: center;
