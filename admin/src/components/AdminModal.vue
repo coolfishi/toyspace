@@ -307,7 +307,7 @@ onUpdated(() => {
   position: absolute;
   inset: 100% 0 auto;
   height: 8px;
-  background: linear-gradient(var(--panel), rgba(255, 255, 255, 0));
+  background: linear-gradient(var(--panel), transparent);
   pointer-events: none;
 }
 .panel.form {

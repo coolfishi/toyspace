@@ -354,7 +354,7 @@ onMounted(load)
   }
 }
 .figure.main {
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 .label {
@@ -486,7 +486,7 @@ onMounted(load)
   height: 100%;
   min-width: 4px;
   border-radius: 4px;
-  background: var(--violet);
+  background: var(--violet-fill);
 }
 .qty,
 .sum {

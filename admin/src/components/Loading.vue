@@ -61,7 +61,7 @@ onBeforeUnmount(() => clearTimeout(timer))
   padding: 6px 16px;
   border-radius: 999px;
   background: var(--sticker);
-  color: var(--ink);
+  color: var(--on-sticker);
   font-size: 0.875rem;
   font-weight: 700;
   white-space: nowrap;
@@ -187,7 +187,7 @@ i {
   padding: 24px 20px;
 }
 .figure:nth-of-type(1) {
-  background: var(--ink);
+  background: var(--bar);
 }
 .figure:nth-of-type(1) i {
   background: rgba(255, 255, 255, 0.18);

@@ -223,11 +223,11 @@ time {
   border-radius: 3px;
 }
 .lock {
-  background: var(--violet);
+  background: var(--violet-fill);
   opacity: 0.35;
 }
 .done {
-  background: var(--violet);
+  background: var(--violet-fill);
 }
 .end {
   text-align: right;

@@ -941,7 +941,7 @@ useDrafts(load, () => {
   transform: translateY(1px);
 }
 .extend button[aria-pressed='true'] {
-  background: var(--violet);
+  background: var(--violet-fill);
   color: #fff;
 }
 /* 半行宽的手机上三档要放得下 */
@@ -1043,7 +1043,7 @@ useDrafts(load, () => {
 
 /* 发起人先占一个 */
 .seats i:first-child {
-  background: var(--violet);
+  background: var(--violet-fill);
 }
 .when {
   color: var(--graphite);

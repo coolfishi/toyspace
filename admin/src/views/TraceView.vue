@@ -620,7 +620,7 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--ok);
+  background: var(--ok-fill);
   color: #fff;
   font-weight: 700;
   font-size: min(0.8125rem, 18px);
@@ -643,10 +643,10 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   border: 2px dashed var(--violet);
 }
 .timeline li.warn::before {
-  background: var(--warn);
+  background: var(--warn-fill);
 }
 .timeline li.fail::before {
-  background: var(--danger);
+  background: var(--danger-fill);
 }
 
 .head {

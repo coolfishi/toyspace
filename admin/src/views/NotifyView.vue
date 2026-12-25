@@ -383,7 +383,7 @@ useQueryChange(() => {
 .batch .track i {
   display: block;
   height: 100%;
-  background: var(--violet);
+  background: var(--violet-fill);
   transform-origin: left;
   transition: transform 0.2s ease-out;
 }

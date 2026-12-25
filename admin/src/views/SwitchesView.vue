@@ -418,7 +418,7 @@ code {
   margin: 0;
   touch-action: pan-y;
   appearance: none;
-  background: linear-gradient(90deg, var(--violet) var(--at), var(--plinth) var(--at)) center / 100% 6px no-repeat;
+  background: linear-gradient(90deg, var(--violet-fill) var(--at), var(--plinth) var(--at)) center / 100% 6px no-repeat;
   cursor: pointer;
 }
 .slider::-webkit-slider-thumb {
@@ -465,11 +465,11 @@ code {
   cursor: pointer;
 }
 .switch[aria-checked='true'] {
-  background: var(--violet);
+  background: var(--violet-fill);
 }
 /* 开着反而影响买家的（降级），不和正常的“开启”一个颜色 */
 .hot .switch[aria-checked='true'] {
-  background: var(--warn);
+  background: var(--warn-fill);
 }
 .hot .state {
   color: var(--warn);

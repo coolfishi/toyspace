@@ -32,6 +32,21 @@
   --font-body: 'PingFang SC', 'Noto Sans SC', 'Source Han Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
   /* 字号调大时菜单跟着变宽，名称不折行 */
   --sidebar: clamp(220px, 13.5rem, max(220px, 20vw));
+  /* 深底白字的大块（侧栏、顶栏、提示条）；实心按钮、选中的筛选；贴纸黄上的字。深色外观下和正文颜色不是一回事 */
+  --bar: #161a3a;
+  --solid: #161a3a;
+  --on-sticker: #161a3a;
+  --violet-fill: #2d2f8c;
+  --violet-soft: #a9ace0;
+  --ok-fill: #17704b;
+  --warn-fill: #8a5000;
+  --danger-fill: #b0301b;
+  --field: #ffffff;
+  --hover: rgba(22, 26, 58, 0.07);
+  --flash: #fff3c4;
+  --caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23161a3a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E");
+  /* 登录页的贴纸墙 */
+  --wall: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
   color-scheme: light;
 }
 
@@ -151,7 +166,7 @@ tr:focus-visible > td {
 }
 
 .btn-primary {
-  background: var(--ink);
+  background: var(--solid);
   color: #fff;
 }
 
@@ -170,6 +185,7 @@ tr:focus-visible > td {
 @media (hover: hover) {
   .btn-secondary:not(:disabled):hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 
@@ -180,7 +196,7 @@ tr:focus-visible > td {
 
 @media (hover: hover) {
   .btn-danger:not(:disabled):hover {
-    background: var(--danger);
+    background: var(--danger-fill);
     color: #fff;
   }
 }
@@ -234,7 +250,7 @@ textarea.input {
   padding: 0 10px;
   border: 1.5px solid var(--field-line);
   border-radius: 9px;
-  background: #fff;
+  background: var(--field);
 }
 
 textarea.input {
@@ -245,7 +261,7 @@ textarea.input {
 /* 下拉框用统一的箭头，不用浏览器自带的 */
 select.input {
   padding-right: 32px;
-  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23161a3a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.5 1.5L6 6l4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center / 11px;
+  background: var(--field) var(--caret) no-repeat right 12px center / 11px;
   text-overflow: ellipsis;
   appearance: none;
 }
@@ -1228,6 +1244,7 @@ small {
   right: 0;
   height: 3px;
   background: var(--sticker);
+  color: var(--on-sticker);
   /* 浅色底上也看得清 */
   box-shadow: 0 1px 0 rgba(22, 26, 58, 0.5);
   transform-origin: left;

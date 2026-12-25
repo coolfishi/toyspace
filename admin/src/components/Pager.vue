@@ -97,7 +97,7 @@ watch(
   cursor: pointer;
 }
 .no[aria-current] {
-  background: var(--ink);
+  background: var(--solid);
   color: #fff;
   font-weight: 700;
   cursor: default;
@@ -105,6 +105,7 @@ watch(
 @media (hover: hover) {
   .no:not([aria-current]):hover {
     background: var(--sticker);
+    color: var(--on-sticker);
   }
 }
 @media (pointer: coarse) {

@@ -9,7 +9,7 @@
   gap: 14px;
   min-height: 100vh;
   line-height: 1;
-  background: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
+  background: var(--wall);
 }
 
 .boot p {
@@ -57,7 +57,7 @@
   gap: 6px;
   width: var(--sidebar);
   padding: 22px 24px;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 
@@ -129,7 +129,7 @@
 }
 
 .boot-cards:not(.boot-blocks) i:first-child {
-  background: var(--ink);
+  background: var(--bar);
 }
 
 /* 分栏和高度跟 Loading.vue 的概览占位一致 */

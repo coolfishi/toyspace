@@ -488,7 +488,7 @@ useDrafts(load, () => {
 @keyframes saved {
   0%,
   45% {
-    background-color: #fff3c4;
+    background-color: var(--flash);
     background-image: none;
   }
 }

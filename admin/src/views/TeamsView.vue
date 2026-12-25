@@ -411,10 +411,10 @@ useQueryChange(() => {
   border-radius: inherit;
 }
 .bar.lock {
-  background: #a9ace0;
+  background: var(--violet-soft);
 }
 .bar.paid {
-  background: var(--violet);
+  background: var(--violet-fill);
 }
 .note {
   margin-left: auto;

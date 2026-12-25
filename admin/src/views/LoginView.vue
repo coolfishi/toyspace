@@ -72,7 +72,7 @@ async function submit() {
   min-height: 100vh;
   padding: 16px var(--page-x);
   /* 与商城首页同款：贴纸黄 + 网点 */
-  background: linear-gradient(300deg, transparent, var(--sticker) 62%), radial-gradient(circle, #f06a1a 28%, transparent 30%) 0 0 / 16px 16px, var(--sticker);
+  background: var(--wall);
 }
 .card {
   display: grid;
@@ -96,7 +96,7 @@ async function submit() {
   margin: -30px -30px 8px;
   padding: 14px 30px;
   border-radius: 18px 18px 0 0;
-  background: var(--ink);
+  background: var(--bar);
   color: #fff;
 }
 .brand .cn {

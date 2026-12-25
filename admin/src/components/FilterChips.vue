@@ -85,7 +85,7 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
   color: var(--warn);
 }
 .n.danger {
-  background: var(--danger);
+  background: var(--danger-fill);
   color: #fff;
 }
 .chip[aria-pressed='true'] {
@@ -128,7 +128,7 @@ watch(() => props.modelValue, () => reveal(true), { flush: 'post' })
     font-size: 0.9375rem;
   }
   .chip[aria-pressed='true'] {
-    background: var(--ink);
+    background: var(--solid);
     color: #fff;
     box-shadow: none;
   }
