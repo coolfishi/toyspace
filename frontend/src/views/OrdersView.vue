@@ -466,6 +466,8 @@ async function refreshLoaded(): Promise<boolean> {
   const merged = mergeRefreshed({ orders: orders.value, lastId: lastId.value, hasMore: hasMore.value }, page)
   orders.value = merged.orders
   const back = page.orders.filter((o) => waiting.has(o.orderId) && isRefunded(o) && !newsIds.value.includes(o.orderId))
+  // 刚说完“正在原路退回”就退到了：那条收掉，只留结果
+  back.forEach((o) => toast.clear(`refund${o.orderId}`))
   if (back.length) toast.show(`¥${formatPrice(back.reduce((sum, o) => sum + o.payAmount, 0))} 已原路退回`, 'success')
   followRefundTarget()
   lastId.value = merged.lastId
@@ -540,7 +542,7 @@ function followRefundTarget() {
 
 function toastRefund(before: Order, status: Order['status']) {
   if (status === 'CLOSE') return toast.show(canceling(before) ? '订单已取消，没有扣款' : `¥${formatPrice(before.payAmount)} 已原路退回`, 'success')
-  toast.show(canceling(before) ? '这笔订单刚刚付过款，已转为退款' : `已提交退单，¥${formatPrice(before.payAmount)} 正在原路退回`, 'success')
+  toast.show(canceling(before) ? '这笔订单刚刚付过款，已转为退款' : `已提交退单，¥${formatPrice(before.payAmount)} 正在原路退回`, 'success', undefined, `refund${before.orderId}`)
 }
 
 /** 退单受理了：在退款，或者已经关闭。只是刚好成团、刚付过款的不算 */
