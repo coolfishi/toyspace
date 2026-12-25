@@ -4,6 +4,7 @@ import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQuery } from 'vue-router'
 import EmptyPanel from '@/components/EmptyPanel.vue'
+import HeroTeam from '@/components/HeroTeam.vue'
 import ProductCard from '@/components/ProductCard.vue'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
@@ -13,7 +14,7 @@ import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, nearProducts, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { useSessionStore } from '@/stores/session'
-import { joinedTeams, knownOrders, markMine, recentOrders, unpaidOf, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, markMine, recentOrders, unpaidOf, waitingOf, within } from '@/utils/myTeams'
 import { appConfig } from '@/config/env'
 import { recall, remember } from '@/utils/pageCache'
 import { payDeadline } from '@/utils/payDeadline'
@@ -147,6 +148,12 @@ const myOrders = ref<Order[]>(knownOrders(session.user))
 const unpaidTeams = computed(
   () => new Map(unpaidOf(myOrders.value, appConfig.payTimeoutMinutes, now.value).map((o) => [o.team?.teamId, payDeadline(o, appConfig.payTimeoutMinutes, now.value)!.minutes])),
 )
+/** 自己等着的团，放在主视觉里：没付款的最急，其次是最快到期的 */
+const heroTeams = computed(() => {
+  const known = (o: Order) => !!o.team && !!findProduct(o.productId ?? '')
+  return [...unpaidOf(myOrders.value, appConfig.payTimeoutMinutes, now.value), ...waitingOf(myOrders.value, now.value)].filter(known)
+})
+
 // 在首页退出登录：不再标着“我的团”
 watch(() => session.user?.userId, () => refreshTeams())
 
@@ -292,7 +299,11 @@ watch(
     <div class="container hero-grid">
       <div class="hero-copy">
         <h1 id="hero-title"><span>拉上朋友</span><span>拼团拆盒</span></h1>
-        <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
+        <div class="hero-note" :class="{ taken: heroTeams.length }">
+          <p>《火影忍者》和《咒术回战》六款正版手办。两三个人拼一团，每人都按拼团价买；到期没凑齐，付的钱原路退回。</p>
+          <!-- 换掉的是写给新客看的介绍，占的地方一样高，页面不跳 -->
+          <HeroTeam v-if="heroTeams.length" :order="heroTeams[0]" :count="heroTeams.length" :pay-minutes="unpaidTeams.get(heroTeams[0].team?.teamId)" :now="now" />
+        </div>
         <div class="hero-actions">
           <a href="#shelf" class="btn btn-primary">看全部手办</a>
           <!-- 查过了确实没有团：不领人去看空的一栏 -->
@@ -520,6 +531,24 @@ watch(
   max-width: 25em;
   font-size: var(--t-lg);
   text-wrap: balance;
+}
+
+.hero-note {
+  display: grid;
+}
+
+.hero-note > * {
+  grid-area: 1 / 1;
+}
+
+.hero-note.taken > p {
+  visibility: hidden;
+}
+
+.hero-note > .mine {
+  align-self: end;
+  width: 100%;
+  margin-top: 4px;
 }
 
 .hero-actions {
