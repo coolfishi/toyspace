@@ -292,6 +292,16 @@
   box-shadow: var(--shadow-box);
 }
 
+/* 大屏右边留给货架，和 OrdersView 一致 */
+@media (min-width: 75em) {
+  .boot-orders {
+    max-width: var(--maxw);
+  }
+  .boot-orders i {
+    margin-right: calc(clamp(21.25rem, 29%, 27.5rem) + 40px);
+  }
+}
+
 @media (max-width: 53.75em) and (orientation: portrait), (max-width: 35em) {
   .boot-hero {
     grid-template-columns: 1fr;

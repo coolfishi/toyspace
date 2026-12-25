@@ -619,6 +619,9 @@ function titleOf(order: Order) {
   return { line: order.productName.slice(0, -name.length).trim(), name }
 }
 
+/** 大屏上订单在左、货架在右；没有订单时不分栏 */
+const split = computed(() => state.value === 'loading' || (state.value === 'ready' && orders.value.length > 0))
+
 // 还没买过的排前面
 const suggestions = computed(() => {
   const bought = new Set(orders.value.map((o) => o.productId))
@@ -634,173 +637,176 @@ onMounted(async () => {
 </script>
 
 <template>
-  <section class="container orders">
+  <section class="container orders" :class="{ split }">
     <header class="head">
       <h1>我的订单</h1>
       <p v-if="session.user" class="who">{{ accountLabel }}</p>
     </header>
 
-    <div v-if="pendingPay" ref="pendingBox" class="pending">
-      <span class="spinner" aria-hidden="true" />
-      <div class="wait" role="status">
-        <strong>{{ justPaid ? '正在确认付款结果' : '等你在支付页付款' }}</strong>
-        <p v-if="pendingOrder" class="what">{{ titleOf(pendingOrder).name }} <b class="num">¥{{ formatPrice(pendingOrder.payAmount) }}</b></p>
-        <p>{{ justPaid ? '通常只要几秒，这里会自动更新，不用重复付款。' : '付完这里会自动更新。支付页打不开，或提示“用户未登录”，重新打开一次就行。' }}</p>
+    <div class="mainline">
+      <div v-if="pendingPay" ref="pendingBox" class="pending">
+        <span class="spinner" aria-hidden="true" />
+        <div class="wait" role="status">
+          <strong>{{ justPaid ? '正在确认付款结果' : '等你在支付页付款' }}</strong>
+          <p v-if="pendingOrder" class="what">{{ titleOf(pendingOrder).name }} <b class="num">¥{{ formatPrice(pendingOrder.payAmount) }}</b></p>
+          <p>{{ justPaid ? '通常只要几秒，这里会自动更新，不用重复付款。' : '付完这里会自动更新。支付页打不开，或提示“用户未登录”，重新打开一次就行。' }}</p>
+        </div>
+        <div class="wait-acts">
+          <button v-if="!justPaid && pendingOrder && canPay(pendingOrder)" type="button" class="btn btn-secondary btn-small" :disabled="!!paying" :aria-busy="!!paying" @click="payOrder(pendingOrder)">
+            <span v-if="paying" class="spinner" aria-hidden="true" />
+            {{ paying ? '正在打开' : '重新打开支付页' }}
+          </button>
+          <button type="button" class="btn btn-quiet btn-small" @click="stopWaiting">不再等待</button>
+        </div>
       </div>
-      <div class="wait-acts">
-        <button v-if="!justPaid && pendingOrder && canPay(pendingOrder)" type="button" class="btn btn-secondary btn-small" :disabled="!!paying" :aria-busy="!!paying" @click="payOrder(pendingOrder)">
-          <span v-if="paying" class="spinner" aria-hidden="true" />
-          {{ paying ? '正在打开' : '重新打开支付页' }}
-        </button>
-        <button type="button" class="btn btn-quiet btn-small" @click="stopWaiting">不再等待</button>
-      </div>
-    </div>
 
-    <ResultBar v-if="paid" :tone="paid.tone" @close="paidOrder = null">
-      <!-- 还差几人最要紧，和付款成功写在同一句里 -->
-      <strong>{{ paid.title }}{{ paid.lead ? `，${paid.lead}` : '' }}</strong><br />
-      {{ paid.detail }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
-      <template v-if="paid.waiting && paid.order.team && paid.order.productId" #action>
-        <button
-          type="button"
-          class="btn btn-primary btn-small"
-          @click="invite(paid.order.productId, paid.order.team.teamId, { ...paid.order.team, price: paid.order.payAmount })"
-        >
-          邀请朋友
-        </button>
-      </template>
-      <template v-else-if="paid.tone === 'closed' && thumbOf(paid.order)" #action>
-        <RouterLink :to="`/products/${paid.order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
-      </template>
-    </ResultBar>
+      <ResultBar v-if="paid" :tone="paid.tone" @close="paidOrder = null">
+        <!-- 还差几人最要紧，和付款成功写在同一句里 -->
+        <strong>{{ paid.title }}{{ paid.lead ? `，${paid.lead}` : '' }}</strong><br />
+        {{ paid.detail }}<template v-if="inPayWindow">这个页面可以关掉了。</template>
+        <template v-if="paid.waiting && paid.order.team && paid.order.productId" #action>
+          <button
+            type="button"
+            class="btn btn-primary btn-small"
+            @click="invite(paid.order.productId, paid.order.team.teamId, { ...paid.order.team, price: paid.order.payAmount })"
+          >
+            邀请朋友
+          </button>
+        </template>
+        <template v-else-if="paid.tone === 'closed' && thumbOf(paid.order)" #action>
+          <RouterLink :to="`/products/${paid.order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
+        </template>
+      </ResultBar>
 
-    <ResultBar v-if="news.length === 1 && state === 'ready'" :tone="news[0].good ? 'success' : 'closed'" @close="newsIds = []">
-      <strong>{{ news[0].title }}</strong><br />
-      “{{ titleOf(news[0].order).name }}”{{ news[0].detail }}
-      <template v-if="!news[0].good && thumbOf(news[0].order)" #action>
-        <RouterLink :to="`/products/${news[0].order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
-      </template>
-    </ResultBar>
-    <!-- 好几笔：有成有退，逐笔标出来，不用一个对勾盖过去 -->
-    <ResultBar v-else-if="news.length && state === 'ready'" :tone="news.every((n) => n.good) ? 'success' : 'closed'" :icon="false" @close="newsIds = []">
-      <strong>{{ news.length }} 笔订单有结果了</strong>
-      <ul class="news">
-        <li v-for="n in news" :key="n.order.orderId">
-          <svg :class="{ good: n.good }" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
-            <circle cx="24" cy="24" r="22" fill="currentColor" />
-            <path :d="n.good ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          <span><b>{{ titleOf(n.order).name }}</b> {{ n.title }}</span>
-        </li>
-      </ul>
-    </ResultBar>
+      <ResultBar v-if="news.length === 1 && state === 'ready'" :tone="news[0].good ? 'success' : 'closed'" @close="newsIds = []">
+        <strong>{{ news[0].title }}</strong><br />
+        “{{ titleOf(news[0].order).name }}”{{ news[0].detail }}
+        <template v-if="!news[0].good && thumbOf(news[0].order)" #action>
+          <RouterLink :to="`/products/${news[0].order.productId}`" class="btn btn-secondary btn-small">重新下单</RouterLink>
+        </template>
+      </ResultBar>
+      <!-- 好几笔：有成有退，逐笔标出来，不用一个对勾盖过去 -->
+      <ResultBar v-else-if="news.length && state === 'ready'" :tone="news.every((n) => n.good) ? 'success' : 'closed'" :icon="false" @close="newsIds = []">
+        <strong>{{ news.length }} 笔订单有结果了</strong>
+        <ul class="news">
+          <li v-for="n in news" :key="n.order.orderId">
+            <svg :class="{ good: n.good }" viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+              <circle cx="24" cy="24" r="22" fill="currentColor" />
+              <path :d="n.good ? 'M14 25l7 7 13-15' : 'M16 24h16'" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span><b>{{ titleOf(n.order).name }}</b> {{ n.title }}</span>
+          </li>
+        </ul>
+      </ResultBar>
 
-    <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
-    <StateBlock
-      v-else-if="state === 'error'"
-      kind="error"
-      title="订单没有加载出来"
-      :detail="loadError"
-      action-label="重新加载"
-      @action="loadFirst"
-    />
-    <EmptyPanel v-else-if="orders.length === 0" title="还没有订单" detail="挑一件喜欢的手办，发起拼团或者单独购买。">
-      <RouterLink to="/" class="btn btn-primary">去逛逛</RouterLink>
-    </EmptyPanel>
+      <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
+      <StateBlock
+        v-else-if="state === 'error'"
+        kind="error"
+        title="订单没有加载出来"
+        :detail="loadError"
+        action-label="重新加载"
+        @action="loadFirst"
+      />
+      <EmptyPanel v-else-if="orders.length === 0" title="还没有订单" detail="挑一件喜欢的手办，发起拼团或者单独购买。">
+        <RouterLink to="/" class="btn btn-primary">去逛逛</RouterLink>
+      </EmptyPanel>
 
-    <template v-else>
-      <div v-if="canFilter" class="chips" role="group" aria-label="按状态筛选订单">
-        <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">
-          {{ f.label }}<span v-if="todoCount[f.id]" class="num">{{ todoCount[f.id] }}</span>
-        </button>
-      </div>
-      <p v-if="!listed.length && !hasMore" class="nothing" role="status">
-        没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="filter = 'all'">看全部订单</button>
-      </p>
-      <ul v-if="listed.length" class="list">
-        <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
-          <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
-            <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
-          </RouterLink>
-          <!-- 商城里已经没有这件商品：一只空盒 -->
-          <div v-else class="thumb gone" aria-hidden="true">
-            <svg viewBox="0 0 32 40"><rect x="2" y="2" width="28" height="36" rx="4" /><path d="M2 10h28" /><rect x="7" y="15" width="18" height="18" rx="2" /></svg>
-          </div>
-          <div class="main">
-            <p class="name">
-              <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`">
-                <span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}
-              </RouterLink>
-              <template v-else>{{ o.productName }}</template>
-            </p>
-            <p class="meta">
-              <time :datetime="new Date(o.orderTime).toISOString()"><span :class="{ 'this-year': formatDateTime(o.orderTime).startsWith(thisYear) }">{{ formatDateTime(o.orderTime).slice(0, 5) }}</span>{{ formatDateTime(o.orderTime).slice(5) }}</time>
-              <OrderNo :value="o.orderId" />
-            </p>
-            <p class="status">
-              <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o, clock).label }}</span>
-              <span v-if="noteOf(o) && !isConfirming(o)" class="note" :class="{ spare: isSpare(o), soon: payLeft(o)?.soon, slow: refundSlow(o) }">{{ noteOf(o) }}</span>
-              <button
-                v-if="inTeam(o)"
-                type="button"
-                class="team-toggle"
-                :aria-expanded="isTeamShown(o)"
-                :aria-controls="`team-${o.orderId}`"
-                @click="toggleTeam(o)"
-              >
-                {{ isTeamShown(o) ? '收起拼团' : '查看拼团' }}
-              </button>
-            </p>
-          </div>
-          <div class="side">
-            <PriceTag :value="o.payAmount" />
-            <div class="acts">
-              <button
-                v-if="canPay(o)"
-                type="button"
-                class="btn btn-small"
-                :class="payLeft(o)?.minutes === 0 ? 'btn-secondary pay' : 'btn-primary pay'"
-                :disabled="!!paying"
-                :aria-busy="paying === o.orderId"
-                @click="payOrder(o)"
-              >
-                <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
-                {{ paying === o.orderId ? '正在打开' : '去付款' }}
-              </button>
-              <button
-                v-if="canRefund(o) && !isConfirming(o)"
-                type="button"
-                class="btn btn-quiet btn-small undo"
-                @click="askRefund(o)"
-              >
-                {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
-              </button>
-              <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
-                重新下单
-              </RouterLink>
+      <template v-else>
+        <div v-if="canFilter" class="chips" role="group" aria-label="按状态筛选订单">
+          <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">
+            {{ f.label }}<span v-if="todoCount[f.id]" class="num">{{ todoCount[f.id] }}</span>
+          </button>
+        </div>
+        <p v-if="!listed.length && !hasMore" class="nothing" role="status">
+          没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="filter = 'all'">看全部订单</button>
+        </p>
+        <ul v-if="listed.length" class="list">
+          <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
+            <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
+              <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
+            </RouterLink>
+            <!-- 商城里已经没有这件商品：一只空盒 -->
+            <div v-else class="thumb gone" aria-hidden="true">
+              <svg viewBox="0 0 32 40"><rect x="2" y="2" width="28" height="36" rx="4" /><path d="M2 10h28" /><rect x="7" y="15" width="18" height="18" rx="2" /></svg>
             </div>
-          </div>
-          <OrderTeamPanel
-            v-if="o.team && isTeamShown(o)"
-            :id="`team-${o.orderId}`"
-            class="team"
-            :team="o.team"
-            :product-id="o.productId"
-            :price="o.payAmount"
-            :fresh="fresh.get(o.orderId)"
-          />
-        </li>
-      </ul>
+            <div class="main">
+              <p class="name">
+                <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`">
+                  <span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}
+                </RouterLink>
+                <template v-else>{{ o.productName }}</template>
+              </p>
+              <p class="meta">
+                <time :datetime="new Date(o.orderTime).toISOString()"><span :class="{ 'this-year': formatDateTime(o.orderTime).startsWith(thisYear) }">{{ formatDateTime(o.orderTime).slice(0, 5) }}</span>{{ formatDateTime(o.orderTime).slice(5) }}</time>
+                <OrderNo :value="o.orderId" />
+              </p>
+              <p class="status">
+                <span class="badge">{{ isConfirming(o) ? '确认付款中' : orderStatusView(o, clock).label }}</span>
+                <span v-if="noteOf(o) && !isConfirming(o)" class="note" :class="{ spare: isSpare(o), soon: payLeft(o)?.soon, slow: refundSlow(o) }">{{ noteOf(o) }}</span>
+                <button
+                  v-if="inTeam(o)"
+                  type="button"
+                  class="team-toggle"
+                  :aria-expanded="isTeamShown(o)"
+                  :aria-controls="`team-${o.orderId}`"
+                  @click="toggleTeam(o)"
+                >
+                  {{ isTeamShown(o) ? '收起拼团' : '查看拼团' }}
+                </button>
+              </p>
+            </div>
+            <div class="side">
+              <PriceTag :value="o.payAmount" />
+              <div class="acts">
+                <button
+                  v-if="canPay(o)"
+                  type="button"
+                  class="btn btn-small"
+                  :class="payLeft(o)?.minutes === 0 ? 'btn-secondary pay' : 'btn-primary pay'"
+                  :disabled="!!paying"
+                  :aria-busy="paying === o.orderId"
+                  @click="payOrder(o)"
+                >
+                  <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
+                  {{ paying === o.orderId ? '正在打开' : '去付款' }}
+                </button>
+                <button
+                  v-if="canRefund(o) && !isConfirming(o)"
+                  type="button"
+                  class="btn btn-quiet btn-small undo"
+                  @click="askRefund(o)"
+                >
+                  {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
+                </button>
+                <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+                  重新下单
+                </RouterLink>
+              </div>
+            </div>
+            <OrderTeamPanel
+              v-if="o.team && isTeamShown(o)"
+              :id="`team-${o.orderId}`"
+              class="team"
+              :team="o.team"
+              :product-id="o.productId"
+              :price="o.payAmount"
+              :fresh="fresh.get(o.orderId)"
+            />
+          </li>
+        </ul>
 
-      <div ref="moreBox" class="more">
-        <p v-if="moreError" class="more-error" role="alert">{{ moreError }}</p>
-        <button v-if="hasMore" type="button" class="btn btn-secondary" :disabled="loadingMore" :aria-busy="loadingMore" @click="loadMore">
-          <span v-if="loadingMore" class="spinner" aria-hidden="true" />
-          {{ loadingMore ? (filter === 'all' ? '正在加载' : `正在找更早的${filterLabel}订单`) : moreError ? '重试加载更多' : '加载更多' }}
-        </button>
-        <p v-else-if="listed.length" class="end" role="status">{{ filter === 'all' ? '已显示全部订单' : `${filterLabel}的订单共 ${listed.length} 笔` }}</p>
-      </div>
-    </template>
+        <div ref="moreBox" class="more">
+          <p v-if="moreError" class="more-error" role="alert">{{ moreError }}</p>
+          <button v-if="hasMore" type="button" class="btn btn-secondary" :disabled="loadingMore" :aria-busy="loadingMore" @click="loadMore">
+            <span v-if="loadingMore" class="spinner" aria-hidden="true" />
+            {{ loadingMore ? (filter === 'all' ? '正在加载' : `正在找更早的${filterLabel}订单`) : moreError ? '重试加载更多' : '加载更多' }}
+          </button>
+          <p v-else-if="listed.length" class="end" role="status">{{ filter === 'all' ? '已显示全部订单' : `${filterLabel}的订单共 ${listed.length} 笔` }}</p>
+        </div>
+      </template>
+
+    </div>
 
     <section v-if="state === 'ready'" class="shelf" aria-labelledby="shelf-title">
       <h2 id="shelf-title">{{ orders.length ? '再逛逛货架' : '从这几件挑起' }}</h2>
@@ -1106,6 +1112,40 @@ h1 {
   margin-bottom: 18px;
   font-size: clamp(1.75rem, 3vw, 2.25rem);
   line-height: 1;
+}
+
+/* 大屏：订单在左，货架收到右边，左右边缘和顶栏对齐。启动画面 boot.css 里的 .boot-orders 要跟着改 */
+@media (min-width: 75em) {
+  .orders {
+    max-width: var(--maxw);
+  }
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(21.25rem, 29%, 27.5rem);
+    column-gap: 40px;
+    align-items: start;
+  }
+  .split .head {
+    grid-column: 1 / -1;
+  }
+  .split .shelf {
+    margin-top: 0;
+  }
+  .split .shelf h2 {
+    font-size: 1.75rem;
+  }
+  .split .shelf :deep(.shelf-row) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+/* 屏幕够高、整块放得下时，往下翻订单它也留在旁边 */
+@media (min-width: 75em) and (min-height: 57em) {
+  .split .shelf {
+    position: sticky;
+    top: calc(var(--header-h) + 24px);
+  }
 }
 
 .meta {
