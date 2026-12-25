@@ -1047,6 +1047,16 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   .note {
     margin-top: 12px;
   }
+  /* 参团时“还差几人”和“谁的团、剩多久”并成一行，最后一句不被按钮切掉 */
+  .plan > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+  }
+  .plan .fact:last-child {
+    flex-basis: 100%;
+  }
   /* 下面还要放推荐的团：提示压成一行 */
   .gone.brief {
     margin-top: 10px;
