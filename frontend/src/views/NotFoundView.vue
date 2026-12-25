@@ -19,9 +19,9 @@ const picks = products
       <EmptyBox label="404" />
       <div class="copy">
         <h1><template v-if="missing"><span>没有找到</span><span>这件商品</span></template><template v-else>这个展位是空的</template></h1>
-        <p v-if="invited">朋友分享的这件可能已经下架，或者链接没复制全。可以让朋友重新发一次。</p>
-        <p v-else-if="missing">可能已经下架，或者链接没复制全。</p>
-        <p v-else>没有这个页面，链接可能写错了。</p>
+        <p v-if="invited"><span>朋友分享的这件可能已经下架，</span><span>或者链接没复制全。</span><span>让朋友重发一次吧。</span></p>
+        <p v-else-if="missing"><span>可能已经下架，</span><span>或者链接没复制全。</span></p>
+        <p v-else><span>没有这个页面，</span><span>链接可能写错了。</span></p>
         <div class="go">
           <RouterLink :to="{ path: '/', hash: '#shelf' }" class="btn btn-primary">看全部手办</RouterLink>
           <RouterLink v-if="!missing" to="/orders" class="btn btn-secondary">我的订单</RouterLink>
@@ -54,7 +54,9 @@ h1 {
   font-size: clamp(2.75rem, 6vw, 4.5rem);
 }
 
-h1 span {
+/* 放不下时在标点处换行，不把词拆开 */
+h1 span,
+.copy p span {
   display: inline-block;
 }
 
