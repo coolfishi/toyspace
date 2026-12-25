@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { serverNow } from '@/serverClock'
 import { computed, reactive, ref, watch } from 'vue'
 import { AdminError, api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
@@ -495,6 +496,7 @@ watch(confirm, (c) => {
   if (c) void ensureTitleFont(c.name)
 })
 const removeError = ref('')
+const router = useRouter()
 async function remove() {
   if (busy.value) return
   const c = confirm.value
@@ -507,7 +509,10 @@ async function remove() {
       async () =>
         c.kind === 'activity' ? (await api<Activity[]>('/activities')).some((a) => a.activity_id === c.id) : (await api<Discount[]>('/discounts')).some((d) => d.discount_id === c.id),
     )
-    toast('已删除')
+    if (c.kind === 'discount') toast('优惠已删除')
+    // 商品页把买不了的排在最前，过去就能接着换活动
+    else if (c.skus) toast(`活动已删除，${c.skus} 件商品要换活动`, 'ok', { label: '去换', run: () => void router.push('/products') })
+    else toast('活动已删除')
     confirm.value = null
     await load()
   } catch (e) {
@@ -948,7 +953,7 @@ useDrafts(load, () => {
     <p v-if="removeError" class="error-line failed" role="alert">{{ removeError }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirm = null">保留</button>
-      <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除' }}</button>
+      <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : confirm?.kind === 'discount' ? '删除优惠' : '删除活动' }}</button>
     </template>
   </AdminModal>
 </template>
