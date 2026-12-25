@@ -738,7 +738,7 @@ onMounted(async () => {
           没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="showAll">看全部订单</button>
         </p>
         <ul v-if="listed.length" class="list">
-          <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
+          <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o), again: expiredRefund(o) }]">
             <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
               <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
             </RouterLink>
@@ -1475,6 +1475,8 @@ h1 {
     align-self: start;
     height: 92px;
   }
+  /* 带“重新下单”按钮的，和上面那行字隔开 */
+  .slim.again .side,
   .slim.tone-closed .side {
     margin: 4px 0 -2px;
   }
