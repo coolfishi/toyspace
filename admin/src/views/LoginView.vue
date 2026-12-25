@@ -77,6 +77,7 @@ async function submit() {
   display: grid;
   place-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
   padding: 16px var(--page-x);
   /* 与商城首页同款：贴纸黄 + 网点 */
   background: var(--wall);

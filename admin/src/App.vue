@@ -297,12 +297,15 @@ function actToast(t: (typeof toasts)[number]) {
   display: grid;
   grid-template-columns: calc(var(--sidebar) + env(safe-area-inset-left, 0px)) minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .side {
   position: sticky;
   top: 0;
   height: 100vh;
+  /* 平板浏览器地址栏露着时，底下的“退出登录”也在屏幕里 */
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   padding: 22px 14px 22px calc(14px + env(safe-area-inset-left, 0px));
