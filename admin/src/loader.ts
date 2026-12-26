@@ -66,7 +66,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
       if (mine !== seq) return
       if (quiet && !error.value) freshness.failed = true
       else {
-        error.value = e instanceof Error ? e.message : '加载失败'
+        error.value = e instanceof Error ? e.message : '请稍后再试。'
         options.onError?.(e)
       }
     } finally {

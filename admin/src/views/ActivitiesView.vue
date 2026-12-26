@@ -952,8 +952,8 @@ useDrafts(load, () => {
   </AdminModal>
 
   <AdminModal :open="!!confirm" :title="`删除“${confirm?.name}”？`" :busy="busy" @close="confirm = null">
-    <p v-if="confirm?.kind === 'activity'"><template v-if="confirm.skus">绑着的 {{ confirm.skus }} 件商品会没有活动，买家就买不了了。最好先到商品页给它们换个活动。</template><template v-else>没有商品绑着它，删除后不可恢复。</template></p>
-    <p v-else>这条优惠没有活动在使用，删除后不可恢复。</p>
+    <p v-if="confirm?.kind === 'activity'"><template v-if="confirm.skus">绑着的 {{ confirm.skus }} 件商品会没有活动，买家就买不了了。最好先到商品页给它们换个活动。</template><template v-else>没有商品绑着它。删了不能恢复。</template></p>
+    <p v-else>没有活动在用这条优惠。删了不能恢复。</p>
     <p v-if="removeError" class="error-line failed" role="alert">{{ removeError }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirm = null">保留</button>
