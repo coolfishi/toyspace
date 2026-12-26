@@ -33,7 +33,7 @@ import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/util
 import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId, isCutTeamId } from '@/utils/invite'
 import { useJoinedTeam } from '@/composables/useJoinedTeam'
-import { joinedTeams, knownOrders, lapsedOf, leftOf, recentOrders, teamsOf, unpaidOf, waitingOf, withoutLeft, within } from '@/utils/myTeams'
+import { busyAhead, joinedTeams, knownOrders, lapsedOf, leftOf, recentOrders, teamsOf, unpaidOf, waitingOf, withoutLeft, within } from '@/utils/myTeams'
 import { payDeadline } from '@/utils/payDeadline'
 import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
@@ -186,13 +186,19 @@ const inviteMore = (t: Team) => invite(props.goodsId, t.teamId, { ...t, price: m
 
 /** 这件商品下了单还没付款、还来得及付的：主按钮是去付款，免得以为没买成又下一单 */
 const myOrders = ref<Order[]>(knownOrders(session.user))
+/** 查完了没有：没查完时按上次记的留着那排按钮 */
+const ordersIn = ref(false)
 async function loadMyOrders(fresh = false) {
   const who = session.user?.userId
+  // 一直查不到也不能老占着，照常让人买
+  setTimeout(() => (ordersIn.value = true), 4000)
   let got = await recentOrders(session.user, fresh)
   // 没有订单在等就不会去查；可原来还有团，得知道是付了还是关了
   if (got && !got.length && session.user && teamsOf(myOrders.value).size) got = await api.listOrders(session.user, null, 20).then((page) => page.orders, () => null)
   // 查不到就沿用原来的
-  if (got && who === session.user?.userId) myOrders.value = got
+  if (who !== session.user?.userId) return
+  if (got) myOrders.value = got
+  ordersIn.value = true
 }
 const unpaid = computed(() => {
   // 活动停了、商城暂停时，已经下好的单照样能付
@@ -260,6 +266,11 @@ const picked = computed(() => {
   return t && !t.isMine && joinedId.value !== t.teamId && t.validEndTime > now.value && t.lockCount < t.targetCount ? t : undefined
 })
 const joinLoading = computed(() => inviteLoading.value || (!invitedId.value && !!wantedId.value && !unpaid.value && joinedId.value !== wantedId.value))
+/** 加载时按钮上面要不要多留一排：myOrders 查到了会重新算 */
+const busy = computed(() => (myOrders.value, busyAhead(session.user, props.goodsId)))
+const rowAhead = computed(() => joinLoading.value || busy.value)
+/** 价格先到、订单还在路上：那排先空着，不等到了再把下面推下去 */
+const rowPending = computed(() => busy.value && !ordersIn.value && !goTeam.value && !unpaid.value && !ownTeam.value)
 /** 这一页主按钮要加入的团 */
 const goTeam = computed(() => inviteTeam.value ?? picked.value)
 
@@ -374,6 +385,11 @@ async function openTeams() {
   await nextTick()
   teamsSection.value?.querySelectorAll<HTMLElement>('.team')[at]?.querySelector('button')?.focus({ preventScroll: true })
 }
+/** 占位放几条：首页刚拿到过公开列表，就照这件商品的团数来，到了不把下面推下去 */
+const bones = computed(() => {
+  const seen = recall<ActiveTeam[]>('public-teams')
+  return seen ? Math.max(1, foldTeams(seen.filter((t) => t.productId === props.goodsId), false).length) : 2
+})
 const foldedCount = computed(() => allTeams.value.length - shownTeams.value.length)
 
 /** 静默刷新拼团状态（下单后、有队伍到期、准备参团时），失败不打断用户 */
@@ -503,7 +519,7 @@ watch([() => inviteState.value === 'gone' && !invitedId.value, teamsPlaced], ([g
 })
 /** 有朋友的团要进、自己已经在拼时不提；首页点过来的那个优先 */
 const quickTeam = computed(() => {
-  if (!teamsAhead.value || barred.value || invitedId.value || unpaid.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
+  if (!teamsAhead.value || barred.value || invitedId.value || unpaid.value || rowPending.value || (state.value !== 'ready' && state.value !== 'login')) return undefined
   if (allTeams.value.some((t) => t.isMine && !lapsed.value.has(t.teamId) && t.validEndTime > now.value)) return undefined
   return nextBest(allTeams.value, new Set(), quickId.value ?? wantedId.value, now.value)
 })
@@ -802,7 +818,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <SeatRow class="price-seats g-seats" :total="3" :filled="0" />
           </div>
           <!-- 从朋友的链接、首页的拼团点进来：上面多一排加入那个团的按钮 -->
-          <div class="actions" :class="{ invited: joinLoading }" aria-hidden="true"><span v-if="joinLoading" class="btn g-btn join">加入朋友的团 ¥169</span><span class="btn g-btn">单独购买 ¥199</span><span class="btn g-btn">发起拼团 ¥169</span></div>
+          <div class="actions" :class="{ invited: rowAhead }" aria-hidden="true"><span v-if="rowAhead" class="btn g-btn join">加入朋友的团 ¥169</span><span class="btn g-btn">单独购买 ¥199</span><span class="btn g-btn">发起拼团 ¥169</span></div>
           <p class="xray-line" aria-hidden="true" />
         </div>
 
@@ -850,7 +866,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <!-- 开团后自己占一个位置，其余等朋友来 -->
             <SeatRow v-if="!singleOnly && targetCount && targetCount <= 5" class="price-seats" :class="{ many: targetCount > 3, below: xrayEnabled }" :total="targetCount" :filled="(goTeam ?? ownTeam)?.lockCount ?? 1" :you="goTeam ? goTeam.lockCount + 1 : undefined" />
           </div>
-          <div class="actions" data-focus-row :class="{ invited: goTeam || unpaid || ownTeam }">
+          <div class="actions" data-focus-row :class="{ invited: goTeam || unpaid || ownTeam || rowPending }">
             <button v-if="goTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', goTeam)">
               {{ inviteTeam ? '加入朋友的团' : '参加你选的团' }} ¥{{ formatPrice(market.payPrice) }}
             </button>
@@ -858,10 +874,11 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             <button v-else-if="ownTeam" type="button" class="btn btn-primary join" @click="inviteMore(ownTeam)">
               邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人
             </button>
+            <span v-else-if="rowPending" class="btn g-btn join waiting" aria-hidden="true">去付款</span>
             <button type="button" class="btn" :class="singleOnly ? 'btn-primary' : 'btn-secondary'" @click="startPurchase('single')">
               单独购买 ¥{{ formatPrice(market.originalPrice) }}
             </button>
-            <button v-if="!barred" type="button" class="btn" :class="goTeam || unpaid || ownTeam || staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
+            <button v-if="!barred" type="button" class="btn" :class="goTeam || unpaid || ownTeam || rowPending || staying ? 'btn-secondary' : 'btn-primary'" @click="startPurchase('open')">
               {{ ownTeam || unpaidTeam || staying ? '再开一团' : '发起拼团' }} ¥{{ formatPrice(market.payPrice) }}
             </button>
           </div>
@@ -922,7 +939,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </p>
           <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
           <p v-else-if="state === 'closed'" class="empty-teams">{{ shopWide ? '恢复以后' : '有活动时' }}，正在进行的拼团会显示在这里。</p>
-          <SkeletonCards v-else-if="state === 'loading' || state === 'idle'" kind="team" :count="2" label="正在加载拼团" />
+          <SkeletonCards v-else-if="state === 'loading' || state === 'idle'" kind="team" :count="bones" label="正在加载拼团" />
           <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
           <button v-if="foldedCount > 0 && (state === 'ready' || state === 'login')" type="button" class="btn btn-secondary more-teams" @click="openTeams">再看 {{ foldedCount }} 个拼团</button>
       </section>
@@ -983,6 +1000,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       <button v-else-if="picked" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', picked)">{{ market ? `参加你选的团 ¥${formatPrice(market.payPrice)}` : '登录后参加你选的团' }}</button>
       <RouterLink v-else-if="unpaid" to="/orders" class="btn btn-primary">去付款，还剩 {{ payMinutes }} 分钟</RouterLink>
       <button v-else-if="ownTeam" type="button" class="btn btn-primary" @click="inviteMore(ownTeam)">邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人</button>
+      <!-- 多半有单要付：先不露出“发起拼团”，免得它在手指底下变成“去付款” -->
+      <button v-else-if="rowPending" type="button" class="btn btn-primary" disabled>正在加载</button>
       <template v-else-if="state === 'ready' && market">
         <button v-if="barred" type="button" class="btn btn-primary" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(market.originalPrice) }}</button>
         <template v-else>
@@ -1403,7 +1422,8 @@ h1 {
 }
 
 .ghost .g-text,
-.ghost .g-btn {
+.ghost .g-btn,
+.g-btn.waiting {
   border-radius: 6px;
   background: var(--plinth);
   color: transparent;
@@ -1421,7 +1441,8 @@ h1 {
   visibility: hidden;
 }
 
-.ghost .g-btn {
+.ghost .g-btn,
+.g-btn.waiting {
   border-color: transparent;
   border-radius: 12px;
   background: var(--plinth-deep);

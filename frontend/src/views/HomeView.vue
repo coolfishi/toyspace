@@ -153,6 +153,8 @@ async function fetchTeams() {
   const joined = joinedTeams(session.user)
   void recentOrders(session.user).then((o) => o && (myOrders.value = o))
   const all = await api.listActiveTeams(TEAM_POOL)
+  // 接着点进商品页时，那边先照这份显示
+  if (all) remember('public-teams', all)
   // 这次没查到就沿用已经标着的
   const known = () => new Set(everyTeam.value.filter((t) => t.isMine).map((t) => t.teamId))
   return all && markMine(all, (await within(joined, 800)) ?? known())

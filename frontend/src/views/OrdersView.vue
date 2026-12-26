@@ -34,6 +34,7 @@ import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded, openSeats } from '@/utils/format'
 import { mergeRefreshed } from '@/utils/orderPages'
+import { saveBusy } from '@/utils/myTeams'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
 import { inFilter, orderFilters, type OrderFilter } from '@/utils/orderFilter'
@@ -195,6 +196,7 @@ watch(orders, (list) => {
   if (fresh.length) newsIds.value = [...new Set([...fresh, ...newsIds.value])]
   awaited = nextAwaited(awaited, list)
   saveAwaited(awaited)
+  if (session.user) saveBusy(session.user.userId, list)
   refundSeen.value = nextRefundSeen(refundSeen.value, list)
   saveRefundSeen(refundSeen.value)
 })
