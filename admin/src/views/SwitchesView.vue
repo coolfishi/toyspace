@@ -7,8 +7,9 @@ import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import { glance } from '@/formSync'
 import { useLoader } from '@/loader'
-import { buyerImpact, confirmFor, doneText, guardOff, mergeChannels, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, mergeChannels, holdsBuyers, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
+import { navTodo } from '@/todoCounts'
 
 interface Item {
   key: string
@@ -125,6 +126,13 @@ onBeforeUnmount(() => clearTimeout(timer))
 const impact = (item: Item) => buyerImpact(item, item.value, own.value)
 /** 影响买家的排前面，写在那一行里，也汇总到最上面 */
 const impacts = computed(() => items.value.filter(impact))
+// 导航上的标记跟着这一页走，关回来马上就没了
+watch(
+  () => (items.value.length ? holdsBuyers(items.value) : undefined),
+  (held) => {
+    if (held !== undefined) navTodo.held = held
+  },
+)
 const notes = computed(() => items.value.filter((i) => !impact(i) && guardOff(i)))
 
 /** 正在核对最新值的那一项 */

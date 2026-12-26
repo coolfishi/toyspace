@@ -199,7 +199,7 @@ const setupOpen = computed(() => !phone.value || !!odd.value !== setupToggled.va
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
 
 // 导航上的待办数和这里的“需要处理”是同一份
-watch(data, (d) => d && setNavTodo(d.pendingRefunds, d.failedNotifies))
+watch(data, (d) => d && setNavTodo(d.pendingRefunds, d.failedNotifies, d.dcc))
 
 onMounted(load)
 </script>

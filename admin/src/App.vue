@@ -191,6 +191,7 @@ function actToast(t: (typeof toasts)[number]) {
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
             <span v-if="todoOf(item.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(item.to)) }}</span><span class="visually-hidden">，{{ todoOf(item.to) }} 条待处理</span></span>
+            <span v-else-if="item.to === '/switches' && navTodo.held" class="pill"><span aria-hidden="true">!</span><span class="visually-hidden">，买家受影响</span></span>
           </RouterLink>
         </div>
       </nav>
@@ -206,7 +207,7 @@ function actToast(t: (typeof toasts)[number]) {
       <header class="top">
         <button type="button" class="menu" :aria-label="navOpen ? '关闭导航' : '打开导航'" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-          <span v-if="navTodo.refunds || navTodo.notifies" class="spot" aria-hidden="true" />
+          <span v-if="navTodo.refunds || navTodo.notifies || navTodo.held" class="spot" aria-hidden="true" />
         </button>
         <h1>{{ route.meta.title }}</h1>
         <button v-if="freshness.run && freshness.at" type="button" class="fresh" :class="{ busy: freshness.busy, failed: freshness.failed }" :aria-label="`刷新，${freshText}`" :disabled="freshness.busy" @click="freshness.run()">
@@ -228,7 +229,7 @@ function actToast(t: (typeof toasts)[number]) {
         {{ shortName[t.to] ?? t.name }}
       </RouterLink>
       <button type="button" class="tab" :class="{ on: navOpen || !(inTabs(route.path) || viaOrders) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
-        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="navTodo.held" class="pill"><span aria-hidden="true">!</span><span class="visually-hidden">，运行开关：买家受影响</span></span><span v-else-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
         更多
       </button>
     </nav>

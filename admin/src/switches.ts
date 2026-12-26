@@ -25,6 +25,9 @@ export function buyerImpact(item: SwitchItem, value: string | null, own: string[
   return ''
 }
 
+/** 开关正让一部分或全部买家买不了。商城自己的渠道被拦要另查商品才知道，这里不算 */
+export const holdsBuyers = (list: SwitchItem[]) => list.some((i) => !!buyerImpact(i, i.value))
+
 /** 不影响买家，但少了保护，值得留意 */
 export function guardOff(item: SwitchItem): string {
   if (item.key === 'rateLimiterSwitch' && item.value === item.off) return '拼团查询没有限速'
