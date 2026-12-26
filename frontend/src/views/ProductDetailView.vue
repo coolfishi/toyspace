@@ -269,8 +269,8 @@ const joinLoading = computed(() => inviteLoading.value || (!invitedId.value && !
 /** 加载时按钮上面要不要多留一排：myOrders 查到了会重新算 */
 const busy = computed(() => (myOrders.value, busyAhead(session.user, props.goodsId)))
 const rowAhead = computed(() => joinLoading.value || busy.value)
-/** 价格先到、订单还在路上：那排先空着，不等到了再把下面推下去 */
-const rowPending = computed(() => busy.value && !ordersIn.value && !goTeam.value && !unpaid.value && !ownTeam.value)
+/** 价格先到、订单还在路上，或者朋友的团还没查清：那排先空着，不等到了再把下面推下去 */
+const rowPending = computed(() => ((busy.value && !ordersIn.value) || inviteLoading.value) && !goTeam.value && !unpaid.value && !ownTeam.value)
 /** 这一页主按钮要加入的团 */
 const goTeam = computed(() => inviteTeam.value ?? picked.value)
 
@@ -1111,6 +1111,8 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
   gap: 12px;
   margin-bottom: 20px;
   padding: 12px 14px 12px 18px;
+  /* 和加载时那三行一样高：团没了只剩两行，下面也不往上跳 */
+  min-height: 6.4375rem;
   border-radius: 14px;
   background: var(--card);
 }
