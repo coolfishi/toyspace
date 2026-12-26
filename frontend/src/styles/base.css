@@ -347,6 +347,9 @@ input {
   text-underline-offset: 4px;
   text-decoration-thickness: 1px;
 }
+.btn-quiet:not(:disabled):active {
+  opacity: 0.6;
+}
 
 @media (hover: hover) {
   .btn-quiet:not(:disabled):hover {
