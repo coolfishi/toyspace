@@ -130,6 +130,18 @@ async function fold(off: boolean) {
   ;(off ? eye : foldBtn).value?.focus({ preventScroll: true })
 }
 
+/** 手机横屏时面板压着右半边页面，底下的按钮点不到：点了页面就收起来，那一下照常生效 */
+const coversPage = () => window.matchMedia('(min-width: 35.0625em) and (max-width: 68.6875em) and (max-height: 500px)').matches
+function onPageClick(e: MouseEvent) {
+  const on = e.target as Element
+  if (coversPage() && !panel.value?.contains(on) && !on.closest('.xray-toggle')) minimized.value = true
+}
+watch(
+  () => xrayEnabled.value && !minimized.value,
+  (open) => (open ? document.addEventListener('click', onPageClick) : document.removeEventListener('click', onPageClick)),
+  { immediate: true, flush: 'post' },
+)
+
 // 打开时翻到刚做的那一步，它后面可能又跟了几条价格查询
 watch(minimized, async (off) => {
   if (off) {
@@ -156,6 +168,7 @@ watch(
   { flush: 'post' },
 )
 onBeforeUnmount(() => {
+  document.removeEventListener('click', onPageClick)
   observer?.disconnect()
   root.style.removeProperty('--xray-h')
   root.classList.remove('xray-open')
@@ -771,6 +784,16 @@ pre {
   }
   .flow {
     padding-block: 8px;
+  }
+}
+
+/* 最窄的手机：相邻两步的字会贴在一起 */
+@media (max-width: 22em) {
+  .flow {
+    padding-inline: 4px;
+  }
+  .flow li {
+    font-size: 0.6875rem;
   }
 }
 

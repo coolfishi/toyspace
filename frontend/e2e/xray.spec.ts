@@ -62,3 +62,14 @@ test('手机上点“透视”直接展开面板，收起后留一个小按钮',
   await eye.click()
   await expect(panel.getByRole('button', { name: '收起' })).toBeFocused()
 })
+
+test('手机横屏：面板压着页面右边，点一下页面就收起，那一下照常生效', async ({ page }) => {
+  await page.setViewportSize({ width: 667, height: 375 })
+  await page.goto('')
+  await page.getByRole('button', { name: /透视/ }).first().click()
+  const panel = page.getByRole('complementary', { name: '透视' })
+  await expect(panel).toBeVisible()
+  await page.getByRole('link', { name: '看全部手办' }).or(page.getByRole('button', { name: '看全部手办' })).click()
+  await expect(panel).toBeHidden()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100)
+})
