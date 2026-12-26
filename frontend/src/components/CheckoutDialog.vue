@@ -678,7 +678,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           邀请朋友
         </button>
         <button v-else-if="result?.retry" type="button" class="btn btn-primary" data-autofocus @click="orderAgain">重新下单</button>
-        <button v-else type="button" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</button>
+        <!-- 这件已经买好了，去货架看别的；想留在这一页就点叉 -->
+        <RouterLink v-else to="/#shelf" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</RouterLink>
       </template>
     </template>
   </BaseModal>

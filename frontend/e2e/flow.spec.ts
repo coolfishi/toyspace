@@ -73,7 +73,12 @@ test('首页点“去参团”：主按钮就是参加那个团，付完款才�
   await page.waitForTimeout(900)
   await dialog.getByRole('button', { name: /确认支付/ }).click()
   await expect(dialog.getByRole('heading', { name: '拼团成功' })).toBeVisible()
-  await dialog.getByRole('button', { name: '继续逛逛' }).click()
+  await dialog.getByRole('link', { name: '继续逛逛' }).click()
+  // 这件买好了，去货架看别的；退回来不再叫人参加同一个团
+  await expect(page).toHaveURL(/#shelf$/)
+  await expect(page.locator('#shelf .grid .slot').first()).toBeInViewport()
+  await page.goBack()
+  await expect(page.locator('.buy').getByRole('button', { name: /发起拼团/ })).toBeVisible()
   await expect(main).toHaveCount(0)
 })
 
