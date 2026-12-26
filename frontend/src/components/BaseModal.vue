@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onUpdated, ref, useId, watch } from 'vue'
-import { useBackClose } from '@/router/backClose'
+import { anyLayer, useBackClose } from '@/router/backClose'
 import { shielded } from '@/router/doubleTap'
 import { rememberFocus, type FocusBack } from '@/utils/focusBack'
 
@@ -10,6 +10,8 @@ const props = withDefaults(
     title: string
     /** 处理中时禁止关闭 */
     locked?: boolean
+    /** 可能在另一个弹窗里打开，要盖在它上面 */
+    above?: boolean
   }>(),
   { locked: false },
 )
@@ -114,7 +116,8 @@ watch(
       // 屏幕很矮（或放大到几倍）时，聚焦底部按钮会把标题滚出去；打开时总是从头看起
       if (panel.value) panel.value.scrollTop = 0
     } else {
-      document.body.style.overflow = ''
+      // 底下还有弹窗时，页面接着锁住
+      if (!anyLayer()) document.body.style.overflow = ''
       focusBack?.restore()
       focusBack = null
     }
@@ -144,6 +147,8 @@ watch(
 onUpdated(() => {
   requestAnimationFrame(() => {
     if (!props.open || !panel.value || panel.value.contains(document.activeElement)) return
+    // 焦点在叠在上面的弹窗里，不去抢
+    if (document.activeElement?.closest('[role="dialog"]')) return
     panel.value.focus({ preventScroll: true })
   })
 })
@@ -159,14 +164,14 @@ watch(
 )
 
 onBeforeUnmount(() => {
-  document.body.style.overflow = ''
+  if (!anyLayer()) document.body.style.overflow = ''
 })
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="open" class="overlay" @mousedown.self="requestClose">
+      <div v-if="open" class="overlay" :class="{ above }" @mousedown.self="requestClose">
         <div
           ref="panel"
           class="panel"
@@ -213,6 +218,10 @@ onBeforeUnmount(() => {
   place-items: center;
   padding: 16px;
   background: rgba(5, 7, 28, 0.62);
+}
+
+.overlay.above {
+  z-index: 101;
 }
 
 .panel {

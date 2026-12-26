@@ -4,6 +4,9 @@ import type { Router, RouterHistory } from 'vue-router'
 /** 开着的弹窗，后开的在最后 */
 const layers: (() => void)[] = []
 
+/** 还有没有弹窗开着 */
+export const anyLayer = () => layers.length > 0
+
 /** 弹窗开着时按返回（安卓返回键、边缘右滑、浏览器后退），只关弹窗，不离开这一页 */
 export function useBackClose(isOpen: () => boolean, close: () => void) {
   const layer = () => close()
