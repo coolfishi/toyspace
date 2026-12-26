@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildTimeline, focusStep, relatedNotifies, type TraceMember, type TraceNotify, type TraceOrder, type TraceTeam } from '../src/trace/timeline'
+import { adviceFor } from '../src/trace/advice'
 
 const NOW = new Date('2026-09-28T12:00:00+08:00')
 const t = (hhmm: string) => `2026-09-28T${hhmm}:00+08:00`
@@ -161,9 +162,15 @@ describe('订单全链路时间线', () => {
 
   it('未付款超时关闭', () => {
     const tl = buildTimeline(order({ status: 'CLOSE', close_reason: '超时未支付' }), team(), [member({ status: 2 })], [], NOW)
-    expect(tl.steps.find((s) => s.key === 'pay')).toMatchObject({ title: '未付款，订单关闭', detail: '超时未支付', tone: 'fail' })
+    expect(tl.steps.find((s) => s.key === 'pay')).toMatchObject({ title: '未付款，订单关闭', detail: '超时未支付', tone: 'off' })
     expect(keys(tl)).not.toContain('refund')
-    expect(tl.summary).toBe('已关闭：超时未支付')
+    expect(tl).toMatchObject({ summary: '已关闭：超时未支付', summaryTone: 'off' })
+  })
+
+  it('没建成支付单的才算失败，买家没付款的不算', () => {
+    const o = order({ status: 'CLOSE', close_reason: '创建支付失败', market_type: 0, team_id: null })
+    expect(buildTimeline(o, null, [], [], NOW)).toMatchObject({ summaryTone: 'fail' })
+    expect(adviceFor(o, null, [], NOW).reply).toContain('没能打开付款页')
   })
 
   it('通知任务按队伍和交易单号匹配，不串到别的订单', () => {

@@ -75,7 +75,8 @@ export function callbackLost(order: Pick<TraceOrder, 'status'>, settle: TraceNot
   return order.status === 'PAY_SUCCESS' && settle?.notify_status === 1 && now.getTime() - new Date(settle.update_time).getTime() > 5 * 60_000
 }
 
-export type Tone = 'ok' | 'wait' | 'warn' | 'fail'
+/** off：买家没付款或自己取消，正常了结，不算出错 */
+export type Tone = 'ok' | 'wait' | 'warn' | 'fail' | 'off'
 export type Source = '商城库' | '拼团库' | '通知任务'
 
 export interface Step {
@@ -161,6 +162,9 @@ function isStuck(since: string | null, now: Date) {
   return !!t && now.getTime() - t.getTime() > STUCK_MS
 }
 
+/** 没付款就关闭的：买家没付或取消了是常事，只有系统没建成支付单才算失败 */
+const closedTone = (order: Pick<TraceOrder, 'close_reason'>): Tone => (/失败/.test(order.close_reason ?? '') ? 'fail' : 'off')
+
 function time(v: string | null | undefined) {
   if (!v) return null
   const d = new Date(v)
@@ -228,7 +232,7 @@ export function buildTimeline(
       tone: 'ok',
     })
   } else if (order.status === 'CLOSE') {
-    steps.push({ key: 'pay', title: '未付款，订单关闭', detail: order.close_reason ?? '已关闭', at: null, source: '商城库', tone: 'fail' })
+    steps.push({ key: 'pay', title: '未付款，订单关闭', detail: order.close_reason ?? '已关闭', at: null, source: '商城库', tone: closedTone(order) })
   } else {
     steps.push({ key: 'pay', title: '等待付款', detail: '用户还没有完成支付宝付款', at: null, source: '商城库', tone: 'wait' })
   }
@@ -313,7 +317,7 @@ export function buildTimeline(
     steps.push({
       key: 'unlock',
       title: '拼团退单',
-      detail: `${refundTask ? REFUND_CATEGORY[refundTask.notify_category ?? ''] ?? '退单' : '退单'}${r ? `；${r.text}` : ''}`,
+      detail: `${refundTask ? REFUND_CATEGORY[refundTask.notify_category ?? ''] ?? '退单' : '名额已经让出来'}${r ? `；${r.text}` : ''}`,
       tech: '退单责任链 + 对应策略，释放组队名额',
       at: refundTask?.create_time ?? null,
       source: refundTask ? '通知任务' : '拼团库',
@@ -323,10 +327,11 @@ export function buildTimeline(
   }
   if (paid && refunded) {
     const done = !!order.refund_time
+    const why = refundReason(order.close_reason)
     steps.push({
       key: 'refund',
       title: done ? '原路退款' : '退款处理中',
-      detail: done ? order.close_reason ?? '已退款' : '支付宝退款失败时由定时任务重试',
+      detail: done ? `${why ? `${why}，` : ''}${fmtMoney(order.pay_amount)} 已退回买家的付款账户` : '支付宝退款失败时由定时任务重试',
       at: order.refund_time,
       source: '商城库',
       tone: done ? 'ok' : stuck ? 'warn' : 'wait',
@@ -381,7 +386,7 @@ function summarize(
     case 'DEAL_DONE':
       return { summary: Number(order.market_type) === 1 ? '拼团成功，等待发货' : '已付款，等待发货', summaryTone: 'ok' }
     case 'CLOSE':
-      return { summary: `已关闭：${order.close_reason ?? '未付款'}`, summaryTone: 'fail' }
+      return { summary: `已关闭：${order.close_reason ?? '未付款'}`, summaryTone: closedTone(order) }
     case 'CREATE':
     case 'PAY_WAIT':
       return { summary: '等待付款', summaryTone: 'wait' }

@@ -74,6 +74,12 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
         reply: group ? '您好，您的拼团已经成功，正在等待发货。' : '您好，您的订单已付款成功，正在等待发货。',
       }
     case 'CLOSE':
+      if (order.close_reason?.includes('失败'))
+        return {
+          act: '下单时没能打开支付宝付款，没有扣款。只有这一笔可以不管；接连出现时，请检查支付宝配置和商城后台日志。',
+          todo: false,
+          reply: '您好，这笔订单当时没能打开付款页，没有扣款，已经关闭。请重新下单试试。',
+        }
       return {
         act: '不用处理，这笔订单没有付款记录。',
         todo: false,

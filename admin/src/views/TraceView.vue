@@ -306,8 +306,8 @@ function keepDates(text: string) {
   return text.replace(/截止 /g, '截\u2060止\u00a0').replace(/(\d{2})-(\d{2}) (\d{2}:\d{2})/g, '$1\u2060-\u2060$2\u00a0$3')
 }
 
-const toneBadge: Record<Tone, 'ok' | 'violet' | 'warn' | 'danger'> = { ok: 'ok', wait: 'violet', warn: 'warn', fail: 'danger' }
-const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn: '注意', fail: '失败' }
+const toneBadge: Record<Tone, 'ok' | 'violet' | 'warn' | 'danger' | 'muted'> = { ok: 'ok', wait: 'violet', warn: 'warn', fail: 'danger', off: 'muted' }
+const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn: '注意', fail: '失败', off: '已关闭' }
 </script>
 
 <template>
@@ -527,6 +527,10 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
   background: var(--danger-bg);
   color: var(--danger);
 }
+.now.off {
+  background: var(--plinth);
+  color: var(--graphite);
+}
 
 .advice {
   display: grid;
@@ -665,6 +669,10 @@ const toneLabel: Record<Tone, string> = { ok: '完成', wait: '进行中', warn:
 }
 .timeline li.fail::before {
   background: var(--danger-fill);
+}
+.timeline li.off::before {
+  background: var(--plinth);
+  color: var(--graphite);
 }
 
 .head {
