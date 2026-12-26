@@ -217,6 +217,14 @@ const whoNow = computed(() => (whoOptions.value.some((o) => o.id === who.value) 
 const shownTeams = computed(() =>
   allOpen.value ? everyTeam.value.filter((t) => !whoNow.value || t.productId === whoNow.value) : fewLeft.value ? everyTeam.value : liveTeams.value,
 )
+/** “再看”点完就没了：焦点接到新露出来的第一个团，键盘接着往下看 */
+async function openAll() {
+  const cards = () => [...document.querySelectorAll<HTMLElement>('.team-card')]
+  const before = new Set(cards().map((e) => e.dataset.team))
+  allOpen.value = true
+  await nextTick()
+  cards().find((e) => !before.has(e.dataset.team))?.focus({ preventScroll: true })
+}
 async function foldAll() {
   allOpen.value = false
   who.value = ''
@@ -224,6 +232,7 @@ async function foldAll() {
   // 收起后这一段变短，停在它的开头，不会落到下面几段去
   const top = teamsSection.value?.getBoundingClientRect().top ?? 0
   if (top < 0) teamsSection.value?.scrollIntoView({ block: 'start' })
+  teamsSection.value?.querySelector<HTMLElement>('.more-teams button')?.focus({ preventScroll: true })
 }
 const noTeams = computed(() => teamsState.value === 'ready' && teams.value !== null && !shownTeams.value.length)
 const oneLeft = computed(() => shownTeams.value.some((t) => !t.isMine && t.targetCount - t.lockCount === 1))
@@ -483,7 +492,7 @@ watch(
       </ul>
       <p v-if="!fewLeft" class="more-teams">
         <button v-if="allOpen" type="button" @click="foldAll">收起</button>
-        <button v-else type="button" @click="allOpen = true">再看 {{ liveRest.length }} 个拼团</button>
+        <button v-else type="button" @click="openAll">再看 {{ liveRest.length }} 个拼团</button>
       </p>
       </template>
     </div>

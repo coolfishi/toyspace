@@ -410,6 +410,7 @@ useFreshOnReturn(() => state.value === 'error' && loadFirst(), RETRY_AWAY_MS)
 
 async function loadMore() {
   if (!session.user || loadingMore.value || !hasMore.value) return
+  const pressed = moreBox.value?.contains(document.activeElement)
   loadingMore.value = true
   moreError.value = ''
   try {
@@ -424,6 +425,9 @@ async function loadMore() {
   } finally {
     loadingMore.value = false
   }
+  // 全加载完，按钮就没了：焦点落在“已显示全部订单”上，不掉回页面开头
+  await nextTick()
+  if (pressed && !hasMore.value && document.activeElement === document.body) moreBox.value?.querySelector<HTMLElement>('.end')?.focus({ preventScroll: true })
 }
 
 // 快翻到底时自己接着加载；没加载出来就停下，等人点重试
@@ -820,7 +824,7 @@ onMounted(async () => {
             <span v-if="loadingMore" class="spinner" aria-hidden="true" />
             {{ loadingMore ? (filter === 'all' ? '正在加载' : `正在找更早的${filterLabel}订单`) : moreError ? '重试加载更多' : '加载更多' }}
           </button>
-          <p v-else-if="listed.length" class="end" role="status">{{ filter === 'all' ? '已显示全部订单' : `${filterLabel}的订单共 ${listed.length} 笔` }}</p>
+          <p v-else-if="listed.length" class="end" role="status" tabindex="-1">{{ filter === 'all' ? '已显示全部订单' : `${filterLabel}的订单共 ${listed.length} 笔` }}</p>
         </div>
       </template>
 

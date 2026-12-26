@@ -130,6 +130,18 @@ async function fold(off: boolean) {
   ;(off ? eye : foldBtn).value?.focus({ preventScroll: true })
 }
 
+/** “清空”和关闭也是点完就没了：留在面板里，或回到顶栏的“透视” */
+async function clear() {
+  clearTrace()
+  await nextTick()
+  foldBtn.value?.focus({ preventScroll: true })
+}
+async function quit() {
+  setXray(false)
+  await nextTick()
+  document.querySelector<HTMLElement>('.xray-toggle')?.focus({ preventScroll: true })
+}
+
 /** 手机横屏时面板压着右半边页面，底下的按钮点不到：点了页面就收起来，那一下照常生效 */
 const coversPage = () => window.matchMedia('(min-width: 35.0625em) and (max-width: 68.6875em) and (max-height: 500px)').matches
 function onPageClick(e: MouseEvent) {
@@ -206,10 +218,10 @@ onBeforeUnmount(() => {
         <p class="sub">{{ isDemo ? '演示站：请求在本地模拟，链路按真实后端说明' : '真实站：下面是浏览器发出的真实请求' }}</p>
       </div>
       <div class="tools">
-        <button v-if="entries.length" type="button" class="tool" @click="clearTrace">清空</button>
+        <button v-if="entries.length" type="button" class="tool" @click="clear">清空</button>
         <button type="button" class="tool size" :aria-pressed="tall" @click="tall = !tall">{{ tall ? '半屏' : '拉高' }}</button>
         <button ref="foldBtn" type="button" class="tool" @click="fold(true)">收起</button>
-        <button type="button" class="tool close" aria-label="关闭透视模式" @click="setXray(false)">
+        <button type="button" class="tool close" aria-label="关闭透视模式" @click="quit">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
           </svg>
