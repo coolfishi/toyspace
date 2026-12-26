@@ -103,7 +103,19 @@ let leftAt = 0
 function onVisible() {
   if (!touch || qrState.value !== 'ready') return
   if (document.hidden) leftAt = Date.now()
-  else if (leftAt && Date.now() - leftAt >= MIN_AWAY_MS) returnedAt.value = Date.now()
+  else if (leftAt && Date.now() - leftAt >= MIN_AWAY_MS) {
+    returnedAt.value = Date.now()
+    showQr()
+  }
+}
+const qrBox = ref<HTMLElement | null>(null)
+/** 小屏要往下滑才点得到“打开微信”：切回来时把二维码带回屏幕里，结果和“重新截屏”都看得到 */
+function showQr() {
+  const box = qrBox.value
+  const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+  if (!box || box.getBoundingClientRect().top >= header) return
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: box.getBoundingClientRect().top + window.scrollY - Math.max(0, header) - 12, behavior: smooth ? 'smooth' : 'auto' })
 }
 const back = computed(() => scanBack(returnedAt.value, now.value))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
@@ -249,7 +261,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else class="method with-qr">
-          <div class="qr">
+          <div ref="qrBox" class="qr">
             <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" :class="{ pending: !qrShown }" @load="qrShown = true" @error="onQrImageError" />
             <span v-if="fetching" class="spinner" aria-hidden="true" />
             <div v-if="qrState === 'expired'" class="qr-mask">
