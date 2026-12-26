@@ -9,6 +9,11 @@ const expanded = ref(new Set<number>())
 // 手机上默认收起成侧边小标签，展开后是底部抽屉，避免一打开就挡住页面
 const minimized = ref(typeof window !== 'undefined' && window.matchMedia?.('(max-width: 68.6875em)').matches === true)
 
+// 自己点“透视”打开的，手机上也直接展开：看得到六步流程和接下来做什么。刷新、从链接进来的仍然收着
+watch(xrayEnabled, (on) => {
+  if (on) minimized.value = false
+})
+
 // 新出现的关键步骤自动展开，让操作和后端链路一一对上
 watch(
   () => entries[0]?.id,
@@ -116,6 +121,15 @@ function onDrop(e: PointerEvent) {
   else minimized.value = true
 }
 
+const eye = ref<HTMLElement | null>(null)
+const foldBtn = ref<HTMLElement | null>(null)
+/** 收起、展开互换的两个按钮：点完一个就没了，焦点接到另一个上 */
+async function fold(off: boolean) {
+  minimized.value = off
+  await nextTick()
+  ;(off ? eye : foldBtn).value?.focus({ preventScroll: true })
+}
+
 // 打开时翻到刚做的那一步，它后面可能又跟了几条价格查询
 watch(minimized, async (off) => {
   if (off) {
@@ -152,11 +166,12 @@ onBeforeUnmount(() => {
   <!-- 收起时只留右侧一个小标签，尽量不挡页面 -->
   <button
     v-if="xrayEnabled && minimized"
+    ref="eye"
     type="button"
     class="tab"
     :aria-label="entries.length ? `展开透视面板，${entries.length} 条记录` : '展开透视面板'"
     title="展开透视面板"
-    @click="minimized = false"
+    @click="fold(false)"
   >
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
       <circle cx="12" cy="12" r="3.2" fill="currentColor" />
@@ -180,7 +195,7 @@ onBeforeUnmount(() => {
       <div class="tools">
         <button v-if="entries.length" type="button" class="tool" @click="clearTrace">清空</button>
         <button type="button" class="tool size" :aria-pressed="tall" @click="tall = !tall">{{ tall ? '半屏' : '拉高' }}</button>
-        <button type="button" class="tool" @click="minimized = true">收起</button>
+        <button ref="foldBtn" type="button" class="tool" @click="fold(true)">收起</button>
         <button type="button" class="tool close" aria-label="关闭透视模式" @click="setXray(false)">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
@@ -203,6 +218,7 @@ onBeforeUnmount(() => {
 
       <p v-if="!entries.length" class="empty">
         在页面上操作试试：打开一件商品看拼团价，发起拼团，再付款。每一步背后的处理链会出现在这里。
+        <span class="tip">挡住了就点“收起”，再点屏幕右边的眼睛打开。</span>
       </p>
 
       <ul v-else ref="list" class="list" aria-live="polite">
@@ -284,7 +300,8 @@ onBeforeUnmount(() => {
   border-radius: 12px 0 0 12px;
   background: var(--sticker);
   color: var(--on-sticker);
-  box-shadow: 0 8px 18px -8px rgba(22, 26, 58, 0.6);
+  /* 深色描边：首页的黄底上也看得出是个按钮 */
+  box-shadow: 0 0 0 2px var(--bar), 0 8px 18px -8px rgba(22, 26, 58, 0.6);
   cursor: pointer;
 }
 
@@ -429,6 +446,10 @@ onBeforeUnmount(() => {
   padding: 20px 16px;
   font-size: var(--t-sm);
   color: rgba(255, 255, 255, 0.75);
+}
+
+.tip {
+  display: none;
 }
 
 .list {
@@ -674,6 +695,13 @@ pre {
     height: 18px;
     padding: 0 3px;
     line-height: 18px;
+  }
+  .empty {
+    padding-block: 14px 18px;
+  }
+  .tip {
+    display: block;
+    margin-top: 6px;
   }
   .list {
     flex: 0 1 auto;

@@ -48,3 +48,17 @@ test('透视模式：?xray=1 打开，下单链路逐步出现在面板里，可
   await page.getByRole('button', { name: /透视/ }).first().click()
   await expect(panel).toBeVisible()
 })
+
+test('手机上点“透视”直接展开面板，收起后留一个小按钮', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('')
+  await page.getByRole('button', { name: /透视/ }).first().click()
+  const panel = page.getByRole('complementary', { name: '透视' })
+  await expect(panel).toContainText('打开一件商品看拼团价')
+  await panel.getByRole('button', { name: '收起' }).click()
+  await expect(panel).toBeHidden()
+  const eye = page.getByRole('button', { name: '展开透视面板' })
+  await expect(eye).toBeFocused()
+  await eye.click()
+  await expect(panel.getByRole('button', { name: '收起' })).toBeFocused()
+})
