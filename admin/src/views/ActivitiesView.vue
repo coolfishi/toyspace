@@ -103,25 +103,23 @@ const actOpen = ref(false)
 const phone = usePhone()
 const tablet = useTablet()
 const actEditing = ref<number | null>(null)
-/** 正在编辑的活动、优惠能不能删：被用过的不能 */
-const actRemovable = computed(() => activities.value.find((a) => a.activity_id === actEditing.value && !a.team_count))
-const disRemovable = computed(() => discounts.value.find((d) => d.discount_id === disEditing.value && !d.activity_count))
-
+const editingDiscount = computed(() => discounts.value.find((d) => d.discount_id === disEditing.value))
 const editingActivity = computed(() => activities.value.find((a) => a.activity_id === actEditing.value))
 
-/** 手机上从编辑弹窗里删除：先关掉编辑，再确认 */
+/** 手机上从编辑弹窗里删除：先关掉编辑，再确认；删不了的留在弹窗里，只说原因 */
 function askDelete() {
-  const a = actOpen.value && actRemovable.value
-  const d = disOpen.value && disRemovable.value
+  const a = actOpen.value && editingActivity.value
+  const d = disOpen.value && editingDiscount.value
   if (a) deleteActivity(a)
   else if (d) deleteDiscount(d)
+  if (!confirm.value) return
   actOpen.value = false
   disOpen.value = false
 }
 
 /** 删不了的按钮也能点，点了说原因：平板没有鼠标悬停的提示 */
 function deleteActivity(a: Activity) {
-  if (a.team_count > 0) toast(`“${a.activity_name}”有过拼团，删不了。不想再用，把状态改成“已废弃”就行`, 'error', { label: '去编辑', run: () => editActivity(a) }, 'delete')
+  if (a.team_count > 0) toast(`“${a.activity_name}”有过拼团，删不了。不想再用，把状态改成“已废弃”就行`, 'error', actOpen.value ? undefined : { label: '去编辑', run: () => editActivity(a) }, 'delete')
   else confirm.value = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }
 }
 function deleteDiscount(d: Discount) {
@@ -889,7 +887,7 @@ useDrafts(load, () => {
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
     <template #actions="{ close }">
-      <button v-if="phone && actRemovable" type="button" class="btn btn-danger aside" :disabled="busy" @click="askDelete">删除</button>
+      <button v-if="phone && editingActivity" type="button" class="btn btn-danger aside" :disabled="busy" :aria-disabled="editingActivity.team_count > 0 || undefined" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">取消</button>
       <button type="submit" form="act-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : '保存' }}</button>
     </template>
@@ -947,7 +945,7 @@ useDrafts(load, () => {
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions="{ close }">
-      <button v-if="phone && disRemovable" type="button" class="btn btn-danger aside" :disabled="busy" @click="askDelete">删除</button>
+      <button v-if="phone && editingDiscount" type="button" class="btn btn-danger aside" :disabled="busy" :aria-disabled="editingDiscount.activity_count > 0 || undefined" @click="askDelete">删除</button>
       <button v-else type="button" class="btn btn-secondary" :disabled="busy" @click="close">{{ fromAct ? '返回' : '取消' }}</button>
       <button type="submit" form="dis-form" class="btn btn-primary" :disabled="busy" :aria-busy="busy">{{ busy ? '正在保存' : fromAct ? '存并选用' : '保存' }}</button>
     </template>
