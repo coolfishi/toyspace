@@ -113,10 +113,20 @@ const editingActivity = computed(() => activities.value.find((a) => a.activity_i
 function askDelete() {
   const a = actOpen.value && actRemovable.value
   const d = disOpen.value && disRemovable.value
-  if (a) confirm.value = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }
-  else if (d) confirm.value = { kind: 'discount', id: d.discount_id, name: d.discount_name }
+  if (a) deleteActivity(a)
+  else if (d) deleteDiscount(d)
   actOpen.value = false
   disOpen.value = false
+}
+
+/** 删不了的按钮也能点，点了说原因：平板没有鼠标悬停的提示 */
+function deleteActivity(a: Activity) {
+  if (a.team_count > 0) toast(`“${a.activity_name}”有过拼团，删不了。不想再用，把状态改成“已废弃”就行`, 'error', { label: '去编辑', run: () => editActivity(a) }, 'delete')
+  else confirm.value = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }
+}
+function deleteDiscount(d: Discount) {
+  if (d.activity_count > 0) toast(`有 ${fmtCount(d.activity_count)} 个活动在用“${d.discount_name}”，要先换掉才能删`, 'error', undefined, 'delete')
+  else confirm.value = { kind: 'discount', id: d.discount_id, name: d.discount_name }
 }
 const actError = ref('')
 const act = reactive({
@@ -647,9 +657,8 @@ useDrafts(load, () => {
                 <button
                   type="button"
                   class="btn btn-link danger"
-                  :disabled="a.team_count > 0"
-                  :title="a.team_count > 0 ? '已有拼团记录，只能改为废弃' : ''"
-                  @click="confirm = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }"
+                  :aria-disabled="a.team_count > 0 || undefined"
+                  @click="deleteActivity(a)"
                 >
                   删除
                 </button>
@@ -696,9 +705,8 @@ useDrafts(load, () => {
                 <button
                   type="button"
                   class="btn btn-link danger"
-                  :disabled="a.team_count > 0"
-                  :title="a.team_count > 0 ? '已有拼团记录，只能改为废弃' : ''"
-                  @click="confirm = { kind: 'activity', id: a.activity_id, name: a.activity_name, skus: a.sku_count }"
+                  :aria-disabled="a.team_count > 0 || undefined"
+                  @click="deleteActivity(a)"
                 >
                   删除
                 </button>
@@ -752,8 +760,8 @@ useDrafts(load, () => {
                 <button
                   type="button"
                   class="btn btn-link danger"
-                  :disabled="d.activity_count > 0"
-                  @click="confirm = { kind: 'discount', id: d.discount_id, name: d.discount_name }"
+                  :aria-disabled="d.activity_count > 0 || undefined"
+                  @click="deleteDiscount(d)"
                 >
                   删除
                 </button>
@@ -784,8 +792,8 @@ useDrafts(load, () => {
                 <button
                   type="button"
                   class="btn btn-link danger"
-                  :disabled="d.activity_count > 0"
-                  @click="confirm = { kind: 'discount', id: d.discount_id, name: d.discount_name }"
+                  :aria-disabled="d.activity_count > 0 || undefined"
+                  @click="deleteDiscount(d)"
                 >
                   删除
                 </button>
