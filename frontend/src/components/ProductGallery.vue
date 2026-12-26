@@ -26,6 +26,7 @@ function go(i: number) {
   current.value = i
   const el = track.value
   if (!el) return
+  clearTimeout(settle)
   jumping = true
   const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
   el.scrollTo?.({ left: i * el.clientWidth, behavior: smooth ? 'smooth' : 'auto' })
@@ -37,14 +38,22 @@ function sync() {
   const el = track.value
   if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
 }
+/** 停稳了：点着翻的就对齐到要看的那张（动画可能被卡在半路）；手滑的按停下的位置算 */
+function land() {
+  const el = track.value
+  if (jumping && el && Math.abs(el.scrollLeft - current.value * el.clientWidth) > 1) el.scrollTo?.({ left: current.value * el.clientWidth, behavior: 'instant' })
+  else if (!jumping) sync()
+  jumping = false
+}
+/** 翻到一半手指或滚轮接手了：以手为准 */
+const takeOver = () => {
+  jumping = false
+}
 function onScroll() {
   // 手指滑时过半就跟着变；点缩略图时等停下，途经的图片不闪选中
   if (!jumping) sync()
   clearTimeout(settle)
-  settle = setTimeout(() => {
-    jumping = false
-    sync()
-  }, 80)
+  settle = setTimeout(land, 80)
 }
 
 // 切换商品时回到第一张
@@ -72,7 +81,7 @@ function onKeydown(e: KeyboardEvent) {
   <div class="gallery">
     <div class="main">
       <!-- 可滚动区域默认会成为 Tab 停留点；键盘切图用下面的缩略图，这里跳过 -->
-      <div ref="track" class="track" tabindex="-1" @scroll.passive="onScroll" @click="viewer?.open(current)">
+      <div ref="track" class="track" tabindex="-1" @scroll.passive="onScroll" @pointerdown="takeOver" @wheel.passive="takeOver" @click="viewer?.open(current)">
         <img
           v-for="(img, i) in images"
           :key="img.src"
