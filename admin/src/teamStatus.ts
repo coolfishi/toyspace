@@ -73,7 +73,7 @@ export function teamView(t: TeamLike, now: number) {
 
 /** 回给买家的一句话：还差几人、什么时候截止、钱怎么退。own 是这个买家自己那笔的状态（0 没付、1 付了、2 退了） */
 export function teamReply(t: TeamLike, now: number, own?: number): string {
-  if (own === 2) return '这笔已经退单了，付过的钱会原路退回。'
+  if (own === 2) return '您好，这笔已经退单了，付过的钱会原路退回。'
   const d = new Date(t.valid_end_time)
   const p = (n: number) => String(n).padStart(2, '0')
   const at = `${d.getMonth() + 1} 月 ${d.getDate()} 日 ${p(d.getHours())}:${p(d.getMinutes())}`
@@ -85,15 +85,15 @@ export function teamReply(t: TeamLike, now: number, own?: number): string {
     const paid = t.complete_count ? `已有 ${t.complete_count} 人付款` : '还没有人付款'
     const wait = vacant
       ? `还差 ${vacant} 人${others ? `，另有 ${others} 人占了名额还没付款` : ''}`
-      : `名额占满了，就等${own === 0 ? (others ? `你和另外 ${others} 人` : '你') : ` ${unpaid} 人`}付款`
-    return `${own === 0 ? '你这笔还没付款，付了款才算数。' : ''}你的团 ${t.target_count} 人成团，${paid}，${wait}，${at} 截止。到时没凑齐会自动退款，钱原路退回。`
+      : `名额占满了，就等${own === 0 ? (others ? `您和另外 ${others} 人` : '您') : ` ${unpaid} 人`}付款`
+    return `您好，${own === 0 ? '您这笔还没付款，付了款才算数。' : ''}您的拼团满 ${t.target_count} 人成团，${paid}，${wait}，${at} 截止。到时没凑齐会自动退款，钱原路退回。`
   }
-  if (own === 0) return `你的团 ${at} 已经截止，这笔没有付款，不会扣钱。`
+  if (own === 0) return `您好，您的拼团 ${at} 已经截止，这笔没有付款，不会扣钱。`
   if (Number(t.status) === 0 && t.complete_count && now - d.getTime() > STUCK_MS)
-    return `你的团到 ${at} 没有凑齐 ${t.target_count} 人，自动退款比平时慢。可以打开“我的订单”，在这笔订单上点“申请退单”，钱会原路退回。`
-  if (Number(t.status) === 0) return `你的团到 ${at} 没有凑齐 ${t.target_count} 人，${t.complete_count ? '系统会自动退款，钱原路退回' : '付过的钱已经原路退款'}。`
-  if (Number(t.status) === 1 || Number(t.status) === 3) return `你的团已经凑齐 ${t.target_count} 人，拼团成功，等待发货。`
-  return '你的团拼成过，后来成员都退了单，付过的钱会原路退回。'
+    return `您好，您的拼团到 ${at} 没有凑齐 ${t.target_count} 人，自动退款比平时慢。您可以打开“我的订单”，在这笔订单上点“申请退单”，钱会原路退回。`
+  if (Number(t.status) === 0) return `您好，您的拼团到 ${at} 没有凑齐 ${t.target_count} 人，${t.complete_count ? '系统会自动退款，钱原路退回' : '付过的钱已经原路退款'}。`
+  if (Number(t.status) === 1 || Number(t.status) === 3) return `您好，您的拼团已经凑齐 ${t.target_count} 人，正在等待发货。`
+  return '您好，您的拼团成功过，后来成员都退了单，付过的钱会原路退回。'
 }
 
 /** 还有空位、没到期的团：跟在回话后面的邀请链接，和商城“邀请朋友”给的是同一个地址 */
