@@ -33,7 +33,7 @@ import { clearIntent, type PurchaseIntent, saveIntent, takeIntent } from '@/util
 import { maskUserId } from '@/services/demo/demoApi'
 import { invitedTeamId, isCutTeamId } from '@/utils/invite'
 import { useJoinedTeam } from '@/composables/useJoinedTeam'
-import { joinedTeams, knownOrders, lapsedOf, leftOf, recentOrders, teamsOf, unpaidOf, withoutLeft, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, lapsedOf, leftOf, recentOrders, teamsOf, unpaidOf, waitingOf, withoutLeft, within } from '@/utils/myTeams'
 import { payDeadline } from '@/utils/payDeadline'
 import { addPublicTeams, foldTeams, isJoinable, mergeTeams, nextBest, rankTeams } from '@/utils/teamList'
 import XrayNote from '@/xray/XrayNote.vue'
@@ -195,10 +195,20 @@ async function loadMyOrders(fresh = false) {
   if (got && who === session.user?.userId) myOrders.value = got
 }
 const unpaid = computed(() => {
-  if (state.value !== 'ready') return undefined
+  // 活动停了、商城暂停时，已经下好的单照样能付
+  if (state.value !== 'ready' && state.value !== 'closed') return undefined
   const list = unpaidOf(myOrders.value.filter((o) => o.productId === props.goodsId), appConfig.payTimeoutMinutes, now.value)
   return list.find((o) => o.team?.teamId === wantedId.value) ?? list[0]
 })
+/** 买不了的时候：自己这件已经付过款、还在等人的，别让他以为没了 */
+const stillWaiting = computed(() => (state.value === 'closed' ? waitingOf(myOrders.value.filter((o) => o.productId === props.goodsId), now.value)[0]?.team : undefined))
+const ownNote = computed(() =>
+  unpaid.value
+    ? `你之前下的那单还能付款，还剩 ${payMinutes.value} 分钟。`
+    : stillWaiting.value
+      ? `你参加的团还在，还差 ${stillWaiting.value.targetCount - stillWaiting.value.lockCount} 人，到期没凑齐原路退款。`
+      : '',
+)
 const left = computed(() => leftOf(myOrders.value))
 const lapsed = computed(() => lapsedOf(myOrders.value, appConfig.payTimeoutMinutes, now.value))
 const payMinutes = computed(() => (unpaid.value && payDeadline(unpaid.value, appConfig.payTimeoutMinutes, now.value)?.minutes) || 0)
@@ -777,11 +787,12 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <p class="xray-line" aria-hidden="true" />
         </div>
 
-        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : (shopWide?.title ?? '现在买不了')" :detail="singlePrice ? loadError : (shopWide?.detail ?? '这件暂时没有在卖，价格也查不到。先看看别的手办吧。')">
-          <div class="ways" data-focus-row>
+        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : (shopWide?.title ?? '现在买不了')" :detail="(singlePrice ? loadError : (shopWide?.detail ?? '这件暂时没有在卖，价格也查不到。先看看别的手办吧。')) + ownNote">
+          <div class="ways" :class="{ below: ownNote }" data-focus-row>
             <button v-if="shopWide" type="button" class="btn btn-secondary btn-small" @click="recheck">重新查价格</button>
             <RouterLink v-else to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
-            <button v-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
+            <RouterLink v-if="ownNote" to="/orders" class="btn btn-primary btn-small in-bar">{{ unpaid ? '去付款' : '看我的拼团' }}</RouterLink>
+            <button v-else-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
           </div>
         </StateBlock>
 
@@ -969,6 +980,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
         class="btn btn-primary"
         >登录看价格</RouterLink
       >
+      <RouterLink v-else-if="stillWaiting" to="/orders" class="btn btn-primary">看我的拼团，还差 {{ stillWaiting.targetCount - stillWaiting.lockCount }} 人</RouterLink>
       <button v-else-if="state === 'closed' && singlePrice" type="button" class="btn btn-primary" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
       <template v-else-if="state === 'closed'">
         <p class="bar-why">{{ shopWide?.short ?? '这件现在买不了' }}</p>
@@ -1494,6 +1506,11 @@ h1 {
   display: flex;
   flex: 1 0 auto;
   gap: 10px;
+}
+
+/* 说明长的时候按钮放下一行，不把字挤成窄窄一条 */
+.ways.below {
+  flex-basis: 100%;
 }
 
 .ways .btn {
