@@ -4,6 +4,7 @@ import { useOtherTabs } from '@/composables/useOtherTabs'
 import { isWechat } from '@/utils/wechat'
 import { nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import InviteSheet from '@/components/InviteSheet.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import TabBar from '@/components/TabBar.vue'
@@ -77,6 +78,7 @@ const showWechatTip = isLive && isWechat()
     </div>
   </footer>
   <TabBar />
+  <InviteSheet />
   <ToastHost />
   <XrayPanel />
 </template>
