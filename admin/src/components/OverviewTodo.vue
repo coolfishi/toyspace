@@ -109,7 +109,7 @@ li + li {
   transform: rotate(45deg);
 }
 .row:active {
-  background: var(--row-hover);
+  background: var(--violet-mist);
 }
 .row:focus-visible {
   outline-offset: -3px;
