@@ -165,6 +165,31 @@ test('商品大图：翻页后关闭，停在刚看的那张', async ({ page }) 
   await expect(page.getByRole('button', { name: '查看侧面图' })).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('从链接直接打开商品页：弹窗开着按返回只关弹窗，再按才离开', async ({ page }) => {
+  await fresh(page, 'login')
+  await page.getByRole('button', { name: '用体验账号登录' }).click()
+  await expect(page).not.toHaveURL(/login/)
+  await page.goto('about:blank')
+  await page.goto('products/JJ-01')
+  const dialog = page.getByRole('dialog')
+  const start = page.locator('.buy').getByRole('button', { name: /发起拼团/ })
+  await start.click()
+  await expect(dialog).toBeVisible()
+  await page.goBack()
+  await expect(dialog).toHaveCount(0)
+  await expect(page).toHaveURL(/products\/JJ-01/)
+  // 用叉关掉以后，按一次返回就离开，不会空按
+  // 弹窗刚开、刚关的一小会儿不接受点击，防止连点
+  await page.waitForTimeout(900)
+  await start.click()
+  await expect(dialog).toBeVisible()
+  await page.waitForTimeout(900)
+  await dialog.getByRole('button', { name: '关闭' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.goBack().catch(() => {})
+  await expect(page).toHaveURL('about:blank')
+})
+
 test('手机底部抽屉：拖一点弹回，拖远了关闭', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await fresh(page, 'login')
