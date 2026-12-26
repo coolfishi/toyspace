@@ -290,9 +290,11 @@ function seeTeams() {
   teamsSection.value?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto' })
 }
 
-/** 想看的团排最前面 */
+/** 想看的团排最前面，然后是自己还在等人的：先看到自己的，再看别人的 */
 function invitedFirst<T extends Team>(teams: T[]): T[] {
-  return [...teams].sort((a, b) => Number(b.teamId === wantedId.value) - Number(a.teamId === wantedId.value))
+  const at = Date.now()
+  const rank = (t: T) => (t.teamId === wantedId.value ? 2 : t.isMine && t.lockCount < t.targetCount && t.validEndTime > at ? 1 : 0)
+  return [...teams].sort((a, b) => rank(b) - rank(a))
 }
 
 /** 和查价同时去查：公开的团，还有自己正在等的团（有订单在等时才查） */
