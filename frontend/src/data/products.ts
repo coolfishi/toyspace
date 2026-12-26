@@ -172,20 +172,33 @@ export function guessProduct(raw: string): Product | undefined {
 /** 拼音、首字母、英文和日文里的叫法；字母的按开头对，“wutiao”也找得到 */
 const aliases: Record<string, string> = {
   naruto: 'naruto huoying huoyingrenzhe hyrz ナルト 火影忍者疾风传 火影疾风传',
-  jjk: 'jjk jujutsu kaisen zhoushu zhoushuhuizhan zshz 呪術廻戦 咒術迴戰',
+  jjk: 'jjk jujutsu kaisen zhoushu zhoushuhuizhan zshz 呪術廻戦 咒術迴戰 咒回',
   'NR-01': 'uzumaki xuanwo xuanwomingren mingren xwmr うずまきナルト 漩渦鳴人',
   'NR-02': 'sasuke uchiha yuzhibo yuzhibozuozhu zuozhu yzbzz うちはサスケ',
   'NR-03': 'kakashi hatake qimu qimukakaxi kakaxi qmkkx niantu nianturen はたけカカシ 黏土人',
   'JJ-01': 'gojo satoru wutiao wutiaowu wtw 五條悟',
-  'JJ-02': 'itadori yuji huzhang huzhangyouren youren hzyr 虎杖悠仁',
+  'JJ-02': 'itadori yuji huzhang huzhangyouren youren hzyr 虎杖悠仁 两面宿傩',
   'JJ-03': 'fushiguro megumi fuheihui fhh 伏黒恵 伏黑恵',
 }
-const aliasesOf = (p: Product) => `${aliases[p.category] ?? ''} ${aliases[p.id] ?? ''}`.toLowerCase().split(' ').filter(Boolean)
+/** 六款都是这一家的，常用简称搜 */
+const maker = 'gsc goodsmile smile company'
+const aliasesOf = (p: Product) => `${aliases[p.category] ?? ''} ${aliases[p.id] ?? ''} ${maker} ${p.line.startsWith('POP') ? 'pup' : ''}`.toLowerCase().split(' ').filter(Boolean)
 
-const wordsOf = (query: string) => query.toLowerCase().split(/\s+/).filter(Boolean)
+/** 标点和连字符不影响搜索：“NR-01”“pop-up”“《火影忍者》” */
+const squash = (s: string) => s.toLowerCase().replace(/[\s\-_.,，。、！!？?·《》“”"'（）()【】]+/g, '')
+/** 顺口带上的词，对找哪一款没有帮助：“鸣人手办”“五条老师” */
+const FILLER = /手办|模型|公仔|周边|正版|老师/g
+/** 只搜“手办”就是想看全部，不留下词；只有标点的留着，搜不到 */
+const wordsOf = (query: string) =>
+  query
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => squash(w) || w)
+    .map((w) => w.replace(FILLER, ''))
+    .filter(Boolean)
 const isLatin = (w: string) => /^[a-z]+$/.test(w)
 function hits(p: Product, w: string): boolean {
-  const text = [p.name, p.tagline, p.material, p.line, categoryName(p.category)].join('\n').toLowerCase()
+  const text = [p.id, p.name, p.tagline, p.material, p.line, categoryName(p.category)].map(squash).join('\n')
   return text.includes(w) || aliasesOf(p).some((a) => (isLatin(w) ? a.startsWith(w) : a.includes(w)))
 }
 
