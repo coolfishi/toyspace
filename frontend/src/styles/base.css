@@ -564,6 +564,12 @@ html {
   body {
     background: #fff !important;
   }
+  /* 不必占满一屏，免得页脚被推到另一张纸上 */
+  body,
+  #app {
+    display: block;
+    min-height: 0;
+  }
   [role='region'][aria-label='运行模式'],
   .bar nav,
   .tabbar,
@@ -577,7 +583,11 @@ html {
   .counter,
   .toasts,
   .xray,
-  .thumbs {
+  .thumbs,
+  .skip,
+  .order-no-copy,
+  .team-toggle,
+  .more-teams {
     display: none !important;
   }
   .bar {
@@ -593,6 +603,9 @@ html {
     padding: 0 !important;
     background: none !important;
     color: var(--graphite) !important;
+  }
+  .site-footer .foot {
+    padding-block: 0 !important;
   }
   .site-footer .foot > :first-child:not(:last-child) {
     display: none;
