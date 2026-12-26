@@ -4,6 +4,7 @@ import '@fontsource-variable/bricolage-grotesque/wght.css'
 import { createApp } from 'vue'
 import { createRouter, createWebHistory } from 'vue-router'
 import { followOtherTabs, handleUnauthorized, session } from './api'
+import { setupKeepFocus } from './focusBack'
 import App from './App.vue'
 import { vCards, vFit } from './cards'
 import { setupTabMemory, tabTop } from './listQuery'
@@ -39,6 +40,7 @@ const router = createRouter({
 setupTheme()
 setupBackClose(router, history)
 setupFocusReturn(router)
+setupKeepFocus()
 setupDoubleTap(router)
 router.beforeEach((to) => {
   if (!to.meta.public && !session.token) return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }

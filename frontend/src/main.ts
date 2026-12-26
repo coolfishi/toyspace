@@ -8,6 +8,7 @@ import { preloadPages, setupRouteProgress } from './router/routeProgress'
 import { rememberScrollOnLeave } from './router/reloadScroll'
 import { skipDropAfterBoot } from './router/bootHandoff'
 import { setupBrokenImages } from './utils/brokenImage'
+import { setupKeepFocus } from './utils/focusBack'
 import { useToastStore } from './stores/toast'
 import { setupTheme } from './theme'
 import './assets/fonts/title-subset.css'
@@ -24,6 +25,7 @@ setupFigureTransition(router)
 setupLoadFailure(router, (text) => useToastStore().show(text, 'error'))
 setupRouteProgress(router)
 setupBrokenImages()
+setupKeepFocus()
 app.use(router)
 // iOS Safari 要有触摸监听才会应用 :active，按下的反馈靠它
 document.addEventListener('touchstart', () => {}, { passive: true })
