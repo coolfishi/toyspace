@@ -105,6 +105,7 @@ body {
   font-size: 0.875rem;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 h1,
@@ -513,6 +514,11 @@ td.goods .goods-thumb {
   tbody tr.go {
     cursor: pointer;
   }
+}
+/* 整行能点的（平板），按下时整行变色 */
+.table-wrap > table > tbody > tr.go:active,
+.table-wrap > table > tbody > tr.go:active > td:last-child:not(.num) {
+  background: var(--violet-mist);
 }
 
 /* 看完详情返回：刚看的那一条 */
@@ -1049,7 +1055,7 @@ tbody tr.seen > td:first-child,
 }
 
 .feed-row:active {
-  background: var(--row-hover);
+  background: var(--violet-mist);
 }
 
 .feed-row:focus-visible {
