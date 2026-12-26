@@ -1076,6 +1076,21 @@ tbody tr.seen > td:first-child,
   overflow-wrap: anywhere;
 }
 
+/* 最窄的手机：让出一点宽度，“POP UP PARADE”留在同一行，角色名另起一行 */
+@media (min-width: 18em) and (max-width: 21.5em) {
+  .feed-row.with-thumb {
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    column-gap: 9px;
+  }
+  .feed .feed-row .goods-thumb {
+    width: 44px;
+    height: 54px;
+  }
+  .feed-row.with-thumb .feed-title {
+    font-size: 0.875rem;
+  }
+}
+
 /* 列表里的商品名最多两行，不让一件长名商品占掉半屏；点进去看得到全名 */
 .clip2 {
   display: -webkit-box;

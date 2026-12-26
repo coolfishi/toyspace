@@ -378,6 +378,17 @@ i {
     margin-top: 16px;
   }
 }
+/* 和 base.css 里最窄手机上的缩略图一样大 */
+@media (min-width: 18em) and (max-width: 21.5em) {
+  .list.pic .line {
+    grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 0.6fr);
+    column-gap: 9px;
+  }
+  .list i.shot {
+    width: 44px;
+    height: 54px;
+  }
+}
 
 @media (max-width: 23em) {
   .settings .line:nth-child(n) {
