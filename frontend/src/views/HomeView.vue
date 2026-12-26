@@ -70,6 +70,9 @@ const elsewhere = computed(() => (query.value.trim() && category.value !== 'all'
 const near = computed(() => (results.value.length || elsewhere.value ? [] : nearProducts(products, query.value)))
 const shown = computed(() => (results.value.length ? results.value : near.value))
 
+/** 搜了没有的作品：说清店里有什么，不让人一个个词去试 */
+const worksOnShelf = categories.map((c) => `《${c.name}》`).join('和')
+
 const searchInput = ref<HTMLInputElement | null>(null)
 /** 打字时结果在屏幕外（手机键盘占掉半屏）就把搜索框提到顶栏下面，边打边看得到结果 */
 async function showResults() {
@@ -411,7 +414,7 @@ watch(
     <EmptyPanel
       v-else
       title="没有找到这款手办"
-      :detail="elsewhere ? `这个分类里没有“${query.trim()}”，全部手办里有 ${elsewhere} 件。` : `没有和“${query.trim()}”对得上的，换个关键词试试。`"
+      :detail="elsewhere ? `这个分类里没有“${query.trim()}”，全部手办里有 ${elsewhere} 件。` : `没有和“${query.trim()}”对得上的。现在只有${worksOnShelf}的手办。`"
     >
       <button v-if="elsewhere" type="button" class="btn btn-primary" @click="showAll">看这 {{ elsewhere }} 件</button>
       <button v-else type="button" class="btn btn-primary" @click="clearFilters">看全部手办</button>
