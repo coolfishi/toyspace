@@ -553,6 +553,11 @@ function resumeIntent(intent: PurchaseIntent | null) {
   if (!intent || !market.value) return
   if (intent.type === 'join') {
     const team = market.value.teams.find((t) => t.teamId === intent.teamId)
+    if (team?.isMine) {
+      // 登录前认不出是自己的团：不能让人在里面再下一单。从邀请链接进来的，页面顶上已经写着
+      if (inviteState.value !== 'mine') toast.show('你已经在这个团里了，不用再参团。')
+      return
+    }
     if (!isJoinable(team)) {
       // 去登录的工夫没赶上：照样打开，里面说明原因，可以接着自己开一团
       pending.value = { productId: intent.productId, type: 'join', activityId: market.value.activityId, teamId: intent.teamId }
