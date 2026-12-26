@@ -135,3 +135,14 @@ describe('公共 Wi-Fi', () => {
     vi.unstubAllGlobals()
   })
 })
+
+it('整个商城停了的两种，都算活动不可用，说明里讲清换别的手办也一样', async () => {
+  const { ACTIVITY_CLOSED, SHOP_WIDE } = await import('../src/services/http')
+  expect(Object.keys(SHOP_WIDE)).toEqual(['E0003', 'E0004'])
+  for (const [code, say] of Object.entries(SHOP_WIDE)) {
+    expect(ACTIVITY_CLOSED).toContain(code)
+    expect(say.detail).toMatch(/所有手办|别的手办也一样/)
+  }
+  // 只是这一件没有活动：照旧请他看别的
+  expect(SHOP_WIDE.E0002).toBeUndefined()
+})

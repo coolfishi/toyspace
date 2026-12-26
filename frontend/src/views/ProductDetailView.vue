@@ -21,7 +21,7 @@ import { useNow } from '@/composables/useNow'
 import { usePolling } from '@/composables/usePolling'
 import { categoryName, findProduct, products } from '@/data/products'
 import { api, errorMessage, isApiError } from '@/services'
-import { ACTIVITY_CLOSED, UNCLEAR } from '@/services/http'
+import { ACTIVITY_CLOSED, SHOP_WIDE, UNCLEAR } from '@/services/http'
 import { useSessionStore } from '@/stores/session'
 import { useToastStore } from '@/stores/toast'
 import { appConfig } from '@/config/env'
@@ -66,6 +66,9 @@ const state = ref<'idle' | 'loading' | 'ready' | 'error' | 'login' | 'closed'>('
 // 活动不可用时重试没有用，和加载失败分开显示
 const closedCodes = ACTIVITY_CLOSED
 const loadError = ref('')
+/** 为什么买不了；是整个商城都停了，就不请他去看别的手办 */
+const closedCode = ref('')
+const shopWide = computed(() => SHOP_WIDE[closedCode.value])
 /** 分不清是系统忙还是这件没有活动：两种都说，除了重试也给一条别的路 */
 const unclear = ref(false)
 /** 活动停了也能单买，不过要这会儿查到过原价（活动停着的时候查不到） */
@@ -77,7 +80,9 @@ const pending = ref<PurchaseRequest | null>(null)
 /** 登录回来时已经加不进去的那个团 */
 const missedTeam = ref<string | null>(null)
 
-async function loadMarket() {
+/** 从“买不了”重新查：不先摆出记着的旧价格，免得闪一下“发起拼团”又没了 */
+const recheck = () => loadMarket(true)
+async function loadMarket(again: unknown = false) {
   if (!product.value) return
   // 没登录就回来了：刚才点的不算数，免得之后登录时突然弹出确认
   if (!session.user) clearIntent()
@@ -92,7 +97,7 @@ async function loadMarket() {
     return
   }
   const id = props.goodsId
-  const seen = seenMarket(id)
+  const seen = again === true ? undefined : seenMarket(id)
   if (seen) {
     market.value = seen
     state.value = 'ready'
@@ -112,6 +117,7 @@ async function loadMarket() {
     loadError.value = unclear.value ? '可能是系统忙，也可能是这件商品暂时没有活动。' : errorMessage(e)
     state.value = isApiError(e) && closedCodes.includes(e.code ?? '') ? 'closed' : 'error'
     if (state.value === 'closed') rememberPrice(props.goodsId, null)
+    closedCode.value = (isApiError(e) && e.code) || ''
     if (isApiError(e) && e.kind === 'rate_limit') {
       retryCooldown.value = true
       setTimeout(() => (retryCooldown.value = false), 3000)
@@ -142,6 +148,7 @@ async function updateSeen(id: string) {
     if (isApiError(e) && closedCodes.includes(e.code ?? '')) {
       rememberPrice(id, null)
       loadError.value = errorMessage(e)
+      closedCode.value = e.code ?? ''
       state.value = 'closed'
       return
     }
@@ -366,6 +373,7 @@ async function refreshMarket() {
     // 活动停了：不留着点了没用的“发起拼团”；别的错误保留旧数据
     if (id === props.goodsId && isApiError(e) && closedCodes.includes(e.code ?? '')) {
       loadError.value = errorMessage(e)
+      closedCode.value = e.code ?? ''
       state.value = 'closed'
     }
   }
@@ -548,9 +556,10 @@ function joinOtherTeam(teamId: string) {
 }
 
 /** 活动过了时间也查得到拼团价，下单才知道拼不了：页面跟着换，不留着点了必失败的“发起拼团” */
-function onGroupClosed(reason: string) {
+function onGroupClosed(reason: string, code = '') {
   rememberPrice(props.goodsId, null)
   loadError.value = reason
+  closedCode.value = code
   state.value = 'closed'
 }
 
@@ -600,6 +609,8 @@ useFreshOnReturn(() => {
   } else if (state.value === 'login') loadPublicTeams(true)
 })
 useFreshOnReturn(() => state.value === 'error' && !retryCooldown.value && loadMarket(), RETRY_AWAY_MS)
+// 说了“过一会儿再来看看”：回来时替他查一次
+useFreshOnReturn(() => state.value === 'closed' && shopWide.value && !checkoutOpen.value && recheck())
 watch(
   () => product.value?.name,
   (name) => {
@@ -766,9 +777,10 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           <p class="xray-line" aria-hidden="true" />
         </div>
 
-        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : '现在买不了'" :detail="singlePrice ? loadError : '这件暂时没有在卖，价格也查不到。先看看别的手办吧。'">
+        <StateBlock v-else-if="state === 'closed'" :class="{ dead: !singlePrice }" kind="empty" :title="singlePrice ? '现在不能拼团' : (shopWide?.title ?? '现在买不了')" :detail="singlePrice ? loadError : (shopWide?.detail ?? '这件暂时没有在卖，价格也查不到。先看看别的手办吧。')">
           <div class="ways" data-focus-row>
-            <RouterLink to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
+            <button v-if="shopWide" type="button" class="btn btn-secondary btn-small" @click="recheck">重新查价格</button>
+            <RouterLink v-else to="/#shelf" class="btn btn-secondary btn-small">看看别的手办</RouterLink>
             <button v-if="singlePrice" type="button" class="btn btn-primary btn-small in-bar" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
           </div>
         </StateBlock>
@@ -879,7 +891,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
             {{ publicTeams ? '还没有人开团。登录后可以发起，再邀请朋友。' : '登录后可以看到这件商品正在进行的拼团。' }}
           </p>
           <p v-else-if="!purchasability.ok" class="empty-teams">这件商品暂不开放拼团。</p>
-          <p v-else-if="state === 'closed'" class="empty-teams">有活动时，正在进行的拼团会显示在这里。</p>
+          <p v-else-if="state === 'closed'" class="empty-teams">{{ shopWide ? '恢复以后' : '有活动时' }}，正在进行的拼团会显示在这里。</p>
           <SkeletonCards v-else-if="state === 'loading' || state === 'idle'" kind="team" :count="2" label="正在加载拼团" />
           <p v-else class="empty-teams">拼团信息加载后显示在这里。</p>
           <button v-if="foldedCount > 0 && (state === 'ready' || state === 'login')" type="button" class="btn btn-secondary more-teams" @click="openTeams">再看 {{ foldedCount }} 个拼团</button>
@@ -959,8 +971,9 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       >
       <button v-else-if="state === 'closed' && singlePrice" type="button" class="btn btn-primary" @click="startPurchase('single')">单独购买 ¥{{ formatPrice(singlePrice) }}</button>
       <template v-else-if="state === 'closed'">
-        <p class="bar-why">这件现在买不了</p>
-        <RouterLink to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
+        <p class="bar-why">{{ shopWide?.short ?? '这件现在买不了' }}</p>
+        <button v-if="shopWide" type="button" class="btn btn-primary" @click="recheck">重新查价格</button>
+        <RouterLink v-else to="/#shelf" class="btn btn-primary">看看别的手办</RouterLink>
       </template>
       <template v-else-if="state === 'error'">
         <RouterLink v-if="unclear" to="/#shelf" class="btn btn-secondary">看看别的手办</RouterLink>
