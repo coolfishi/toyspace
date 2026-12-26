@@ -9,7 +9,9 @@ const id = useId()
 const input = ref<HTMLInputElement | null>(null)
 const n = computed(() => Math.round(Number(value.value) || 0))
 
+/** 到头了只标成不可用，不真的禁用：禁用会丢焦点 */
 async function step(by: 1 | -1) {
+  if (by < 0 ? n.value <= props.min : n.value >= props.max) return
   value.value = Math.min(props.max, Math.max(props.min, n.value + by))
   // 和自己填完一样，让表单检查这一格
   await nextTick()
@@ -22,10 +24,10 @@ async function step(by: 1 | -1) {
     <span><label :for="id">{{ label }}</label></span>
     <div class="box">
       <input :id="id" ref="input" v-model.number="value" :name="name" inputmode="numeric" :aria-invalid="invalid" class="input" type="number" :min="min" :max="max" required />
-      <button type="button" :aria-label="`${label}减 1`" :disabled="n <= min" @click="step(-1)">
+      <button type="button" :aria-label="`${label}减 1`" :aria-disabled="n <= min" @click="step(-1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
       </button>
-      <button type="button" class="more" :aria-label="`${label}加 1`" :disabled="n >= max" @click="step(1)">
+      <button type="button" class="more" :aria-label="`${label}加 1`" :aria-disabled="n >= max" @click="step(1)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
       </button>
     </div>
@@ -71,10 +73,10 @@ button {
     right: 0;
     left: auto;
   }
-  button:active:not(:disabled) {
+  button:active:not([aria-disabled='true']) {
     background: var(--violet-mist);
   }
-  button:disabled {
+  button[aria-disabled='true'] {
     color: var(--graphite);
     opacity: 0.45;
   }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { runState, type TraceRun } from '@/traceRun'
 
@@ -7,20 +7,25 @@ import { runState, type TraceRun } from '@/traceRun'
 const props = defineProps<{ run: TraceRun; id: string }>()
 const router = useRouter()
 const at = computed(() => props.run.ids.indexOf(props.id))
+const back = ref<HTMLElement | null>(null)
 const last = computed(() => at.value === props.run.ids.length - 1)
 
 /** 换掉当前这条浏览记录：看了几笔，按一次返回都是回到列表 */
 async function go(step: number) {
   const orderId = props.run.ids[at.value + step]
   if (!orderId) return
+  const pressed = document.activeElement
   await router.replace({ query: { orderId }, state: runState(props.run.label, props.run.ids, props.run.from) })
   window.scrollTo({ top: 0 })
+  // 看到头那个按钮就禁用了：焦点落到“返回”上，不掉回页面开头
+  await nextTick()
+  if (pressed instanceof HTMLButtonElement && pressed.disabled) back.value?.focus({ preventScroll: true })
 }
 </script>
 
 <template>
   <nav class="run" aria-label="这一批订单">
-    <button type="button" class="btn btn-secondary back" @click="router.back()">
+    <button ref="back" type="button" class="btn btn-secondary back" @click="router.back()">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>返回{{ run.from ?? '列表' }}
     </button>
     <p class="where" role="status">

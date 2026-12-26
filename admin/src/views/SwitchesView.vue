@@ -254,6 +254,12 @@ async function keepFocus(key: string) {
   document.getElementById(`sw-${key}`)?.focus({ preventScroll: true })
 }
 
+/** 点完“还原”自己就没了：留在这一行 */
+function undo(item: Item) {
+  drafts.value[item.key] = item.value ?? ''
+  void keepFocus(item.key)
+}
+
 /** 后台给的说明偏技术，这里按对买家的影响写 */
 const hint = (item: Item) => {
   if (item.key === 'scBlacklist') return `名单里的渠道付款后不能成团，会自动退款。写法是来源加渠道，多个用逗号隔开${own.value.length ? `；商城自己是 ${own.value.join('、')}` : ''}。`
@@ -264,7 +270,7 @@ const hint = (item: Item) => {
   return item.hint
 }
 
-/** 加减一格；没设置过的从 0 起 */
+/** 加减一格；没设置过的从 0 起。到头了只标成不可用、不真的禁用：禁用会丢焦点 */
 function nudge(item: Item, by: number) {
   drafts.value[item.key] = String(Math.min(100, Math.max(0, Number(drafts.value[item.key] || 0) + by)))
 }
@@ -328,7 +334,7 @@ onMounted(() => {
         </template>
         <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="submit(item)">
           <template v-if="item.kind === 'range'">
-            <button type="button" class="nudge" aria-label="减 1%" :disabled="Number(drafts[item.key] || 0) <= 0" @click="nudge(item, -1)">
+            <button type="button" class="nudge" aria-label="减 1%" :aria-disabled="Number(drafts[item.key] || 0) <= 0" @click="nudge(item, -1)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
             </button>
             <input
@@ -344,7 +350,7 @@ onMounted(() => {
               @touchend="onSlideEnd($event, item)"
               @touchcancel="onSlideEnd($event, item)"
             />
-            <button type="button" class="nudge" aria-label="加 1%" :disabled="Number(drafts[item.key] || 0) >= 100" @click="nudge(item, 1)">
+            <button type="button" class="nudge" aria-label="加 1%" :aria-disabled="Number(drafts[item.key] || 0) >= 100" @click="nudge(item, 1)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12M12 6v12" /></svg>
             </button>
             <output class="percent num">{{ drafts[item.key] === '' ? '未设置' : `${drafts[item.key]}%` }}</output>
@@ -358,7 +364,7 @@ onMounted(() => {
             <b v-if="item.kind === 'text' && buyerImpact(item, drafts[item.key], own)">{{ buyerImpact(item, drafts[item.key], own) }}。</b>
             <b v-if="theirs[item.key]" role="alert">{{ theirs[item.key] }}</b>
             还没保存，现在是 {{ shown(item, item.value) }}
-            <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
+            <button type="button" class="btn btn-link" @click="undo(item)">还原</button>
           </p>
         </form>
       </div>
@@ -483,7 +489,7 @@ code {
   stroke-width: 2.4;
   stroke-linecap: round;
 }
-.nudge:disabled {
+.nudge[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
 }
