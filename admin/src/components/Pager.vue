@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { fmtCount } from '@/api'
 import { usePhone } from '@/media'
 import { pageChoices, pageSlots } from '@/pageList'
@@ -7,6 +7,7 @@ import { pageChoices, pageSlots } from '@/pageList'
 const props = defineProps<{ page: number; pageSize: number; total: number; busy?: boolean }>()
 const emit = defineEmits<{ change: [page: number] }>()
 const phone = usePhone()
+const nav = ref<HTMLElement | null>(null)
 const pages = computed(() => Math.max(1, Math.ceil(props.total / props.pageSize)))
 
 function go(page: number) {
@@ -23,12 +24,21 @@ function pick(e: Event) {
 // 新一页到了就回到顶部，从第一条看起
 watch(
   () => props.page,
-  () => window.scrollTo({ top: 0 }),
+  () => {
+    window.scrollTo({ top: 0 })
+    // 翻到头那个按钮就禁用了，焦点接到另一头，不掉回页面开头
+    const button = document.activeElement
+    if (!nav.value?.contains(button)) return
+    requestAnimationFrame(() => {
+      const now = document.activeElement
+      if (now === document.body || (now === button && button?.matches(':disabled'))) nav.value?.querySelector<HTMLElement>('.btn:not([disabled])')?.focus({ preventScroll: true })
+    })
+  },
 )
 </script>
 
 <template>
-  <nav v-if="total > 0" class="pager" :class="{ single: pages < 2 }" aria-label="分页">
+  <nav v-if="total > 0" ref="nav" class="pager" :class="{ single: pages < 2 }" aria-label="分页">
     <span class="muted total">共 <span class="num">{{ fmtCount(total) }}</span> 条</span>
     <!-- 只有一页时不摆按不了的按钮 -->
     <template v-if="pages > 1 || page > 1">
