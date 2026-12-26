@@ -132,7 +132,7 @@ const act = reactive({
   endTime: '',
 })
 
-const { errors: actErr, dirty: actDirty, onChange: actChange, pass: actPass, markDirty: actMark, rebase: actRebase } = useFormCheck(act, actOpen, () => activityErrors(act), { startTime: 'endTime' })
+const { errors: actErr, dirty: actDirty, onChange: actChange, pass: actPass, markDirty: actMark, rebase: actRebase } = useFormCheck(act, actOpen, () => activityErrors(named.value), { startTime: 'endTime' })
 
 /** 分钟数换成好读的说法 */
 function duration(min: number) {
@@ -150,7 +150,7 @@ const preview = computed(() => {
   const day = (v: string) => (v ? v.slice(v.startsWith(`${new Date().getFullYear()}-`) ? 5 : 0, 10).replace(/-/g, '\u2060-\u2060') : '—')
   return {
     title: `${activityErrors(act).target ? '' : `${act.target} 人团，`}${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
-    detail: previewGap(act) || `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
+    detail: previewGap(named.value) || `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
 
@@ -192,24 +192,20 @@ watch(conflictBox, (el) => {
   el?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
 }, { flush: 'post' })
 
-/** 点一下就能用的名称，不用自己想 */
+/** 新建时名称可以不填，存的时候按人数和优惠起 */
 const suggested = computed(() => {
   const d = discounts.value.find((x) => x.discount_id === act.discountId)
   return d && !activityErrors(act).target ? `${act.target} 人团${describe(d.market_plan, d.market_expr).replace(/ /g, '')}` : ''
 })
+/** 没填名称的新活动按起好的名称检查；人数或优惠没填对时，那一格自己会说 */
+const named = computed(() => (actEditing.value || act.activityName.trim() ? act : { ...act, activityName: suggested.value || '—' }))
 
-/** 用了建议的名称以后再改人数、换优惠，名称跟着变；自己动过就不再管 */
+/** 存失败后名称已经填上了：再改人数、换优惠，名称跟着变；自己动过就不再管 */
 let used = ''
 watch(suggested, (name) => {
   if (used && name && act.activityName === used) act.activityName = used = name
 })
 const nameGap = computed(() => namedTarget(act.activityName, act.target))
-
-function useSuggested() {
-  act.activityName = used = suggested.value
-  // 按钮用完就收起，焦点放回名称那一格；触屏上不弹键盘
-  if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#act-form [name=activityName]')?.focus()
-}
 
 // 活动和优惠共用一个标记，编号前加字母区分
 const { savedId, flash } = useFlash()
@@ -298,6 +294,7 @@ async function saveActivity(ev: Event) {
   if (busy.value) return
   if (!actPass(ev.target as Element)) return
   busy.value = true
+  if (!actEditing.value && !act.activityName.trim()) act.activityName = used = suggested.value
   actSent.value ||= sameName(activities.value.map((a) => a.activity_name), act.activityName) + 1
   actError.value = ''
   const known = new Set(activities.value.map((a) => a.activity_id))
@@ -803,17 +800,13 @@ useDrafts(load, () => {
   <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" :dirty="actDirty" wide form @close="actOpen = false">
     <form id="act-form" class="stack" novalidate @submit.prevent="saveActivity" @change="actChange">
       <div class="grid-2 pairs">
-        <div class="full-sm c6">
-        <label class="field">
+        <label class="field full-sm c6">
           <span>活动名称</span>
-          <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
+          <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" :placeholder="actEditing ? undefined : suggested" :required="!!actEditing" />
           <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
           <small v-else-if="nameGap" class="doubt" role="status">名称里写的是 {{ nameGap }} 人团，成团人数填的是 {{ act.target }}。</small>
+          <small v-else-if="!actEditing">不填就按人数和优惠起名。</small>
         </label>
-        <div v-if="!actEditing && suggested && !act.activityName.trim()" class="extend">
-          <button type="button" class="suggest" @click="useSuggested">用“{{ suggested }}”</button>
-        </div>
-        </div>
         <div class="full-sm c6 with-new">
         <label class="field">
           <span>优惠规则</span>
