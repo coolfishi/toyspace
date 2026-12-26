@@ -28,11 +28,15 @@ const failed = ref('')
 const pending = ref<{ item: Item; value: string; ask: Ask } | null>(null)
 /** 商城自己在用的“来源加渠道”，拦住它要提醒；读不到就不提醒，不影响改开关 */
 const own = ref<string[]>([])
+/** 还在查：先写省略号占住那半句，免得到了以后说明多出一行、下面往下挪 */
+const ownPending = ref(true)
 async function loadOwn() {
   try {
     own.value = [...new Set((await api<{ source: string; channel: string }[]>('/skus')).map((s) => s.source + s.channel))]
   } catch {
     own.value = []
+  } finally {
+    ownPending.value = false
   }
 }
 
@@ -262,7 +266,7 @@ function undo(item: Item) {
 
 /** 后台给的说明偏技术，这里按对买家的影响写 */
 const hint = (item: Item) => {
-  if (item.key === 'scBlacklist') return `名单里的渠道付款后不能成团，会自动退款。写法是来源加渠道，多个用逗号隔开${own.value.length ? `；商城自己是 ${own.value.join('、')}` : ''}。`
+  if (item.key === 'scBlacklist') return `名单里的渠道付款后不能成团，会自动退款。写法是来源加渠道，多个用逗号隔开${ownPending.value ? '；商城自己是 ……' : own.value.length ? `；商城自己是 ${own.value.join('、')}。` : '。'}`
   if (item.key === 'downgradeSwitch') return '拼团服务出故障时用。开启后买家看不到价格，拼团和单独购买都不行。'
   if (item.key === 'cutRange') return '按用户 ID 抽出一部分人，只有他们看得到价格、买得了。平时应该是 100%。'
   if (item.key === 'rateLimiterSwitch') return '每个用户每秒最多查 1 次价格，防止有人刷接口。'
