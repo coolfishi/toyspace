@@ -800,7 +800,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </div>
           <p class="rule">{{ loginToJoin || picked ? '登录后先看价格，确认了才下单。到期没凑齐原路退款。' : '登录后查看拼团价，还能发起或加入拼团。' }}</p>
           <button v-if="loginToJoin" type="button" class="btn btn-primary btn-block" @click="loginThenJoin">登录后加入朋友的团</button>
-          <button v-else-if="picked" type="button" class="btn btn-primary btn-block" @click="startPurchase('join', picked)">登录后参加你选的团</button>
+          <button v-else-if="picked" type="button" class="btn btn-primary btn-block" @click="startPurchase('join', picked)">登录后加入你选的团</button>
           <RouterLink v-else :to="{ name: 'login', query: { redirect: route.fullPath } }" class="btn btn-primary btn-block">
             登录看价格
           </RouterLink>
@@ -868,7 +868,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
           </div>
           <div class="actions" data-focus-row :class="{ invited: goTeam || unpaid || ownTeam || rowPending }">
             <button v-if="goTeam" type="button" class="btn btn-primary join" :disabled="checkoutOpen" @click="startPurchase('join', goTeam)">
-              {{ inviteTeam ? '加入朋友的团' : '参加你选的团' }} ¥{{ formatPrice(market.payPrice) }}
+              {{ inviteTeam ? '加入朋友的团' : '加入你选的团' }} ¥{{ formatPrice(market.payPrice) }}
             </button>
             <RouterLink v-else-if="unpaid" to="/orders" class="btn btn-primary join">去付款，还剩 {{ payMinutes }} 分钟</RouterLink>
             <button v-else-if="ownTeam" type="button" class="btn btn-primary join" @click="inviteMore(ownTeam)">
@@ -997,7 +997,7 @@ const targetText = computed(() => (targetCount.value ? `${targetCount.value} 人
       </div>
       <button v-if="loginToJoin" type="button" class="btn btn-primary" @click="loginThenJoin">登录后加入朋友的团</button>
       <button v-else-if="inviteTeam && market" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', inviteTeam)">加入朋友的团 ¥{{ formatPrice(market.payPrice) }}</button>
-      <button v-else-if="picked" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', picked)">{{ market ? `参加你选的团 ¥${formatPrice(market.payPrice)}` : '登录后参加你选的团' }}</button>
+      <button v-else-if="picked" type="button" class="btn btn-primary" :disabled="checkoutOpen" @click="startPurchase('join', picked)">{{ market ? `加入你选的团 ¥${formatPrice(market.payPrice)}` : '登录后加入你选的团' }}</button>
       <RouterLink v-else-if="unpaid" to="/orders" class="btn btn-primary">去付款，还剩 {{ payMinutes }} 分钟</RouterLink>
       <button v-else-if="ownTeam" type="button" class="btn btn-primary" @click="inviteMore(ownTeam)">邀请朋友，还差 {{ ownTeam.targetCount - ownTeam.lockCount }} 人</button>
       <!-- 多半有单要付：先不露出“发起拼团”，免得它在手指底下变成“去付款” -->

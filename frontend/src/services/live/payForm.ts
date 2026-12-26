@@ -8,11 +8,11 @@ import { ApiError } from '../http'
  */
 export function parsePayForm(html: string, allowedOrigins: string[]): PayForm {
   if (typeof html !== 'string' || html.trim() === '') {
-    throw new ApiError('business', '支付服务没有返回支付信息，请稍后重试。', 'PAY_FORM_EMPTY')
+    throw new ApiError('business', '支付服务没有返回支付信息，请稍后再试。', 'PAY_FORM_EMPTY')
   }
   const doc = new DOMParser().parseFromString(html, 'text/html')
   const form = doc.querySelector('form')
-  if (!form) throw new ApiError('business', '支付信息格式无法识别，请稍后重试。', 'PAY_FORM_INVALID')
+  if (!form) throw new ApiError('business', '支付信息格式无法识别，请稍后再试。', 'PAY_FORM_INVALID')
 
   const rawAction = form.getAttribute('action') ?? ''
   let action: URL

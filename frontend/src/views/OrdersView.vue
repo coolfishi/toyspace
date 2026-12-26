@@ -615,7 +615,7 @@ const refundTeamNote = computed(() => {
   if (!o?.team) return ''
   if (o.status === 'DEAL_DONE' || o.team.state === 'done') return '已经成团，不影响其他人。'
   if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : refundSlow(o) ? '拼团到期没凑齐，自动退款还没开始，申请后马上处理。' : '拼团到期没凑齐，不申请也会自动退款。'
-  return '名额会让出来，要再参加得重新下单。'
+  return '名额会让出来，要再加入得重新下单。'
 })
 
 function thumbOf(order: Order) {

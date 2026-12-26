@@ -164,7 +164,7 @@ const copy = computed(() => {
       return { title: '确认单独购买', action: '确认购买', lead: '按原价购买，不用等人凑齐' }
     case 'join':
       return {
-        title: '确认参与拼团',
+        title: '确认加入拼团',
         action: '确认参团',
         lead: team.value ? joinLead(leftAfterMe.value) : '加入这个拼团',
       }
@@ -584,7 +584,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     </template>
 
     <template v-else-if="phase === 'cashier'">
-      <p class="note">这是模拟收银台，不会产生真实扣款。确认后订单变为已支付。</p>
+      <p class="note">这是模拟收银台，不会产生真实扣款。确认后订单变为已付款。</p>
       <p class="order-no">订单号 <span class="num">{{ order?.orderId }}</span></p>
     </template>
 

@@ -25,13 +25,13 @@ test('浏览筛选 → 登录 → 参团 → 模拟支付 → 订单 → 退单�
 
   // 未登录点击参团 → 登录 → 回到商品页并恢复购买意图
   await expect(page.getByRole('heading', { level: 1, name: 'POP UP PARADE 五条悟' })).toBeVisible()
-  await page.locator('#teams').getByRole('button', { name: '参与拼团' }).first().click()
+  await page.locator('#teams').getByRole('button', { name: '加入拼团' }).first().click()
   await expect(page).toHaveURL(/\/login\?redirect=/)
   await page.getByRole('button', { name: '用体验账号登录' }).click()
   await expect(page).toHaveURL(/\/products\/JJ-01/)
 
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: '确认参与拼团' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '确认加入拼团' })).toBeVisible()
   const confirm = dialog.getByRole('button', { name: /确认参团/ })
   await confirm.click()
   await expect(dialog.getByRole('heading', { name: '模拟收银台' })).toBeVisible()
@@ -60,13 +60,13 @@ test('首页点“去参团”：主按钮就是参加那个团，付完款才�
   await fresh(page)
   await page.locator('#teams').getByRole('link', { name: /去参团/ }).first().click()
   await expect(page).toHaveURL(/pick=/)
-  const main = page.locator('.buy').getByRole('button', { name: /参加你选的团/ })
+  const main = page.locator('.buy').getByRole('button', { name: /加入你选的团/ })
   await expect(main).toHaveClass(/btn-primary/)
   await expect(page.locator('.buy').getByRole('button', { name: /发起拼团/ })).toHaveClass(/btn-secondary/)
   await main.click()
   await page.getByRole('button', { name: '用体验账号登录' }).click()
   const dialog = page.getByRole('dialog')
-  await expect(dialog.getByRole('heading', { name: '确认参与拼团' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: '确认加入拼团' })).toBeVisible()
   await dialog.getByRole('button', { name: /确认参团/ }).click()
   await expect(dialog.getByRole('heading', { name: '模拟收银台' })).toBeVisible()
   // 收银台刚打开的一小会儿不接受点击，防止连点
@@ -97,7 +97,7 @@ test('开团后取消支付，订单关闭', async ({ page }) => {
   await expect(page.locator('li.order').first().getByText('已取消支付')).toBeVisible()
 })
 
-test('过期与满员的拼团不能参加', async ({ page }) => {
+test('过期与满员的拼团不能加入', async ({ page }) => {
   await fresh(page, 'products/NR-01')
   await expect(page.locator('#teams').getByRole('button', { name: '已满员' })).toBeDisabled()
   await page.goto('products/JJ-02')
