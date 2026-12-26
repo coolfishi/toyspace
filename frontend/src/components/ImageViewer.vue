@@ -61,6 +61,7 @@ async function open(i: number) {
   current.value = i
   await nextTick()
   dialog.value?.showModal()
+  openedAt = performance.now()
   document.body.style.overflow = 'hidden'
   const el = track.value
   el?.scrollTo({ left: i * el.clientWidth, behavior: 'instant' })
@@ -95,7 +96,10 @@ useBackClose(() => shown.value, close)
 
 /** 手机上往下划关闭；左右滑仍由浏览器翻页（touch-action: pan-x） */
 let start: { x: number; y: number; at: number } | null = null
+/** 双击照片打开的，第二下落在大图上：不算，先让人看到整张 */
+let openedAt = -Infinity
 function onDown(e: PointerEvent) {
+  if (e.pointerType === 'mouse' && e.timeStamp - openedAt < 400) return
   photo.down(e)
   start = e.pointerType === 'touch' && e.isPrimary && !zoomed.value ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null
 }
