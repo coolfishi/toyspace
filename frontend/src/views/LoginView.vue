@@ -32,6 +32,8 @@ const invited = computed(() => !!fromProduct.value && !!invitedTeamId(new URL(re
 /** 点了参团、开团才来登录的：回去接着确认 */
 const intent = computed(() => (fromProduct.value ? peekIntent(fromProduct.value.id) : null))
 const toOrders = computed(() => /^\/orders\b/.test(redirect.value))
+/** 付完款跳回来，却开在支付宝里或别的浏览器，那里没登录：先让人安心，别又付一次。参数谁都能写，不说“已付款” */
+const afterPay = computed(() => toOrders.value && !!new URL(redirect.value, window.location.origin).searchParams.get('out_trade_no'))
 // 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
 const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
 const artId = computed(() => fromProduct.value?.id ?? 'JJ-01')
@@ -237,6 +239,7 @@ onBeforeUnmount(() => {
           <template v-else-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
           <template v-else-if="fromProduct && intent">登录后接着{{ { join: '加入', open: '发起', single: '购买' }[intent.type] }}“{{ characterName(fromProduct) }}”{{ intent.type === 'single' ? '' : '的拼团' }}，确认后再下单。</template>
           <template v-else-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
+          <template v-else-if="afterPay"><b>刚付完款？不用再付一次。</b>回到下单时的浏览器就能看到结果，也可以在这里登录查看。</template>
           <template v-else-if="toOrders">登录后就能看到你的订单和拼团进度。</template>
           <template v-else>登录后可以开团、参团和查看订单。</template>
         </p>
@@ -348,6 +351,11 @@ h1 {
 .lead {
   margin-top: 10px;
   color: var(--graphite);
+}
+
+.lead b {
+  display: block;
+  color: var(--ink);
 }
 
 .method {
