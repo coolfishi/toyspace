@@ -1496,8 +1496,10 @@ small {
     height: auto;
     clip: auto;
   }
+  /* 缩小一点：订单的商品名放得进一行，一张纸多印几笔 */
   .shell {
     display: block !important;
+    zoom: 0.9;
   }
   .top {
     position: static !important;
@@ -1509,6 +1511,14 @@ small {
   }
   .content {
     padding: 0 !important;
+  }
+  /* 筛选说明和页数跟标题、表格里的字对齐 */
+  .content > .toolbar,
+  .content > .pager,
+  .content > .order-note,
+  .content form.toolbar,
+  .content .sections .toolbar {
+    padding-inline: 16px !important;
   }
   tr,
   li {
