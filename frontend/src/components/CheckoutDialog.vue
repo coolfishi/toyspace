@@ -6,7 +6,7 @@ import { useNow } from '@/composables/useNow'
 import { useSlow } from '@/composables/useSlow'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorMessage, isApiError, isServerDown } from '@/services'
-import { GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
+import { ACTIVITY_CLOSED, GROUP_REFUSED, TEAM_ENDED, TEAM_FULL, isUnsure } from '@/services/http'
 import { submitPayForm } from '@/services/live/payForm'
 import { appConfig } from '@/config/env'
 import { openPayWindow, PAY_WINDOW } from '@/services/live/payWindow'
@@ -23,6 +23,7 @@ import { copyText } from '@/utils/invite'
 import { useToastStore } from '@/stores/toast'
 import { isWechat } from '@/utils/wechat'
 import BaseModal from './BaseModal.vue'
+import BusyLabel from './BusyLabel.vue'
 import SeatRow from './SeatRow.vue'
 import GoodsStrip from './GoodsStrip.vue'
 
@@ -37,7 +38,7 @@ const props = defineProps<{
   /** 去登录的工夫已经满员或结束的团 */
   missedTeam?: string | null
 }>()
-const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
+const emit = defineEmits<{ close: []; changed: []; placed: []; unauthorized: []; stale: []; 'group-closed': [reason: string, code?: string]; 'group-barred': [reason: string]; 'open-own': []; 'join-other': [teamId: string]; 'buy-single': [] }>()
 
 type Phase = 'confirm' | 'cashier' | 'waiting' | 'result'
 
@@ -84,6 +85,15 @@ const amount = computed(() =>
   props.request?.type === 'single' || refused.value ? props.market.originalPrice : props.market.payPrice,
 )
 const team = computed(() => props.market.teams.find((t) => t.teamId === props.request?.teamId))
+
+/** 确认框开着时改了价：说清刚才是多少，别让人按旧价点下去。换了买法（拼团改单买）不算 */
+const seenPrice = ref<number | null>(null)
+watch(
+  () => [props.open, props.request?.type, refused.value] as const,
+  ([open]) => (seenPrice.value = open ? amount.value : null),
+  { immediate: true },
+)
+const oldPrice = computed(() => (phase.value === 'confirm' && seenPrice.value !== null && seenPrice.value !== amount.value ? seenPrice.value : null))
 
 // 确认时先看清自己坐哪个位置：开团坐第一个，参团接在已有的人后面
 const seats = computed(() => {
@@ -214,7 +224,7 @@ const waitingLine = computed(() => {
   if (found.value) return '订单已经下好了'
   if (cannotCheck.value) return '暂时查不到付款结果'
   if (notYet.value) return '还没收到付款结果'
-  return '请在新打开的页面付款'
+  return '请在新打开的支付宝页面付款'
 })
 
 const title = computed(() => {
@@ -265,7 +275,8 @@ function handleCheckoutError(e: unknown) {
     emit('stale')
   } else if (api.mode === 'live' && isApiError(e) && props.request?.type !== 'single' && GROUP_REFUSED.includes(e.code ?? '')) {
     refused.value = errorMessage(e).replace(/。$/, '')
-    emit('stale')
+    if (ACTIVITY_CLOSED.includes(e.code ?? '')) emit('group-closed', errorMessage(e), e.code)
+    else emit('group-barred', errorMessage(e))
   } else if (isServerDown(e)) {
     // 支付停了，单独买也付不了；只是拼团出故障时，单独购买不受影响
     const pay = isApiError(e) && e.code === 'PAY_UNAVAILABLE'
@@ -537,6 +548,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
     />
 
     <template v-if="phase === 'confirm'">
+      <p v-if="oldPrice !== null" class="gone brief" role="alert"><strong>价格刚刚变了</strong>刚才是 ¥{{ formatPrice(oldPrice) }}，现在是 ¥{{ formatPrice(amount) }}。</p>
       <!-- 放在最前面：横屏手机上弹窗矮，放后面会被按钮挡住 -->
       <p v-if="api.mode === 'live' && inWechat" class="hint warn">微信里可能打不开支付宝，先换到浏览器再下单：点右上角“···”，或<button type="button" class="copy" @click="copyPage">复制网址</button></p>
       <p v-if="refused" class="gone" role="alert"><strong>{{ refused }}</strong>还可以按原价单独购买，不用等人凑齐。</p>
@@ -568,7 +580,7 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           </p>
         </div>
       </div>
-      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused && !slow" class="hint">确认后在新打开的页面付款。</p>
+      <p v-if="api.mode === 'live' && !inWechat && !teamGone && !refused && !slow" class="hint">确认后打开支付宝付款。</p>
     </template>
 
     <template v-else-if="phase === 'cashier'">
@@ -640,29 +652,24 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
         <button v-else-if="teamGone && otherTeam" type="button" class="btn btn-primary" data-autofocus @click="joinOther">换这个团 ¥{{ formatPrice(amount) }}</button>
         <button v-else-if="teamGone" type="button" class="btn btn-primary" data-autofocus @click="openOwn">自己开一团 ¥{{ formatPrice(amount) }}</button>
         <button v-else type="button" class="btn btn-primary" :disabled="busy || !request" :aria-busy="busy" data-autofocus @click="confirm">
-          <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在提交' : `${groupDown ? '再试一次' : copy.action} ¥${formatPrice(amount)}` }}
+          <BusyLabel :busy="busy" text="正在提交">{{ groupDown ? '再试一次' : copy.action }} ¥{{ formatPrice(amount) }}</BusyLabel>
         </button>
       </template>
       <template v-else-if="phase === 'cashier'">
         <button type="button" class="btn btn-secondary" :disabled="busy" :aria-busy="settling === 'cancel'" @click="settle('cancel')">
-          <span v-if="settling === 'cancel'" class="spinner" aria-hidden="true" />
-          {{ settling === 'cancel' ? '正在取消' : '取消支付' }}
+          <BusyLabel :busy="settling === 'cancel'" text="正在取消">取消支付</BusyLabel>
         </button>
         <button type="button" class="btn btn-primary" :disabled="busy" :aria-busy="settling === 'confirm'" data-autofocus @click="settle('confirm')">
-          <span v-if="settling === 'confirm'" class="spinner" aria-hidden="true" />
-          {{ settling === 'confirm' ? '正在支付' : `确认支付 ¥${formatPrice(amount)}` }}
+          <BusyLabel :busy="settling === 'confirm'" text="正在支付">确认支付 ¥{{ formatPrice(amount) }}</BusyLabel>
         </button>
       </template>
       <template v-else-if="phase === 'waiting'">
         <button type="button" class="btn btn-secondary" @click="emit('close')">稍后再付</button>
         <button v-if="payOrderId" type="button" class="btn" :class="found ? 'btn-primary' : 'btn-secondary'" :disabled="busy" :aria-busy="busy" :data-autofocus="found ? '' : undefined" @click="reopenPay">
-          <span v-if="busy" class="spinner" aria-hidden="true" />
-          {{ busy ? '正在打开' : found ? `去付款 ¥${formatPrice(amount)}` : '重新打开支付页' }}
+          <BusyLabel :busy="busy" text="正在打开">{{ found ? `去付款 ¥${formatPrice(amount)}` : '重新打开支付页' }}</BusyLabel>
         </button>
         <button v-if="!found" type="button" class="btn btn-primary" :aria-busy="asking" data-autofocus @click="checkNow">
-          <span v-if="asking" class="spinner" aria-hidden="true" />
-          {{ asking ? '正在查询' : '我已付款，查询结果' }}
+          <BusyLabel :busy="asking" text="正在查询">我已付款，查询结果</BusyLabel>
         </button>
       </template>
       <template v-else>
@@ -671,7 +678,8 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
           邀请朋友
         </button>
         <button v-else-if="result?.retry" type="button" class="btn btn-primary" data-autofocus @click="orderAgain">重新下单</button>
-        <button v-else type="button" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</button>
+        <!-- 这件已经买好了，去货架看别的；想留在这一页就点叉 -->
+        <RouterLink v-else to="/#shelf" class="btn btn-primary" data-autofocus @click="emit('close')">继续逛逛</RouterLink>
       </template>
     </template>
   </BaseModal>
@@ -1046,6 +1054,16 @@ const locked = computed(() => busy.value || phase.value === 'cashier')
   .plan,
   .note {
     margin-top: 12px;
+  }
+  /* 参团时“还差几人”和“谁的团、剩多久”并成一行，最后一句不被按钮切掉 */
+  .plan > div:last-child {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+  }
+  .plan .fact:last-child {
+    flex-basis: 100%;
   }
   /* 下面还要放推荐的团：提示压成一行 */
   .gone.brief {

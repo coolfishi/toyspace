@@ -29,6 +29,14 @@ describe('付款后的结果', () => {
     expect(payOutcome(o, NOW).waiting).toBe(true)
   })
 
+  it('有人占了位没付款：还差几人只算空位，和邀请里写的一致', () => {
+    const o = make('PAY_SUCCESS', 1)
+    o.team!.lockCount = 2
+    const r = payOutcome(o, NOW)
+    expect(r).toMatchObject({ lead: '还差 1 人就成团', waiting: true, seats: { total: 3, filled: 2 } })
+    expect(r.detail).toContain('另有 1 人还没付款')
+  })
+
   it('人齐但商城还没更新：说成团，不写还差 0 人', () => {
     for (const r of [payOutcome(make('PAY_SUCCESS', 3, 'done'), NOW), payOutcome(make('PAY_SUCCESS', 3), NOW)]) {
       expect(r.tone).toBe('success')

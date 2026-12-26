@@ -1,3 +1,4 @@
+import { seats } from '@/seats'
 import { serverNow } from '../serverClock'
 /**
  * 买家来问时，客服最想知道的两件事：我要不要做什么、怎么回买家。
@@ -53,10 +54,17 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
           todo: true,
           reply: `您好，这笔退款比平时慢，我们正在核对。${money} 会原路退回您的付款账户。`,
         }
+      // 单独购买的没有退单通知，查不到哪天申请的：付款已经很久，就不能当成刚申请，也不答应“几分钟到”
+      if (!since && order.pay_time && now.getTime() - new Date(order.pay_time).getTime() > STUCK_MS)
+        return {
+          act: '查不到是什么时候申请的。刚申请的先不用处理，系统会自动重试；超过 30 分钟还停在这里，请到支付宝商家后台核对这笔交易。',
+          todo: false,
+          reply: `您好，${money} 会原路退回您的付款账户，银行卡付的可能晚几天。退款完成后，“我的订单”里会显示已退款。`,
+        }
       return {
         act: '先不用处理，退款没成功时系统会自动重试。如果一直停在这里，请到支付宝商家后台核对这笔交易。',
         todo: false,
-        reply: `您好，${money} 正在原路退回您的付款账户，退款完成后，“我的订单”里会显示已退款。`,
+        reply: `您好，${money} 正在原路退回您的付款账户，一般几分钟到，银行卡付的可能晚几天。退款完成后，“我的订单”里会显示已退款。`,
       }
     }
     case 'DEAL_DONE':
@@ -66,6 +74,12 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
         reply: group ? '您好，您的拼团已经成功，正在等待发货。' : '您好，您的订单已付款成功，正在等待发货。',
       }
     case 'CLOSE':
+      if (order.close_reason?.includes('失败'))
+        return {
+          act: '下单时没能打开支付宝付款，没有扣款。只有这一笔可以不管；接连出现时，请检查支付宝配置和商城后台日志。',
+          todo: false,
+          reply: '您好，这笔订单当时没能打开付款页，没有扣款，已经关闭。请重新下单试试。',
+        }
       return {
         act: '不用处理，这笔订单没有付款记录。',
         todo: false,
@@ -78,7 +92,7 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
         todo: false,
         reply:
           group && over
-            ? '您好，这个拼团已经截止，这笔订单请不要再付款。可以重新下单，自己开团或加入别的拼团。'
+            ? '您好，这个拼团已经截止，这笔订单请不要再付款。想要的话，先在“我的订单”里取消这笔，再重新下单，自己开团或加入别的拼团。'
             : '您好，这笔订单还没有付款。可以打开“我的订单”，点“去付款”继续；超时没付会自动关闭。',
       }
     case 'PAY_SUCCESS':
@@ -98,7 +112,7 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
   }
   if (!team) return { act: '没有查到这笔订单的队伍，请到“拼团队伍”里核对。', todo: true, reply: '您好，正在为您核对拼团进度，稍后回复您。' }
   if (team.status === 1 || team.status === 3) {
-    const reply = '您好，您的拼团已经成功，订单状态稍后会更新。'
+    const reply = '您好，您的拼团已经成功，正在等待发货。'
     const mode = settle ? resendMode(settle) : null
     if (settle?.notify_status === 3)
       return { act: mode === 'queue' ? '需要处理：重新发送后，会在下一次 0 点送出。' : '需要处理：重新发送成团通知，订单就会更新。', todo: true, resend: mode ? settle : undefined, reply }
@@ -123,10 +137,11 @@ export function adviceFor(order: TraceOrder, team: TraceTeam | null, tasks: Trac
         : `您好，这个拼团到期没有凑齐，${money} 会原路退回您的付款账户。`,
     }
   }
+  const { vacant, unpaid } = seats(team)
   return {
     act: '不用处理，等人凑齐。到期没凑齐，系统会自动退款。',
     todo: false,
-    reply: `您好，您的拼团还差 ${team.target_count - team.complete_count} 人，${day(team.valid_end_time)} 截止，可以把拼团链接发给朋友。到期没凑齐，${money} 会原路退回。`,
+    reply: `您好，您的拼团${vacant ? `还差 ${vacant} 人${unpaid ? `，另有 ${unpaid} 人占了名额还没付款` : ''}` : `名额已经占满，就等 ${unpaid} 人付款`}，${day(team.valid_end_time)} 截止${vacant ? '，可以把拼团链接发给朋友' : '，不用再喊人'}。到期没凑齐，${money} 会原路退回。`,
   }
 }
 

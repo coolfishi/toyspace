@@ -8,6 +8,7 @@
   place-content: center;
   gap: 14px;
   min-height: 100vh;
+  min-height: 100dvh;
   line-height: 1;
   background: var(--wall);
 }
@@ -206,7 +207,7 @@
   }
 }
 
-@media (max-width: 50em) {
+@media (max-width: 55em), (min-width: 62.5625em) and (max-width: 68em) {
   .boot-cards:not(.boot-blocks) i {
     height: 161px;
   }

@@ -8,12 +8,26 @@ import { payDeadline } from './payDeadline'
 export const teamsOf = (orders: Order[]) =>
   new Set(orders.flatMap((o) => (o.team && o.status !== 'CLOSE' && o.status !== 'WAIT_REFUND' ? o.team.teamId : [])))
 
+/** 订单关了或退了，已经不在里面的团；同一个团后来又参加了的不算 */
+export function leftOf(orders: Order[]): Set<string> {
+  const still = teamsOf(orders)
+  return new Set(orders.flatMap((o) => (o.team && !still.has(o.team.teamId) ? [o.team.teamId] : [])))
+}
+
+/** 退出来的团不再标成自己的；人也满了或到期的（多半是散了），不留在列表里 */
+export const withoutLeft = <T extends Team>(teams: T[], left: ReadonlySet<string>, now = serverNow()): T[] =>
+  teams.flatMap((t) => (!t.isMine || !left.has(t.teamId) ? [t] : t.lockCount < t.targetCount && t.validEndTime > now ? [{ ...t, isMine: false }] : []))
+
 export const markMine = <T extends Team>(teams: T[], joined: ReadonlySet<string>): T[] =>
   teams.map((t) => (joined.has(t.teamId) ? { ...t, isMine: true } : t))
 
 /** 占了名额还没付款、现在还能付的，快到时限的在前 */
 export const unpaidOf = (orders: Order[], limit: number, now = serverNow()): Order[] =>
   orders.filter((o) => (payDeadline(o, limit, now)?.minutes ?? 0) > 0).sort((a, b) => a.orderTime - b.orderTime)
+
+/** 占了名额、付款时限已过、商城还没来得及关掉的团：付不了，也不该再叫朋友进来 */
+export const lapsedOf = (orders: Order[], limit: number, now = serverNow()): Set<string> =>
+  new Set(orders.flatMap((o) => (o.team && payDeadline(o, limit, now)?.minutes === 0 ? [o.team.teamId] : [])))
 
 /** 付过款、还在等人的团，快到期的在前。名额占满、只等别人付款的不算，没有人可以再喊 */
 export const waitingOf = (orders: Order[], now = serverNow()): Order[] =>

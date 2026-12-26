@@ -32,6 +32,8 @@ const invited = computed(() => !!fromProduct.value && !!invitedTeamId(new URL(re
 /** 点了参团、开团才来登录的：回去接着确认 */
 const intent = computed(() => (fromProduct.value ? peekIntent(fromProduct.value.id) : null))
 const toOrders = computed(() => /^\/orders\b/.test(redirect.value))
+/** 付完款跳回来，却开在支付宝里或别的浏览器，那里没登录：先让人安心，别又付一次。参数谁都能写，不说“已付款” */
+const afterPay = computed(() => toOrders.value && !!new URL(redirect.value, window.location.origin).searchParams.get('out_trade_no'))
 // 各张特写里脸的高低不同，手机上横幅很扁，要对准脸
 const facePosition: Record<string, string> = { 'NR-01': '15%', 'NR-02': '10%', 'NR-03': '38%', 'JJ-01': '13%', 'JJ-02': '16%', 'JJ-03': '9%' }
 const artId = computed(() => fromProduct.value?.id ?? 'JJ-01')
@@ -103,7 +105,19 @@ let leftAt = 0
 function onVisible() {
   if (!touch || qrState.value !== 'ready') return
   if (document.hidden) leftAt = Date.now()
-  else if (leftAt && Date.now() - leftAt >= MIN_AWAY_MS) returnedAt.value = Date.now()
+  else if (leftAt && Date.now() - leftAt >= MIN_AWAY_MS) {
+    returnedAt.value = Date.now()
+    showQr()
+  }
+}
+const qrBox = ref<HTMLElement | null>(null)
+/** 小屏要往下滑才点得到“打开微信”：切回来时把二维码带回屏幕里，结果和“重新截屏”都看得到 */
+function showQr() {
+  const box = qrBox.value
+  const header = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0
+  if (!box || box.getBoundingClientRect().top >= header) return
+  const smooth = !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: box.getBoundingClientRect().top + window.scrollY - Math.max(0, header) - 12, behavior: smooth ? 'smooth' : 'auto' })
 }
 const back = computed(() => scanBack(returnedAt.value, now.value))
 let expireTimer: ReturnType<typeof setTimeout> | undefined
@@ -225,6 +239,7 @@ onBeforeUnmount(() => {
           <template v-else-if="fromProduct && invited">登录后回到朋友发来的“{{ characterName(fromProduct) }}”。</template>
           <template v-else-if="fromProduct && intent">登录后接着{{ { join: '加入', open: '发起', single: '购买' }[intent.type] }}“{{ characterName(fromProduct) }}”{{ intent.type === 'single' ? '' : '的拼团' }}，确认后再下单。</template>
           <template v-else-if="fromProduct">登录后回到“{{ characterName(fromProduct) }}”，确认后再下单。</template>
+          <template v-else-if="afterPay"><b>刚付完款？不用再付一次。</b>回到下单时的浏览器就能看到结果，也可以在这里登录查看。</template>
           <template v-else-if="toOrders">登录后就能看到你的订单和拼团进度。</template>
           <template v-else>登录后可以开团、参团和查看订单。</template>
         </p>
@@ -249,14 +264,14 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else class="method with-qr">
-          <div class="qr">
+          <div ref="qrBox" class="qr">
             <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" :class="{ pending: !qrShown }" @load="qrShown = true" @error="onQrImageError" />
             <span v-if="fetching" class="spinner" aria-hidden="true" />
             <div v-if="qrState === 'expired'" class="qr-mask">
               <p>二维码已过期</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
             </div>
-            <div v-else-if="qrState === 'error'" class="qr-mask">
+            <div v-else-if="qrState === 'error'" class="qr-mask none">
               <p>没有加载出来</p>
               <button type="button" class="btn btn-primary btn-small" @click="loadQr">重新获取</button>
             </div>
@@ -338,6 +353,11 @@ h1 {
   color: var(--graphite);
 }
 
+.lead b {
+  display: block;
+  color: var(--ink);
+}
+
 .method {
   display: grid;
   gap: 16px;
@@ -402,9 +422,16 @@ h1 {
   padding: 8px;
   text-align: center;
   line-height: 1.4;
+  /* 框还在，提示和按钮不悬在空白里 */
+  border: 1.5px solid var(--line);
   border-radius: inherit;
   background: var(--veil);
   font-weight: 700;
+}
+/* 没取到：里面本来就没有东西，铺一层浅底 */
+.qr-mask.none {
+  border: 1.5px dashed var(--graphite);
+  background: var(--sunk);
 }
 
 .qr-tip {
@@ -554,6 +581,24 @@ h1 {
   .qr-tip {
     padding: 0;
     background: none;
+  }
+}
+/* 展开的折叠屏、小平板竖着拿：二维码在左、步骤在右，整张卡片都在第一屏 */
+@media (min-width: 40em) and (max-width: 47.5em) and (orientation: portrait) {
+  .method.with-qr {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto 1fr;
+    column-gap: 28px;
+  }
+  .with-qr .qr {
+    grid-row: 1 / -1;
+  }
+  .with-qr .qr-state {
+    grid-area: 2 / 2;
+    justify-self: start;
+  }
+  .with-qr .qr-tip {
+    grid-area: 3 / 2;
   }
 }
 /* 演示登录：矮屏和小平板先压扁照片，再矮就不放，登录按钮始终在第一屏 */

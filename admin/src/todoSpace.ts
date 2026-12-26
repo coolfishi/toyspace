@@ -1,6 +1,6 @@
 const KEY = 'toyspace.admin.todoHeight'
-// 平板和电脑的行高、宽度不一样，分开记
-const WIDE_KEY = 'toyspace.admin.todoHeightWide'
+// 平板和电脑的行高、宽度不一样，分开记；平板横着竖着折行也不一样，再分开
+const wideKey = () => `toyspace.admin.todoHeight${window.innerWidth < window.innerHeight ? 'Tall' : 'Wide'}`
 const WIDE_VAR = '--todo-h-wide'
 
 /**
@@ -13,7 +13,7 @@ export function saveTodoSpace(height: number, phone = true) {
   if (!(px >= 40 && px <= 480)) return
   document.documentElement.style.setProperty(phone ? '--todo-h' : WIDE_VAR, `${px}px`)
   try {
-    localStorage.setItem(phone ? KEY : WIDE_KEY, String(px))
+    localStorage.setItem(phone ? KEY : wideKey(), String(px))
   } catch {
     // 存不了就按一行留
   }
@@ -22,7 +22,7 @@ export function saveTodoSpace(height: number, phone = true) {
 /** 平板和电脑没有骨架要抢先画，进概览时再读上次的高度 */
 export function restoreTodoSpace() {
   try {
-    const px = Number(localStorage.getItem(WIDE_KEY))
+    const px = Number(localStorage.getItem(wideKey()))
     if (px >= 40 && px <= 480) document.documentElement.style.setProperty(WIDE_VAR, `${px}px`)
   } catch {
     // 读不到就按内容的高度

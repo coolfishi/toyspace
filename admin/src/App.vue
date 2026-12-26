@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useBackClose } from '@/router/backClose'
 import { clearToken, session } from './api'
 import { clearDrafts } from './formDraft'
-import { useListReset } from './listQuery'
+import { tabTo, useListReset } from './listQuery'
 import StateNote from './components/StateNote.vue'
 import { firstPageFailed } from './router/loadFailure'
 import { freshness } from './loader'
@@ -101,13 +101,15 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', countTodo)
 })
 
+/** 键盘操作：越过左边一长列导航。不走地址里的 #main，免得多一条后退记录 */
+const toMain = () => document.querySelector<HTMLElement>('main.content')?.focus({ preventScroll: true })
 // 登录成功等跳转后，原来的按钮没了、焦点掉到页面开头；接到正文上，再按 Tab 就从内容开始
 watch(
   () => route.path,
   async () => {
     await nextTick()
     if (document.activeElement && document.activeElement !== document.body) return
-    document.querySelector<HTMLElement>('main.content')?.focus({ preventScroll: true })
+    toMain()
   },
   { flush: 'post' },
 )
@@ -143,7 +145,7 @@ function onToastDown(e: PointerEvent) {
   swipeY = e.clientY
 }
 function onToastUp(e: PointerEvent, id: number) {
-  if (e.pointerType === 'touch' && swipeY - e.clientY > 20) dismissToast(id)
+  if (e.pointerType === 'touch' && swipeY - e.clientY > 20) closeToast(id)
 }
 
 function logout() {
@@ -152,15 +154,29 @@ function logout() {
   clearDrafts()
   router.push('/login')
 }
+// 从哪里进到提示里的，点完就把焦点还回去，不掉到页面开头
+let beforeToast: HTMLElement | null = null
+function onToastFocus(e: FocusEvent) {
+  holdToasts()
+  const from = e.relatedTarget
+  if (from instanceof HTMLElement && !from.closest('.toasts')) beforeToast = from
+}
+function closeToast(id: number) {
+  const inside = document.activeElement?.closest('.toasts')
+  dismissToast(id)
+  // 输入框就不还了：触屏上会弹键盘
+  if (inside && beforeToast?.isConnected && !beforeToast.matches('input, textarea, select')) beforeToast.focus({ preventScroll: true })
+}
 /** 点提示里的“撤销” */
 function actToast(t: (typeof toasts)[number]) {
-  dismissToast(t.id)
+  closeToast(t.id)
   t.action?.run()
 }
 </script>
 
 <template>
   <div v-if="inShell" class="shell" @keydown.esc="navOpen = false">
+    <a class="skip" href="#main" @click.prevent="toMain">跳到主要内容</a>
     <div v-if="navOpen" class="scrim" @click="navOpen = false" />
     <aside id="side-nav" class="side" :class="{ open: navOpen }">
       <div class="brand">
@@ -175,6 +191,7 @@ function actToast(t: (typeof toasts)[number]) {
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path :d="item.icon" /></svg>
             {{ item.name }}
             <span v-if="todoOf(item.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(item.to)) }}</span><span class="visually-hidden">，{{ todoOf(item.to) }} 条待处理</span></span>
+            <span v-else-if="item.to === '/switches' && navTodo.held" class="pill"><span aria-hidden="true">!</span><span class="visually-hidden">，买家受影响</span></span>
           </RouterLink>
         </div>
       </nav>
@@ -190,7 +207,7 @@ function actToast(t: (typeof toasts)[number]) {
       <header class="top">
         <button type="button" class="menu" :aria-label="navOpen ? '关闭导航' : '打开导航'" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
-          <span v-if="navTodo.refunds || navTodo.notifies" class="spot" aria-hidden="true" />
+          <span v-if="navTodo.refunds || navTodo.notifies || navTodo.held" class="spot" aria-hidden="true" />
         </button>
         <h1>{{ route.meta.title }}</h1>
         <button v-if="freshness.run && freshness.at" type="button" class="fresh" :class="{ busy: freshness.busy, failed: freshness.failed }" :aria-label="`刷新，${freshText}`" :disabled="freshness.busy" @click="freshness.run()">
@@ -199,7 +216,7 @@ function actToast(t: (typeof toasts)[number]) {
         </button>
         <span v-if="freshness.loading" class="progress" aria-hidden="true" />
       </header>
-      <main class="content" tabindex="-1">
+      <main id="main" class="content" tabindex="-1">
         <StateNote v-if="firstPageFailed" kind="error" title="页面没有加载出来" detail="请检查网络后重新加载。">
           <button type="button" class="btn btn-primary" @click="reload">重新加载</button>
         </StateNote>
@@ -207,12 +224,12 @@ function actToast(t: (typeof toasts)[number]) {
       </main>
     </div>
     <nav class="tabbar" :class="{ 'more-open': navOpen, typing }" aria-label="常用页面">
-      <RouterLink v-for="t in tabs" :key="t.to" :to="t.to" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on" @click="onNav($event, t.to)">
+      <RouterLink v-for="t in tabs" :key="t.to" :to="tabTo(t.to, route.path)" class="tab" :class="{ on: viaOrders && t.to === '/orders' }" exact-active-class="on" @click="onNav($event, t.to)">
         <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path :d="t.icon" /></svg><span v-if="todoOf(t.to)" class="pill num"><span aria-hidden="true">{{ todoText(todoOf(t.to)) }}</span><span class="visually-hidden">，{{ todoOf(t.to) }} 条待处理</span></span></span>
         {{ shortName[t.to] ?? t.name }}
       </RouterLink>
       <button type="button" class="tab" :class="{ on: navOpen || !(inTabs(route.path) || viaOrders) }" :aria-expanded="navOpen" aria-controls="side-nav" @click="navOpen = !navOpen">
-        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
+        <span class="tab-icon"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z" /></svg><span v-if="navTodo.held" class="pill"><span aria-hidden="true">!</span><span class="visually-hidden">，运行开关：买家受影响</span></span><span v-else-if="todoOf('/notify')" class="pill num"><span aria-hidden="true">{{ todoText(todoOf('/notify')) }}</span><span class="visually-hidden">，{{ todoOf('/notify') }} 条通知待处理</span></span></span>
         更多
       </button>
     </nav>
@@ -231,14 +248,14 @@ function actToast(t: (typeof toasts)[number]) {
     aria-live="polite"
     @pointerenter="holdToasts"
     @pointerleave="releaseToasts"
-    @focusin="holdToasts"
+    @focusin="onToastFocus"
     @focusout="releaseToasts"
   >
     <div
       v-for="t in toasts"
       :key="t.id"
       class="toast"
-      :class="t.tone"
+      :class="[t.tone, { lines: t.text.includes('\n') }]"
       @pointerdown="onToastDown"
       @pointerup="onToastUp($event, t.id)"
     >
@@ -247,7 +264,7 @@ function actToast(t: (typeof toasts)[number]) {
       </svg>
       <span>{{ t.text }}</span>
       <button v-if="t.action" type="button" class="act" @click="actToast(t)">{{ t.action.label }}</button>
-      <button type="button" class="x" aria-label="关闭提示" @click="dismissToast(t.id)">
+      <button type="button" class="x" aria-label="关闭提示" @click="closeToast(t.id)">
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
       </button>
     </div>
@@ -255,16 +272,41 @@ function actToast(t: (typeof toasts)[number]) {
 </template>
 
 <style scoped>
+.skip {
+  position: fixed;
+  z-index: 300;
+  top: 12px;
+  left: 16px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--sticker);
+  color: var(--on-sticker);
+  font-weight: 700;
+  text-decoration: none;
+}
+/* 平时收在屏幕上边，Tab 到了才出来 */
+.skip:not(:focus) {
+  transform: translateY(calc(-100% - 24px));
+  opacity: 0;
+}
+@media print {
+  .skip {
+    display: none;
+  }
+}
 .shell {
   display: grid;
   grid-template-columns: calc(var(--sidebar) + env(safe-area-inset-left, 0px)) minmax(0, 1fr);
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .side {
   position: sticky;
   top: 0;
   height: 100vh;
+  /* 平板浏览器地址栏露着时，底下的“退出登录”也在屏幕里 */
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   padding: 22px 14px 22px calc(14px + env(safe-area-inset-left, 0px));
@@ -559,6 +601,8 @@ nav {
 
 .toast > span {
   min-width: 0;
+  /* 改了几项价格：一项一行 */
+  white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
@@ -741,6 +785,10 @@ nav {
     min-height: 44px;
     padding-block: 8px;
     touch-action: none;
+  }
+  /* 有好几行时，对勾跟着第一行 */
+  .toast.lines > svg {
+    align-self: flex-start;
   }
 }
 
@@ -963,13 +1011,11 @@ nav {
     font-size: 0.8125rem;
   }
   .tab-icon {
-    width: 36px;
+    width: 40px;
   }
-  /* 文字在右边，数字挪到图标左上角 */
+  /* 和竖屏一样在图标右上角，收进来一点，不碰右边的文字 */
   .tab .pill {
-    left: auto;
-    right: 50%;
-    margin: 0 6px 0 0;
+    right: -1px;
   }
   .side {
     padding-bottom: calc(56px + env(safe-area-inset-bottom));

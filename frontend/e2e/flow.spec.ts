@@ -56,6 +56,32 @@ test('浏览筛选 → 登录 → 参团 → 模拟支付 → 订单 → 退单�
   await expect(page.locator('li.order').first().getByText('已退款')).toBeVisible({ timeout: 20_000 })
 })
 
+test('首页点“去参团”：主按钮就是参加那个团，付完款才换回发起拼团', async ({ page }) => {
+  await fresh(page)
+  await page.locator('#teams').getByRole('link', { name: /去参团/ }).first().click()
+  await expect(page).toHaveURL(/pick=/)
+  const main = page.locator('.buy').getByRole('button', { name: /参加你选的团/ })
+  await expect(main).toHaveClass(/btn-primary/)
+  await expect(page.locator('.buy').getByRole('button', { name: /发起拼团/ })).toHaveClass(/btn-secondary/)
+  await main.click()
+  await page.getByRole('button', { name: '用体验账号登录' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('heading', { name: '确认参与拼团' })).toBeVisible()
+  await dialog.getByRole('button', { name: /确认参团/ }).click()
+  await expect(dialog.getByRole('heading', { name: '模拟收银台' })).toBeVisible()
+  // 收银台刚打开的一小会儿不接受点击，防止连点
+  await page.waitForTimeout(900)
+  await dialog.getByRole('button', { name: /确认支付/ }).click()
+  await expect(dialog.getByRole('heading', { name: '拼团成功' })).toBeVisible()
+  await dialog.getByRole('link', { name: '继续逛逛' }).click()
+  // 这件买好了，去货架看别的；退回来不再叫人参加同一个团
+  await expect(page).toHaveURL(/#shelf$/)
+  await expect(page.locator('#shelf .grid .slot').first()).toBeInViewport()
+  await page.goBack()
+  await expect(page.locator('.buy').getByRole('button', { name: /发起拼团/ })).toBeVisible()
+  await expect(main).toHaveCount(0)
+})
+
 test('开团后取消支付，订单关闭', async ({ page }) => {
   await fresh(page, 'login')
   await page.getByRole('button', { name: '用体验账号登录' }).click()

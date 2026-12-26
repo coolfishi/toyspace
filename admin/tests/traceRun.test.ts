@@ -6,6 +6,9 @@ describe('一批订单接着看', () => {
   it('从列表带来的，刷新后还认得', () => {
     expect(readRun(JSON.parse(JSON.stringify(state)), '2')).toEqual({ label: '退款处理中', ids: ['1', '2', '3'] })
   })
+  it('从概览来的，返回按钮写概览', () => {
+    expect(readRun(runState('卡住的订单', ['1', '2'], '概览'), '1')).toEqual({ label: '卡住的订单', ids: ['1', '2'], from: '概览' })
+  })
   it('改搜了别的订单，就不再算这一批', () => {
     expect(readRun(state, '9')).toBeNull()
   })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useRouter } from 'vue-router'
 import { serverNow } from '@/serverClock'
 import { computed, reactive, ref, watch } from 'vue'
 import { AdminError, api, fmtCount, fmtMoney, fmtShortTime, toLocalInput } from '@/api'
@@ -11,13 +12,15 @@ import PriceImpact from '@/components/PriceImpact.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { activityErrors, discountErrors, exprError, meantRate, namedTarget, previewGap, useFormCheck } from '@/formCheck'
+import { useFlash } from '@/flash'
+import { pullRow, useFormSync } from '@/formSync'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
-import { activityProblem, activityStatus, activityView, endAfter, extendEnd, extensions, formConflict, stopImpact } from '@/activityStatus'
+import { activityProblem, activityStatus, activityView, endAfter, extendEnd, extensions, formConflict, savedChange, stopImpact } from '@/activityStatus'
 import { groupPrice, priceRows, rowsDoubt } from '@/price'
-import { editError, safeCreate, safeRemove } from '@/safeSave'
+import { safeCreate, safeEdit, safeRemove, sameForm } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Activity {
@@ -129,7 +132,7 @@ const act = reactive({
   endTime: '',
 })
 
-const { errors: actErr, dirty: actDirty, onChange: actChange, pass: actPass, markDirty: actMark } = useFormCheck(act, actOpen, () => activityErrors(act), { startTime: 'endTime' })
+const { errors: actErr, dirty: actDirty, onChange: actChange, pass: actPass, markDirty: actMark, rebase: actRebase } = useFormCheck(act, actOpen, () => activityErrors(named.value), { startTime: 'endTime' })
 
 /** 分钟数换成好读的说法 */
 function duration(min: number) {
@@ -147,7 +150,7 @@ const preview = computed(() => {
   const day = (v: string) => (v ? v.slice(v.startsWith(`${new Date().getFullYear()}-`) ? 5 : 0, 10).replace(/-/g, '\u2060-\u2060') : '—')
   return {
     title: `${activityErrors(act).target ? '' : `${act.target} 人团，`}${d ? describe(d.market_plan, d.market_expr) : '未选优惠'}`,
-    detail: previewGap(act) || `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
+    detail: previewGap(named.value) || `开团后 ${duration(Number(act.validTime))}内凑齐，每人最多参加 ${act.takeLimitCount} 次。${day(act.startTime)} 至 ${day(act.endTime)}，${v.live || !v.when ? v.label : `${v.label}（${v.when}）`}。`,
   }
 })
 
@@ -189,24 +192,23 @@ watch(conflictBox, (el) => {
   el?.scrollIntoView?.({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
 }, { flush: 'post' })
 
-/** 点一下就能用的名称，不用自己想 */
+/** 新建时名称可以不填，存的时候按人数和优惠起 */
 const suggested = computed(() => {
   const d = discounts.value.find((x) => x.discount_id === act.discountId)
   return d && !activityErrors(act).target ? `${act.target} 人团${describe(d.market_plan, d.market_expr).replace(/ /g, '')}` : ''
 })
+/** 没填名称的新活动按起好的名称检查；人数或优惠没填对时，那一格自己会说 */
+const named = computed(() => (actEditing.value || act.activityName.trim() ? act : { ...act, activityName: suggested.value || '—' }))
 
-/** 用了建议的名称以后再改人数、换优惠，名称跟着变；自己动过就不再管 */
+/** 存失败后名称已经填上了：再改人数、换优惠，名称跟着变；自己动过就不再管 */
 let used = ''
 watch(suggested, (name) => {
   if (used && name && act.activityName === used) act.activityName = used = name
 })
 const nameGap = computed(() => namedTarget(act.activityName, act.target))
 
-function useSuggested() {
-  act.activityName = used = suggested.value
-  // 按钮用完就收起，焦点放回名称那一格；触屏上不弹键盘
-  if (!window.matchMedia('(pointer: coarse)').matches) document.querySelector<HTMLInputElement>('#act-form [name=activityName]')?.focus()
-}
+// 活动和优惠共用一个标记，编号前加字母区分
+const { savedId, flash } = useFlash()
 
 // ---- 给活动选商品 ----
 const binding = ref<Activity | null>(null)
@@ -217,6 +219,12 @@ function bindTo(a: Activity, fresh = false) {
   justMade.value = fresh
   actOpen.value = false
   binding.value = a
+  boundId = a.activity_id
+}
+let boundId = 0
+async function onBound() {
+  await load()
+  flash(`a${boundId}`)
 }
 
 function newActivity() {
@@ -241,21 +249,36 @@ function newActivity() {
   actOpen.value = true
 }
 
+const actForm = (a: Activity) => ({
+  activityName: a.activity_name,
+  discountId: a.discount_id,
+  groupType: a.group_type,
+  takeLimitCount: a.take_limit_count,
+  target: a.target,
+  validTime: a.valid_time,
+  status: a.status,
+  startTime: toLocalInput(a.start_time),
+  endTime: toLocalInput(a.end_time),
+})
+const { note: actNote, check: actCheck } = useFormSync<ReturnType<typeof actForm>>(act, actOpen, {
+  what: '个活动',
+  editing: () => !!actEditing.value,
+  latest: () => (editingActivity.value ? actForm(editingActivity.value) : null),
+  names: { activityName: '名称', discountId: '优惠规则', takeLimitCount: '每人次数', target: '成团人数', validTime: '拼团时长', status: '状态', startTime: '开始时间', endTime: '结束时间' },
+  show: (k, v) => {
+    if (k === 'activityName') return `“${v}”`
+    if (k === 'discountId') return `“${discounts.value.find((d) => d.discount_id === v)?.discount_name ?? v}”`
+    if (k === 'status') return `“${activityStatus[Number(v)]?.label ?? v}”`
+    if (k === 'validTime') return `${v} 分钟`
+    return String(v).replace('T', ' ')
+  },
+  rebase: actRebase,
+})
 function editActivity(a: Activity) {
   actSent.value = 0
   used = ''
   actEditing.value = a.activity_id
-  Object.assign(act, {
-    activityName: a.activity_name,
-    discountId: a.discount_id,
-    groupType: a.group_type,
-    takeLimitCount: a.take_limit_count,
-    target: a.target,
-    validTime: a.valid_time,
-    status: a.status,
-    startTime: toLocalInput(a.start_time),
-    endTime: toLocalInput(a.end_time),
-  })
+  Object.assign(act, actForm(a))
   actError.value = ''
   actOpen.value = true
   countOngoing(a)
@@ -263,31 +286,49 @@ function editActivity(a: Activity) {
 }
 
 const newAct = safeCreate(async () => (await api<Activity[]>('/activities')).map((a) => ({ id: a.activity_id, name: a.activity_name })))
+const router = useRouter()
+/** 商品页把买不了的排在最前，过去就能接着换活动 */
+const toSwap = { label: '去换', run: () => void router.push('/products') }
+
 async function saveActivity(ev: Event) {
   if (busy.value) return
   if (!actPass(ev.target as Element)) return
   busy.value = true
+  if (!actEditing.value && !act.activityName.trim()) act.activityName = used = suggested.value
   actSent.value ||= sameName(activities.value.map((a) => a.activity_name), act.activityName) + 1
   actError.value = ''
   const known = new Set(activities.value.map((a) => a.activity_id))
   try {
+    if (!(await actCheck(() => pullRow(activities, () => api<Activity[]>('/activities'), (a) => a.activity_id === actEditing.value)))) {
+      actSent.value = 0
+      return
+    }
+    const before = activities.value.find((a) => a.activity_id === actEditing.value)
     const body = { ...act, startTime: new Date(act.startTime).getTime(), endTime: new Date(act.endTime).getTime() }
-    if (actEditing.value) await api(`/activities/${actEditing.value}`, { method: 'PUT', body })
+    if (actEditing.value)
+      await safeEdit(
+        () => api(`/activities/${actEditing.value}`, { method: 'PUT', body }),
+        async () => (await api<Activity[]>('/activities')).some((a) => a.activity_id === actEditing.value && sameForm(actForm(a), act)),
+      )
     else await newAct.run(act.activityName, activities.value.map((a) => a.activity_id), () => api('/activities', { method: 'POST', body }))
     const moved = actRows.value.filter((x) => x.now !== x.was).length
     const isNew = !actEditing.value
-    if (!isNew) toast(moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
+    const change = before && savedChange(before, { status: act.status, start_time: act.startTime, end_time: act.endTime }, serverNow())
+    if (change) toast(`活动已保存，${change.text}`, 'ok', change.swap ? toSwap : undefined)
+    else if (!isNew) toast(moved ? `活动已保存，${moved} 件商品的拼团价已经变了` : '活动已保存')
     actOpen.value = false
     await load()
     // 没绑商品的活动买家看不到：趁热选好
     const made = isNew ? activities.value.find((a) => !known.has(a.activity_id) && a.activity_name.trim() === act.activityName.trim()) : undefined
+    const id = made?.activity_id ?? actEditing.value
+    if (id) flash(`a${id}`)
     // 弹窗里会说已经建好，不再另弹提示挡住按钮
     if (made && canBind(made)) bindTo(made, true)
     else if (isNew) toast('活动已创建')
   } catch (e) {
     if (!(e instanceof AdminError && e.unsure)) actSent.value = 0
     keepDraft('activity', e, actEditing.value, act)
-    actError.value = actEditing.value ? editError(e) : (e as Error).message
+    actError.value = (e as Error).message
   } finally {
     busy.value = false
   }
@@ -298,7 +339,7 @@ const disOpen = ref(false)
 const disEditing = ref<string | null>(null)
 const disError = ref('')
 const dis = reactive({ discountName: '', discountDesc: '', marketPlan: 'ZJ', marketExpr: '' })
-const { errors: disErr, dirty: disDirty, onChange: disChange, pass: disPass, markDirty: disMark } = useFormCheck(dis, disOpen, () => {
+const { errors: disErr, dirty: disDirty, onChange: disChange, pass: disPass, markDirty: disMark, rebase: disRebase } = useFormCheck(dis, disOpen, () => {
   const e = discountErrors(dis)
   // 新建时名称可以不填，存的时候按规则起
   if (!disEditing.value) delete e.discountName
@@ -376,11 +417,23 @@ function newDiscount() {
   disOpen.value = true
 }
 
+const disForm = (d: Discount) => ({ discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
+const { note: disNote, check: disCheck } = useFormSync<ReturnType<typeof disForm>>(dis, disOpen, {
+  what: '条优惠',
+  editing: () => !!disEditing.value,
+  latest: () => {
+    const d = discounts.value.find((x) => x.discount_id === disEditing.value)
+    return d ? disForm(d) : null
+  },
+  names: { discountName: '名称', discountDesc: '说明', marketPlan: '优惠方式', marketExpr: '优惠力度' },
+  show: (k, v) => (k === 'marketPlan' ? `“${plans[String(v)]?.label ?? v}”` : `“${v}”`),
+  rebase: disRebase,
+})
 function editDiscount(d: Discount) {
   disSent.value = 0
   fromAct.value = false
   disEditing.value = d.discount_id
-  Object.assign(dis, { discountName: d.discount_name, discountDesc: d.discount_desc, marketPlan: d.market_plan, marketExpr: d.market_expr })
+  Object.assign(dis, disForm(d))
   disError.value = ''
   disOpen.value = true
   loadSkus()
@@ -396,7 +449,15 @@ async function saveDiscount(ev: Event) {
   disSent.value ||= sameName(discounts.value.map((d) => d.discount_name), dis.discountName) + 1
   const known = new Set(discounts.value.map((d) => d.discount_id))
   try {
-    if (disEditing.value) await api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis })
+    if (!(await disCheck(() => pullRow(discounts, () => api<Discount[]>('/discounts'), (d) => d.discount_id === disEditing.value)))) {
+      disSent.value = 0
+      return
+    }
+    if (disEditing.value)
+      await safeEdit(
+        () => api(`/discounts/${disEditing.value}`, { method: 'PUT', body: dis }),
+        async () => (await api<Discount[]>('/discounts')).some((d) => d.discount_id === disEditing.value && sameForm(disForm(d), dis)),
+      )
     else await newDis.run(dis.discountName, discounts.value.map((d) => d.discount_id), () => api('/discounts', { method: 'POST', body: dis }))
     const moved = disRows.value.filter((x) => x.now !== x.was).length
     if (fromAct.value) {
@@ -413,11 +474,13 @@ async function saveDiscount(ev: Event) {
     toast(!disEditing.value ? '优惠已创建' : moved ? `优惠已保存，${moved} 件商品的拼团价已经变了` : '优惠已保存')
     disOpen.value = false
     await load()
+    const id = disEditing.value ?? discounts.value.find((d) => !known.has(d.discount_id) && d.discount_name.trim() === dis.discountName.trim())?.discount_id
+    if (id) flash(`d${id}`)
   } catch (e) {
     if (!(e instanceof AdminError && e.unsure)) disSent.value = 0
     keepDraft('discount', e, disEditing.value, dis)
     if (fromAct.value) keepDraft('activity', e, actEditing.value, act)
-    disError.value = disEditing.value ? editError(e) : (e as Error).message
+    disError.value = (e as Error).message
   } finally {
     busy.value = false
   }
@@ -449,7 +512,9 @@ async function remove() {
       async () =>
         c.kind === 'activity' ? (await api<Activity[]>('/activities')).some((a) => a.activity_id === c.id) : (await api<Discount[]>('/discounts')).some((d) => d.discount_id === c.id),
     )
-    toast('已删除')
+    if (c.kind === 'discount') toast('优惠已删除')
+    else if (c.skus) toast(`活动已删除，${c.skus} 件商品要换活动`, 'ok', toSwap)
+    else toast('活动已删除')
     confirm.value = null
     await load()
   } catch (e) {
@@ -506,7 +571,7 @@ useDrafts(load, () => {
         <span class="spacer" />
         <button type="button" class="btn btn-primary" disabled>新增活动</button>
       </div>
-      <Loading :rows="3" />
+      <Loading :rows="3" :height="[125, 65]" />
     </section>
     <section>
       <div class="toolbar">
@@ -514,7 +579,7 @@ useDrafts(load, () => {
         <span class="spacer" />
         <button type="button" class="btn btn-secondary" disabled>新增优惠</button>
       </div>
-      <Loading quiet :rows="2" />
+      <Loading quiet :rows="2" :height="[73, 53]" />
     </section>
   </div>
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
@@ -533,7 +598,7 @@ useDrafts(load, () => {
       <!-- 手机：点整行就编辑，删除在编辑弹窗里 -->
       <div v-else-if="phone" class="feed">
         <ul>
-          <li v-for="a in activities" :key="a.activity_id" class="act">
+          <li v-for="a in activities" :key="a.activity_id" class="act" :class="{ saved: savedId === `a${a.activity_id}` }">
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editActivity(a)">
               <strong class="feed-title">{{ a.activity_name }}</strong>
               <Badge class="feed-end" :tone="activityView(a, now).tone" :label="activityView(a, now).label" />
@@ -551,8 +616,7 @@ useDrafts(load, () => {
         <table v-fit>
           <thead>
             <tr>
-              <th>活动</th>
-              <th>状态</th>
+              <th>活动和状态</th>
               <th>优惠和成团</th>
               <th>有效期</th>
               <th>商品和队伍</th>
@@ -560,12 +624,11 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in activities" :key="a.activity_id" class="go" @click="onRow($event, () => editActivity(a))">
+            <tr v-for="a in activities" :key="a.activity_id" class="go" :class="{ saved: savedId === `a${a.activity_id}` }" @click="onRow($event, () => editActivity(a))">
               <td class="name">
                 <b>{{ a.activity_name }}</b> <span class="muted num">#{{ a.activity_id }}</span>
-                <small v-if="aside(a)" class="when" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }"><span v-for="part in aside(a).match(/[^，]+，?/g)" :key="part" class="part">{{ part }}</span></small>
+                <small class="when now" :class="{ soon: activityView(a, now).soon || activityProblem(a, now) }"><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /><span v-for="part in aside(a).match(/[^，]+，?/g)" :key="part" class="part">{{ part }}</span></small>
               </td>
-              <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>
                 <b>{{ describe(a.market_plan, a.market_expr) }}</b>，{{ a.target }} 人团
                 <small>限时 {{ duration(a.valid_time) }}，每人 {{ a.take_limit_count }} 次</small>
@@ -611,7 +674,7 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="a in activities" :key="a.activity_id">
+            <tr v-for="a in activities" :key="a.activity_id" :class="{ saved: savedId === `a${a.activity_id}` }">
               <td class="long">{{ a.activity_name }} <span class="muted num">#{{ a.activity_id }}</span></td>
               <td><Badge :tone="activityView(a, now).tone" :label="activityView(a, now).label" /></td>
               <td>{{ describe(a.market_plan, a.market_expr) }}</td>
@@ -657,7 +720,7 @@ useDrafts(load, () => {
       </StateNote>
       <div v-else-if="phone" class="feed">
         <ul>
-          <li v-for="d in discounts" :key="d.discount_id">
+          <li v-for="d in discounts" :key="d.discount_id" :class="{ saved: savedId === `d${d.discount_id}` }">
             <button type="button" class="feed-row" aria-haspopup="dialog" @click="editDiscount(d)">
               <strong class="feed-title">{{ d.discount_name }}</strong>
               <b class="feed-end">{{ describe(d.market_plan, d.market_expr) }}</b>
@@ -677,7 +740,7 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="d in discounts" :key="d.discount_id" class="go" @click="onRow($event, () => editDiscount(d))">
+            <tr v-for="d in discounts" :key="d.discount_id" class="go" :class="{ saved: savedId === `d${d.discount_id}` }" @click="onRow($event, () => editDiscount(d))">
               <td class="name">
                 <b>{{ d.discount_name }}</b> <span class="muted num">#{{ d.discount_id }}</span>
                 <small v-if="d.discount_desc">{{ d.discount_desc }}</small>
@@ -711,7 +774,7 @@ useDrafts(load, () => {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="d in discounts" :key="d.discount_id">
+            <tr v-for="d in discounts" :key="d.discount_id" :class="{ saved: savedId === `d${d.discount_id}` }">
               <td class="long">{{ d.discount_name }} <span class="muted num">#{{ d.discount_id }}</span></td>
               <td>{{ describe(d.market_plan, d.market_expr) }}</td>
               <td class="muted long">{{ d.discount_desc }}</td>
@@ -737,17 +800,13 @@ useDrafts(load, () => {
   <AdminModal :open="actOpen" :title="actEditing ? '编辑活动' : '新增活动'" :busy="busy" :dirty="actDirty" wide form @close="actOpen = false">
     <form id="act-form" class="stack" novalidate @submit.prevent="saveActivity" @change="actChange">
       <div class="grid-2 pairs">
-        <div class="full-sm c6">
-        <label class="field">
+        <label class="field full-sm c6">
           <span>活动名称</span>
-          <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" required />
+          <input v-model="act.activityName" name="activityName" autocomplete="off" :aria-invalid="!!actErr.activityName" class="input" maxlength="128" :placeholder="actEditing ? undefined : suggested" :required="!!actEditing" />
           <small v-if="actErr.activityName" class="bad">{{ actErr.activityName }}</small>
           <small v-else-if="nameGap" class="doubt" role="status">名称里写的是 {{ nameGap }} 人团，成团人数填的是 {{ act.target }}。</small>
+          <small v-else-if="!actEditing">不填就按人数和优惠起名。</small>
         </label>
-        <div v-if="!actEditing && suggested && !act.activityName.trim()" class="extend">
-          <button type="button" class="suggest" @click="useSuggested">用“{{ suggested }}”</button>
-        </div>
-        </div>
         <div class="full-sm c6 with-new">
         <label class="field">
           <span>优惠规则</span>
@@ -818,6 +877,7 @@ useDrafts(load, () => {
         <p>{{ conflict.text }}</p>
         <button v-if="conflict.fix" type="button" class="btn" @click="act.status = 1">{{ conflict.back ? '改回生效中' : '改成生效中' }}</button>
       </div>
+      <p v-if="actNote" class="sync-line" role="alert">{{ actNote }}</p>
       <p v-if="actError" class="error-line" role="alert">{{ actError }}</p>
     </form>
     <template #actions="{ close }">
@@ -827,7 +887,7 @@ useDrafts(load, () => {
     </template>
   </AdminModal>
 
-  <BindSkus :activity="binding" :activities="activities" :fresh="justMade" @close="binding = null" @bound="load" />
+  <BindSkus :activity="binding" :activities="activities" :fresh="justMade" @close="binding = null" @bound="onBound" />
 
   <AdminModal :open="disOpen" :title="disEditing ? '编辑优惠' : '新增优惠'" :busy="busy" :dirty="disDirty" form @close="closeDiscount">
     <form id="dis-form" class="stack pair-land" novalidate @submit.prevent="saveDiscount" @change="disChange">
@@ -875,6 +935,7 @@ useDrafts(load, () => {
         <p v-if="samplePrice !== null">原价 {{ fmtMoney(SAMPLE) }} 的商品，<span class="whole">拼团价 <b>{{ fmtMoney(samplePrice) }}</b></span></p>
         <p v-else class="muted">填好后，这里会算出拼团价。</p>
       </div>
+      <p v-if="disNote" class="sync-line" role="alert">{{ disNote }}</p>
       <p v-if="disError" class="error-line" role="alert">{{ disError }}</p>
     </form>
     <template #actions="{ close }">
@@ -890,7 +951,7 @@ useDrafts(load, () => {
     <p v-if="removeError" class="error-line failed" role="alert">{{ removeError }}</p>
     <template #actions>
       <button type="button" class="btn btn-secondary" :disabled="busy" @click="confirm = null">保留</button>
-      <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : '删除' }}</button>
+      <button type="button" class="btn btn-danger" :disabled="busy" :aria-busy="busy" @click="remove">{{ busy ? '正在删除' : confirm?.kind === 'discount' ? '删除优惠' : '删除活动' }}</button>
     </template>
   </AdminModal>
 </template>
@@ -1065,6 +1126,13 @@ useDrafts(load, () => {
 }
 .when {
   color: var(--graphite);
+}
+/* 平板表格里状态跟在活动名下面，不单独占一列，活动名才有地方写 */
+.when.now {
+  margin-top: 4px;
+}
+.now .badge {
+  margin-right: 8px;
 }
 /* 放不下时只在逗号后换行 */
 .part {

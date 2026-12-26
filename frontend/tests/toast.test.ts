@@ -44,4 +44,12 @@ describe('提示条', () => {
     ;['一', '二', '三', '四'].forEach((t) => toast.show(t))
     expect(texts()).toEqual(['二', '三', '四'])
   })
+
+  it('重新去做同一件事，上次的结果收掉，别的留着', () => {
+    const toast = useToastStore()
+    toast.show('支付页没打开', 'error', undefined, 'pay')
+    toast.show('订单号已复制', 'success')
+    toast.clear('pay')
+    expect(texts()).toEqual(['订单号已复制'])
+  })
 })

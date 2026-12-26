@@ -37,4 +37,19 @@ describe('关掉弹窗后的焦点', () => {
     vi.advanceTimersByTime(2000)
     expect(document.activeElement).toBe(el('c'))
   })
+
+  it('一排按钮里的那个没了，交给这排剩下的；整排换掉了，交给同一块里新的那排', () => {
+    document.body.innerHTML = '<main><section id="s"><div data-focus-row><button id="x">单买</button><button id="y">拼团</button></div></section></main>'
+    el('y').focus()
+    const back = rememberFocus()
+    el('y').remove()
+    back.restore()
+    vi.advanceTimersByTime(10)
+    expect(document.activeElement).toBe(el('x'))
+    const again = rememberFocus()
+    el('s').innerHTML = '<div data-focus-row><button disabled>等等</button><button id="z">单独购买</button></div>'
+    again.restore()
+    vi.advanceTimersByTime(10)
+    expect(document.activeElement).toBe(el('z'))
+  })
 })

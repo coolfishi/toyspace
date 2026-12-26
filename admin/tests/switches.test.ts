@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { buyerImpact, confirmFor, doneText, guardOff, parseChannels, notApplied, notAppliedText } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, mergeChannels, parseChannels, notApplied, notAppliedText } from '@/switches'
 
 const item = (key: string, value: string | null, x = {}) => ({ key, label: key, kind: 'text', value, ...x })
 const own = ['s01c01']
 
 describe('运行开关的影响', () => {
+  it('改名单时别人也改了：两边加的都在，两边去掉的都没了', () => {
+    expect(mergeChannels('a', 'a, c', 'a,b')).toBe('a,b,c')
+    expect(mergeChannels('a,b', 'a', 'a,b,c')).toBe('a,c')
+    expect(mergeChannels('a,b', 'a,b,c', 'b')).toBe('b,c')
+    expect(mergeChannels('a', 'a,b', 'a,b')).toBe('a,b')
+  })
   it('黑名单认各种分隔写法，去掉重复', () => {
     expect(parseChannels('s02c02，s03c01 s02c02、s04c01')).toEqual(['s02c02', 's03c01', 's04c01'])
     expect(parseChannels('')).toEqual([])

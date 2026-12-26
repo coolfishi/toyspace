@@ -33,6 +33,16 @@ describe('商品筛选', () => {
     expect(ids('tiaowu')).toEqual([])
   })
 
+  it('顺口带上的词、标点、编号和厂商简称都认得', () => {
+    const ids = (q: string) => filterProducts(products, q, 'all').map((p) => p.id)
+    for (const [q, id] of [['鸣人手办', 'NR-01'], ['卡卡西老师', 'NR-03'], ['悠仁！', 'JJ-02'], ['nr-01', 'NR-01'], ['jj01', 'JJ-01'], ['GSC 五条', 'JJ-01']]) expect(ids(q), q).toEqual([id])
+    expect(ids('《火影忍者》')).toEqual(['NR-01', 'NR-02', 'NR-03'])
+    expect(ids('popup')).toHaveLength(5)
+    // 只说“手办”就是都想看看；只有标点就是没说
+    expect(ids('手办')).toHaveLength(6)
+    expect(ids('！！')).toEqual([])
+  })
+
   it('没对上时找相近的，毫不相干的不硬凑', () => {
     const near = (q: string) => nearProducts(products, q).map((p) => p.id)
     expect(near('五条吾')).toEqual(['JJ-01'])

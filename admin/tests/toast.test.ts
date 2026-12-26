@@ -23,4 +23,11 @@ describe('带按钮的提示', () => {
     expect(toasts).toHaveLength(1)
     expect(second).toHaveBeenCalledOnce()
   })
+
+  it('同一件事有了新结果，旧的收掉；别的事不受影响', () => {
+    toast('降级开关没有改成', 'error', undefined, 'downgrade')
+    toast('切量比例没有改成', 'error', undefined, 'cut')
+    toast('降级开关已关闭', 'ok', undefined, 'downgrade')
+    expect(toasts.map((t) => t.text)).toEqual(['切量比例没有改成', '降级开关已关闭'])
+  })
 })

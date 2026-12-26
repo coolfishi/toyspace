@@ -86,6 +86,10 @@
             if (!localStorage.getItem(live ? 'toyspace.live.session' : 'toyspace.demo.session')) page = 'login'
           } catch (e) {}
         }
+        try {
+          // 上次“我的订单”有筛选按钮（见 orderFilterSeen.ts）：给它留出位置
+          if (page === 'orders' && localStorage.getItem('%VITE_APP_MODE%' === 'live' ? 'toyspace.live.orderFilter' : 'toyspace.demo.orderFilter')) document.querySelector('.boot-orders').classList.add('many')
+        } catch (e) {}
         document.querySelector('.boot').setAttribute('data-page', page)
         if (product && product[1] === 'JJ') document.querySelector('.boot-box').classList.add('jjk')
       })()

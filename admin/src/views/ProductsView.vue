@@ -8,13 +8,16 @@ import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
 import Badge from '@/components/Badge.vue'
 import { priceRefused, skuErrors, useFormCheck } from '@/formCheck'
+import { useFlash } from '@/flash'
+import { pullRow, useFormSync } from '@/formSync'
 import { keepDraft, takeDraft, useAutoDraft, useDrafts } from '@/formDraft'
+import { lastTrouble, saveTrouble } from '@/lastTrouble'
 import { useLoader } from '@/loader'
 import { usePhone, useTablet } from '@/media'
 import { onRow } from '@/rowClick'
 import { activityView, hasPrice, sellRank, troubleFirst, whyNoTeam } from '@/activityStatus'
 import { groupPrice, priceDoubt } from '@/price'
-import { editError, safeCreate, safeRemove } from '@/safeSave'
+import { safeCreate, safeEdit, safeRemove } from '@/safeSave'
 import { toast } from '@/toast'
 
 interface Sku {
@@ -47,7 +50,7 @@ const busy = ref(false)
 const formError = ref('')
 const form = reactive({ goodsId: '', goodsName: '', originalPrice: '', activityId: '' as string | number })
 
-const { errors: err, dirty, onChange, pass, markDirty } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
+const { errors: err, dirty, onChange, pass, markDirty, rebase } = useFormCheck(form, open, () => skuErrors(form, editing.value ? [] : rows.value.map((r) => r.goods_id)))
 
 /** 没填对的原价不拿去算，免得把 19.999 写成 ¥20.00，像是替人改好了 */
 const goodPrice = computed(() => (skuErrors(form).originalPrice ? NaN : Number(form.originalPrice)))
@@ -75,22 +78,14 @@ const doubt = computed(() => priceDoubt(next.value, was.value))
 const stops = computed(() => !!was.value?.sellable && !next.value.sellable)
 const moved = (a: number | null | undefined, b: number | null) => a !== null && a !== undefined && b !== a
 
-/** 刚存好的那一行亮一下，一眼找得到 */
-const savedId = ref('')
-let savedTimer: ReturnType<typeof setTimeout> | undefined
-function flash(id: string) {
-  savedId.value = id
-  clearTimeout(savedTimer)
-  savedTimer = setTimeout(() => (savedId.value = ''), 2400)
-}
-onBeforeUnmount(() => clearTimeout(savedTimer))
+const { savedId, flash } = useFlash()
 /** 存好后说清楚改成了多少 */
 function savedText() {
   const n = next.value
   const single = moved(was.value?.single, n.single) ? `原价 ${fmtMoney(was.value!.single)} 改为 ${fmtMoney(n.single)}` : ''
   const group = moved(was.value?.group, n.group) && n.group !== null ? `拼团价 ${fmtMoney(was.value!.group)} 改为 ${fmtMoney(n.group)}` : ''
-  const changes = [single, group].filter(Boolean).join('，')
-  return stops.value ? '商品已保存，买家现在买不了它' : changes ? `已保存：${changes.replace(/\.00/g, '')}` : '商品已保存'
+  const changes = [single, group].filter(Boolean).join('\n')
+  return stops.value ? '商品已保存，买家现在买不了它' : changes ? `已保存\n${changes.replace(/\.00/g, '')}` : '商品已保存'
 }
 
 /**
@@ -158,8 +153,10 @@ async function reload() {
 /** 买不了的、只能单独买的各几件，没有就不说 */
 const trouble = computed(() => {
   const count = (r: number) => rows.value.filter((s) => sellRank(activityOf(s), now.value) === r).length
-  return [count(0) && `${count(0)} 件买家买不了`, count(1) && `${count(1)} 件只能单独买`].filter(Boolean).join('，')
+  return [count(0) && `${count(0)} 件买家买不了`, count(1) && `${count(1)} 件只能单独买`].filter(Boolean).join('\n')
 })
+
+const troubleBefore = lastTrouble()
 
 const { loading, error, load } = useLoader(
   () => Promise.all([api<Sku[]>('/skus'), api<Activity[]>('/activities')]),
@@ -169,6 +166,7 @@ const { loading, error, load } = useLoader(
     // 刚改完的留在原位，不从手指底下挪走；下次打开或刷新再重排
     const at = new Map(stay ? rows.value.map((s, i) => [s.goods_id, i]) : [])
     rows.value = at.size ? [...d[0]].sort((a, b) => (at.get(a.goods_id) ?? -1) - (at.get(b.goods_id) ?? -1)) : troubleFirst(d[0], activityOf, now.value)
+    saveTrouble(trouble.value)
   },
   { cacheKey: () => 'products' },
 )
@@ -185,10 +183,22 @@ function create() {
   open.value = true
 }
 
+const skuForm = (s: Sku) => ({ goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: String(s.original_price), activityId: s.activity_id ?? '' })
+const { note: syncNote, check } = useFormSync<ReturnType<typeof skuForm>>(form, open, {
+  what: '件商品',
+  editing: () => !!editing.value,
+  latest: () => {
+    const s = rows.value.find((r) => r.goods_id === editing.value)
+    return s ? skuForm(s) : null
+  },
+  names: { goodsName: '名称', originalPrice: '原价', activityId: '活动' },
+  show: (k, v) => (k === 'originalPrice' ? fmtMoney(Number(v)) : k === 'activityId' ? (v ? `“${activities.value.find((a) => a.activity_id === v)?.activity_name ?? v}”` : '不绑活动') : `“${v}”`),
+  rebase,
+})
 function edit(s: Sku) {
   sent.value = 0
   editing.value = s.goods_id
-  Object.assign(form, { goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: String(s.original_price), activityId: s.activity_id ?? '' })
+  Object.assign(form, skuForm(s))
   formError.value = ''
   open.value = true
 }
@@ -198,17 +208,30 @@ onBeforeUnmount(() => (alive = false))
 const bodyOf = (s: Sku) => ({ goodsId: s.goods_id, goodsName: s.goods_name, originalPrice: Number(s.original_price), activityId: s.activity_id })
 type Body = ReturnType<typeof bodyOf>
 const sameSku = (a: Body, b: Body) => a.goodsName === b.goodsName && a.originalPrice === b.originalPrice && a.activityId === b.activityId
+/** 改一件商品；没等到结果就去列表里看有没有改成 */
+const putSku = (id: string, body: Body) =>
+  safeEdit(
+    () => api(`/skus/${encodeURIComponent(id)}`, { method: 'PUT', body }),
+    async () => {
+      const now = (await api<Sku[]>('/skus')).find((s) => s.goods_id === id)
+      return !!now && sameSku(bodyOf(now), { ...body, goodsName: body.goodsName.trim() })
+    },
+  )
 /** 撤销刚才的保存：先看它是不是还是刚存的样子，又被改过就不动 */
 async function undo(before: Body, saved: Body) {
+  const about = `sku${saved.goodsId}`
   try {
     const latest = (await api<Sku[]>('/skus')).find((s) => s.goods_id === saved.goodsId)
-    if (!latest || !sameSku(bodyOf(latest), saved)) toast('没有撤销：这件商品后来又改过，请打开看看', 'error')
+    // 上次没等到结果，其实已经改回去了
+    const back = !!latest && sameSku(bodyOf(latest), before)
+    if (!back && (!latest || !sameSku(bodyOf(latest), saved))) toast('没有撤销：这件商品后来又改过，请打开看看', 'error', undefined, about)
     else {
-      await api(`/skus/${encodeURIComponent(saved.goodsId)}`, { method: 'PUT', body: before })
-      toast(`已撤销，${before.goodsName}改回原来的样子`)
+      if (!back) await putSku(saved.goodsId, before)
+      toast(`已撤销，${before.goodsName}改回原来的样子`, 'ok', undefined, about)
     }
   } catch (e) {
-    toast(e instanceof AdminError && e.unsure ? '撤销没有等到结果，请核对列表里的价格' : `没有撤销成功：${editError(e)}`, 'error')
+    const unsure = e instanceof AdminError && e.unsure
+    toast(`${unsure ? '撤销' : '没有撤销成功'}：${(e as Error).message}`, 'error', { label: '再撤销', run: () => void undo(before, saved) }, about)
   }
   if (!alive) return
   await reload()
@@ -223,15 +246,19 @@ async function save(ev: Event) {
   sent.value = 1
   formError.value = ''
   try {
+    if (!(await check(() => pullRow(rows, () => api<Sku[]>('/skus'), (s) => s.goods_id === editing.value)))) {
+      sent.value = 0
+      return
+    }
     const id = form.goodsId.trim()
     const body = { ...form, originalPrice: Number(form.originalPrice), activityId: form.activityId === '' ? null : Number(form.activityId) }
-    if (editing.value) await api(`/skus/${encodeURIComponent(editing.value)}`, { method: 'PUT', body })
+    if (editing.value) await putSku(editing.value, body)
     else await newSku.run(form.goodsName, rows.value.map((s) => s.goods_id), () => api('/skus', { method: 'POST', body }))
     const old = editing.value && rows.value.find((s) => s.goods_id === editing.value)
     const before = old ? bodyOf(old) : null
     const saved = { ...body, goodsId: id, goodsName: form.goodsName.trim() }
     const action = before && !sameSku(before, saved) ? { label: '撤销', run: () => void undo(before, saved) } : undefined
-    if (editing.value) toast(savedText(), 'ok', action)
+    if (editing.value) toast(savedText(), 'ok', action, `sku${id}`)
     else toast(unlisted.has(form.goodsId.trim()) ? '商品已创建，商城里还看不到' : '商品已创建')
     open.value = false
     await reload()
@@ -239,7 +266,7 @@ async function save(ev: Event) {
   } catch (e) {
     if (!(e instanceof AdminError && e.unsure)) sent.value = 0
     keepDraft('sku', e, editing.value, form)
-    formError.value = priceRefused(Number(form.originalPrice), editing.value ? editError(e) : (e as Error).message)
+    formError.value = priceRefused(Number(form.originalPrice), (e as Error).message)
   } finally {
     busy.value = false
   }
@@ -291,6 +318,8 @@ useDrafts(load, () => {
   </div>
 
   <p v-if="trouble && !error" class="trouble" role="status"><b>{{ trouble }}</b><span>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</span></p>
+  <!-- span 里再套一层，灰条才跟着每行字走 -->
+  <p v-else-if="troubleBefore && loading && !rows.length" class="trouble wait" aria-hidden="true"><b>{{ troubleBefore }}</b><span><i>绑上“生效中”的活动，或者给活动延期，就能照常拼团。</i></span></p>
 
   <Loading v-if="loading && !rows.length" pic />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
@@ -305,9 +334,9 @@ useDrafts(load, () => {
       <li v-for="s in rows" :key="s.goods_id">
         <button type="button" class="feed-row with-thumb" :class="{ saved: savedId === s.goods_id }" aria-haspopup="dialog" @click="edit(s)">
           <GoodsThumb :id="s.goods_id" @art="onArt" />
-          <strong class="feed-title">{{ s.goods_name }}</strong>
+          <strong class="feed-title clip2">{{ s.goods_name }}</strong>
           <b class="feed-end num">{{ fmtMoney(s.original_price) }}</b>
-          <span class="feed-sub" :class="{ blocked: !s.activity_id }">{{ s.activity_id ? s.activity_name : blocked(s) }}</span>
+          <span class="feed-sub" :class="s.activity_id ? 'clip2' : 'blocked'">{{ s.activity_id ? s.activity_name : blocked(s) }}</span>
           <Badge v-if="s.activity_id && blocked(s)" class="feed-state" :tone="activityView(activityOf(s)!, now).tone" :label="activityView(activityOf(s)!, now).label" />
           <span v-if="teamPrice(s) !== null" class="feed-state team-price">拼团 {{ fmtMoney(teamPrice(s)) }}</span>
           <span class="feed-meta num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">商城里看不到</span><span v-else-if="s.activity_id && blocked(s).includes('，')" class="blocked">{{ blocked(s).split('，')[1] }}</span><span v-else>更新 {{ fmtShortTime(s.update_time) }}</span></span>
@@ -331,7 +360,7 @@ useDrafts(load, () => {
         <tr v-for="s in rows" :key="s.goods_id" class="go" :class="{ saved: savedId === s.goods_id }" @click="onRow($event, () => edit(s))">
           <td class="with-pic">
             <GoodsThumb :id="s.goods_id" @art="onArt" />
-            <b>{{ s.goods_name }}</b>
+            <b class="clip2" :title="s.goods_name">{{ s.goods_name }}</b>
             <small class="num">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></small>
           </td>
           <td class="num"><b>{{ fmtMoney(s.original_price) }}</b></td>
@@ -368,7 +397,7 @@ useDrafts(load, () => {
       <tbody>
         <tr v-for="s in rows" :key="s.goods_id" :class="{ saved: savedId === s.goods_id }">
           <td class="goods">
-            <GoodsThumb :id="s.goods_id" @art="onArt" /><span class="goods-name">{{ s.goods_name }} <span class="muted num sub">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></span></span>
+            <GoodsThumb :id="s.goods_id" @art="onArt" /><span class="goods-name"><span class="clip2" :title="s.goods_name">{{ s.goods_name }}</span> <span class="muted num sub">{{ s.goods_id }}<span v-if="unlisted.has(s.goods_id)" class="blocked">，商城里看不到</span></span></span>
           </td>
           <td class="num">{{ fmtMoney(s.original_price) }}</td>
           <td class="long">
@@ -435,6 +464,7 @@ useDrafts(load, () => {
           <span v-if="preview.note" class="muted">（{{ preview.note }}）</span>
         </p>
       </div>
+      <p v-if="syncNote" class="sync-line" role="alert">{{ syncNote }}</p>
       <p v-if="formError" class="error-line" role="alert">{{ formError }}</p>
     </form>
     <template #actions="{ close }">
@@ -482,18 +512,6 @@ useDrafts(load, () => {
 .cost {
   display: inline-block;
 }
-/* 刚存好的那一行亮一下再褪掉；操作那一格自己有底色，单独来 */
-.saved,
-.saved.saved > td:last-child {
-  animation: saved 2.4s ease-out;
-}
-@keyframes saved {
-  0%,
-  45% {
-    background-color: var(--flash);
-    background-image: none;
-  }
-}
 .trouble {
   display: flex;
   flex-wrap: wrap;
@@ -505,10 +523,29 @@ useDrafts(load, () => {
   color: var(--warn);
   font-size: 0.875rem;
 }
+/* 占位：字在，只是看不见 */
+.trouble.wait {
+  background: var(--panel);
+  color: transparent;
+  user-select: none;
+}
+.trouble.wait b,
+.trouble.wait i {
+  font-style: normal;
+  opacity: 0.6;
+  border-radius: 6px;
+  background: var(--plinth);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 .team-price.team-price {
   color: var(--violet);
   font-size: 0.8125rem;
   font-weight: 700;
+}
+/* 活动名折成两行时，拼团价对着第一行，和上面的原价挨着 */
+.feed-state.team-price {
+  align-self: start;
 }
 /* 文字自己换行，按钮留在右边；字号调大放不下时按钮才换行 */
 .intro {

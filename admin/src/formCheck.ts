@@ -171,5 +171,10 @@ export function useFormCheck<F extends object>(form: F, open: Ref<boolean>, chec
   /** 恢复出来的草稿本来就没保存 */
   const markDirty = () => (start.value = '')
 
-  return { errors, dirty, onChange, pass, markDirty }
+  /** 别人刚改过：“没改过”的样子换成最新的 */
+  const rebase = (latest: F) => {
+    if (start.value) start.value = JSON.stringify({ ...JSON.parse(start.value), ...latest })
+  }
+
+  return { errors, dirty, onChange, pass, markDirty, rebase }
 }

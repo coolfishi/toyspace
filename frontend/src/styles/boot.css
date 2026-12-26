@@ -218,14 +218,14 @@
 
 .boot-info i {
   width: 42%;
-  height: 104px;
+  height: clamp(3.25rem, 6vw, 5rem);
   margin-top: 41px;
 }
 
 .boot-info i + i {
   width: 76%;
   height: 24px;
-  margin-top: 16px;
+  margin-top: 13px;
 }
 
 .boot-info i + i + i {
@@ -292,6 +292,11 @@
   box-shadow: var(--shadow-box);
 }
 
+/* 有筛选按钮的：按钮加下面的间距 */
+.boot-orders.many h1 {
+  padding-bottom: calc(max(40px, 2.5rem) + 16px);
+}
+
 /* 大屏右边留给货架，和 OrdersView 一致 */
 @media (min-width: 75em) {
   .boot-orders {
@@ -332,6 +337,16 @@
   }
 }
 
+/* 宽一些的竖屏：盒子大，中间那张抬得更高，留够空别顶到上面的按钮 */
+@media (min-width: 500px) and (max-width: 53.75em) and (orientation: portrait) {
+  .boot-shelf {
+    margin-top: 64px;
+  }
+  .boot-shelf i {
+    padding-bottom: calc(115% + 114px);
+  }
+}
+
 /* 平板竖屏：标题排成一行，手办留在第一屏 */
 @media (min-width: 600px) and (max-width: 53.75em) and (orientation: portrait) {
   .boot-copy h1 {
@@ -342,6 +357,9 @@
   .boot-copy p {
     margin-top: 18px;
     font-size: var(--t-lg);
+    /* 只在标点处换行，不把“拼一团”拆开 */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -428,6 +446,31 @@
   }
 }
 
+/* 正式模式手机版：下面是二维码、状态和三个步骤 */
+@media (max-width: 47.5em) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 418px;
+  }
+}
+@media (max-width: 47.5em) and (max-height: 640px) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 374px;
+  }
+}
+
+/* 最窄的手机：步骤和说明多折三行 */
+@media (max-width: 21em) and (max-height: 640px) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 446px;
+  }
+}
+/* 展开的折叠屏：二维码在左、步骤在右 */
+@media (min-width: 40em) and (max-width: 47.5em) and (orientation: portrait) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 250px;
+  }
+}
+
 @media (max-width: 47.5em) and (max-height: 720px), (min-width: 32.5em) and (max-width: 47.5em) {
   .boot-card > i {
     aspect-ratio: 16 / 6;
@@ -446,7 +489,7 @@
   }
 }
 
-@media (max-width: 45em) and (orientation: portrait), (max-width: 560px) {
+@media (max-width: 39.9375em) and (orientation: portrait), (max-width: 560px) {
   .boot-top {
     grid-template-columns: minmax(0, 1fr);
     gap: 18px;
@@ -467,7 +510,8 @@
     padding: 0 10px 10px;
   }
   .boot-box i {
-    height: clamp(240px, min(96vw, 47vh), 620px);
+    height: clamp(240px, min(92vw, 45vh), 620px);
+    height: clamp(240px, min(92vw, 45svh), 620px);
     min-height: 0;
     margin-top: 53px;
     margin-left: 0;
@@ -476,11 +520,70 @@
     height: 52px;
     margin-top: 0;
   }
+  .boot-info i + i + i {
+    height: 157px;
+  }
+}
+
+@media (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
+  .boot-box i {
+    height: auto;
+    aspect-ratio: 3 / 4.6;
+  }
+  /* 座位排在价格下面 */
+  .boot-info i + i + i {
+    height: 212px;
+  }
+}
+
+/* 窄手机介绍也折两行，最窄的座位排在价格下面 */
+@media (max-width: 370px) {
+  .boot-info i + i {
+    height: 56px;
+  }
+}
+@media (max-width: 360px) {
+  .boot-info i + i + i {
+    height: 212px;
+  }
+}
+
+/* 右栏窄，介绍折成两行 */
+@media (min-width: 40em) and (max-width: 55em) and (orientation: portrait) {
+  .boot-info i + i {
+    height: 56px;
+  }
+}
+@media (min-width: 45.0625em) and (max-width: 55em) and (orientation: portrait) {
+  .boot-info i + i + i {
+    height: 156px;
+  }
 }
 
 @media (max-width: 30em) and (max-height: 640px) and (orientation: portrait) {
   .boot-box i {
     height: clamp(190px, 35vh, 230px);
+    height: clamp(190px, 35svh, 230px);
+  }
+}
+
+/* 笔记本放大网页后窗口很矮，和商品页一样收紧 */
+@media (min-width: 45.0625em) and (min-height: 501px) and (max-height: 600px) and (orientation: landscape) {
+  .boot-product {
+    padding-top: 14px;
+  }
+  .boot-crumbs {
+    margin-bottom: 12px;
+  }
+  .boot-info i:first-child {
+    margin-top: 35px;
+  }
+  .boot-info i + i {
+    margin-top: 9px;
+  }
+  .boot-info i + i + i {
+    height: 160px;
+    margin-top: 18px;
   }
 }
 
@@ -515,6 +618,9 @@
   }
   .boot-orders h1 {
     margin-bottom: 18px;
+  }
+  .boot-orders.many h1 {
+    padding-bottom: calc(max(44px, 2.75rem) + 16px);
   }
   .boot-orders i {
     height: 155px;
@@ -560,6 +666,7 @@
   }
   .boot-box i {
     height: clamp(220px, calc(100vh - 150px), 340px);
+    height: clamp(220px, calc(100svh - 150px), 340px);
   }
   .boot-login {
     padding-top: 12px;
@@ -626,10 +733,21 @@
   }
 }
 
-/* 正式模式电脑版：下面是二维码和一行说明，比演示账号高 */
+/* 正式模式电脑版：下面是二维码、状态和步骤，比演示账号高 */
 @media (min-width: 47.5625em) and (min-height: 501px) {
   .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
-    height: 300px;
+    height: 461px;
+  }
+}
+/* 平板上步骤的字多折一两行 */
+@media (min-width: 47.5625em) and (min-height: 501px) and (pointer: coarse) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 462px;
+  }
+}
+@media (min-width: 47.5625em) and (max-width: 56em) and (min-height: 501px) and (pointer: coarse) {
+  .boot-mode[data-mode='live'] ~ .boot-login .boot-panel i {
+    height: 485px;
   }
 }
 

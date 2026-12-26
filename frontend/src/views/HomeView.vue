@@ -14,9 +14,10 @@ import { usePolling } from '@/composables/usePolling'
 import { categories, filterProducts, findProduct, nearProducts, products } from '@/data/products'
 import { api, errorMessage } from '@/services'
 import { useSessionStore } from '@/stores/session'
-import { joinedTeams, knownOrders, markMine, recentOrders, unpaidOf, waitingOf, within } from '@/utils/myTeams'
+import { joinedTeams, knownOrders, lapsedOf, markMine, recentOrders, unpaidOf, waitingOf, within } from '@/utils/myTeams'
 import { appConfig } from '@/config/env'
 import { recall, remember } from '@/utils/pageCache'
+import { focusChip } from '@/utils/focusBack'
 import { payDeadline } from '@/utils/payDeadline'
 import { fillSlots, pickTeams, rankTeams } from '@/utils/teamList'
 import type { ActiveTeam, CategoryId, Order } from '@/types'
@@ -50,17 +51,17 @@ watch([query, category], async ([q, c]) => {
     state: { filtering: true },
   })
   writing -= 1
+  // 写成了两边本来就一样；还没写完就点了“首页”会被取消，跟回地址，不然地址是首页、货架还筛着
+  followRoute(route.query)
 })
 
 // 从导航点“首页”、又返回等途径换了地址：筛选跟着地址走
-watch(
-  () => route.query,
-  (q) => {
-    if (route.name !== 'home' || writing) return
-    if (textOf(q) !== query.value.trim()) query.value = textOf(q)
-    category.value = categoryOf(q)
-  },
-)
+function followRoute(q: LocationQuery) {
+  if (route.name !== 'home' || writing) return
+  if (textOf(q) !== query.value.trim()) query.value = textOf(q)
+  category.value = categoryOf(q)
+}
+watch(() => route.query, followRoute)
 
 /** 搜的词在别的分类里有几件：这个分类没有时提示去看 */
 const elsewhere = computed(() => (query.value.trim() && category.value !== 'all' ? countOf('all') : 0))
@@ -68,6 +69,9 @@ const elsewhere = computed(() => (query.value.trim() && category.value !== 'all'
 /** 哪儿都没有：可能打错了，或把两件的词混在一起，摆出相近的 */
 const near = computed(() => (results.value.length || elsewhere.value ? [] : nearProducts(products, query.value)))
 const shown = computed(() => (results.value.length ? results.value : near.value))
+
+/** 搜了没有的作品：说清店里有什么，不让人一个个词去试 */
+const worksOnShelf = categories.map((c) => `《${c.name}》`).join('和')
 
 const searchInput = ref<HTMLInputElement | null>(null)
 /** 打字时结果在屏幕外（手机键盘占掉半屏）就把搜索框提到顶栏下面，边打边看得到结果 */
@@ -86,6 +90,12 @@ async function showResults() {
 watch(query, () => {
   if (document.activeElement === searchInput.value) showResults()
 })
+/** 有的手机弹出键盘会压矮页面，上面的内容跟着变矮，搜索框会滑到顶栏底下 */
+function keepSearch() {
+  if (query.value && document.activeElement === searchInput.value && window.matchMedia?.('(pointer: coarse)').matches) showResults()
+}
+onMounted(() => window.addEventListener('resize', keepSearch))
+onBeforeUnmount(() => window.removeEventListener('resize', keepSearch))
 /** 回车：手机上收起键盘看结果 */
 function onEnter(e: KeyboardEvent) {
   if (e.isComposing) return
@@ -101,7 +111,11 @@ const filtered = computed(() => shown.value.length < products.length)
 
 function clearFilters() {
   query.value = ''
+  showAll()
+}
+function showAll() {
   category.value = 'all'
+  void focusChip()
 }
 
 // 从商品页返回时先显示刚才的拼团，再悄悄换新
@@ -148,6 +162,8 @@ const myOrders = ref<Order[]>(knownOrders(session.user))
 const unpaidTeams = computed(
   () => new Map(unpaidOf(myOrders.value, appConfig.payTimeoutMinutes, now.value).map((o) => [o.team?.teamId, payDeadline(o, appConfig.payTimeoutMinutes, now.value)!.minutes])),
 )
+/** 没赶上付款、还没关掉的：不叫人喊朋友，去订单里看 */
+const lapsed = computed(() => lapsedOf(myOrders.value, appConfig.payTimeoutMinutes, now.value))
 /** 自己等着的团，放在主视觉里：没付款的最急，其次是最快到期的 */
 const heroTeams = computed(() => {
   const known = (o: Order) => !!o.team && !!findProduct(o.productId ?? '')
@@ -268,6 +284,14 @@ function refreshTeams(): Promise<void> {
 // 这一段在屏幕里时每半分钟更新一次人数；滑走或切到后台就不查
 const TEAMS_EVERY_MS = 30_000
 const teamsSection = ref<HTMLElement | null>(null)
+// 点进商品页：先看到是哪件、多少钱，选的团在底部黄条里或同一屏内。横屏手机、矮屏电脑上两样都没有，直接落到拼团列表
+const roomy = window.matchMedia?.('(min-height: 780px), (max-width: 45em) and (min-height: 501px)')
+const teamHash = ref('')
+const setTeamHash = () => (teamHash.value = roomy && !roomy.matches ? '#teams' : '')
+setTeamHash()
+window.addEventListener('resize', setTeamHash)
+onBeforeUnmount(() => window.removeEventListener('resize', setTeamHash))
+
 const teamsWatcher = usePolling(async () => {
   if (!document.hidden && Date.now() - freshAt >= TEAMS_EVERY_MS / 2) await refreshTeams()
   return false
@@ -390,9 +414,9 @@ watch(
     <EmptyPanel
       v-else
       title="没有找到这款手办"
-      :detail="elsewhere ? `这个分类里没有“${query.trim()}”，全部手办里有 ${elsewhere} 件。` : `没有和“${query.trim()}”对得上的，换个关键词试试。`"
+      :detail="elsewhere ? `这个分类里没有“${query.trim()}”，全部手办里有 ${elsewhere} 件。` : `没有和“${query.trim()}”对得上的。现在只有${worksOnShelf}的手办。`"
     >
-      <button v-if="elsewhere" type="button" class="btn btn-primary" @click="category = 'all'">看这 {{ elsewhere }} 件</button>
+      <button v-if="elsewhere" type="button" class="btn btn-primary" @click="showAll">看这 {{ elsewhere }} 件</button>
       <button v-else type="button" class="btn btn-primary" @click="clearFilters">看全部手办</button>
     </EmptyPanel>
   </section>
@@ -431,14 +455,14 @@ watch(
       <ul class="team-strip" :style="{ '--per': teamsPerRow }">
         <li v-for="t in shownTeams" :key="t.teamId">
           <RouterLink
-            :to="unpaidTeams.has(t.teamId) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: '#teams' }"
+            :to="unpaidTeams.has(t.teamId) || (t.isMine && lapsed.has(t.teamId)) ? '/orders' : { path: `/products/${t.productId}`, query: { pick: t.teamId }, hash: teamHash }"
             class="team-card"
             :data-team="t.teamId"
             :class="findProduct(t.productId)?.category"
           >
             <span class="team-art"><img :src="findProduct(t.productId)?.images[0].src" :style="{ backgroundImage: findProduct(t.productId)?.images[0].preview }" alt="" width="96" height="96" loading="lazy" /></span>
             <span class="team-body">
-              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">{{ unpaidTeams.has(t.teamId) ? '待付款' : '我的团' }}</span></span>
+              <span class="team-name">{{ characterName(findProduct(t.productId)!) }}<span v-if="t.isMine" class="own">{{ unpaidTeams.has(t.teamId) ? '待付款' : lapsed.has(t.teamId) ? '付款超时' : '我的团' }}</span></span>
               <span class="team-meta">
                 <!-- 十人以上的大团只写还差几人 -->
                 <span v-if="t.targetCount <= 10" class="seats" :class="{ many: t.targetCount > 4, lots: t.targetCount > 6 }" aria-hidden="true">
@@ -452,7 +476,7 @@ watch(
             </span>
             <span class="team-go">
               <span v-if="t.payPrice" class="team-price" :class="{ long: formatPrice(t.payPrice).length > 5 }"><span class="visually-hidden">拼团价</span><b class="num">¥{{ formatPrice(t.payPrice) }}</b></span>
-              <span class="go">{{ unpaidTeams.has(t.teamId) ? '去付款' : t.isMine ? '去邀请' : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
+              <span class="go">{{ unpaidTeams.has(t.teamId) ? '去付款' : t.isMine ? (lapsed.has(t.teamId) ? '看订单' : '去邀请') : '去参团' }}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></span>
             </span>
           </RouterLink>
         </li>
@@ -721,6 +745,8 @@ h2 {
 .search input:focus {
   border-color: var(--ink);
   outline: none;
+  /* 旁边的筛选按钮一直是深边框，光换边框颜色分不出来 */
+  box-shadow: 0 0 0 3px var(--sticker);
 }
 
 .chips {
@@ -843,8 +869,9 @@ h2 {
   transform: translateY(14px);
 }
 
+/* 要走的立刻让位：虚线盒子在手机上另有 display，得压过它，不然页面会先长高再缩回来 */
 .sort-leave-active {
-  display: none;
+  display: none !important;
 }
 
 /* 正在拼团：整条墨蓝色带 */
@@ -1279,6 +1306,13 @@ h2 {
   }
 }
 
+/* 宽一些的竖屏：盒子大，中间那张抬得更高，留够空别顶到上面的按钮 */
+@media (min-width: 500px) and (max-width: 53.75em) and (orientation: portrait) {
+  .hero-shelf {
+    margin-top: 64px;
+  }
+}
+
 /* 平板竖屏：标题排成一行，手办留在第一屏 */
 @media (min-width: 600px) and (max-width: 53.75em) and (orientation: portrait) {
   .hero-copy h1 {
@@ -1289,6 +1323,9 @@ h2 {
   .hero-copy p {
     margin-top: 18px;
     font-size: var(--t-lg);
+    /* 只在标点处换行，不把“拼一团”拆开 */
+    word-break: keep-all;
+    overflow-wrap: anywhere;
   }
 }
 

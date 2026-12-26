@@ -43,17 +43,23 @@ onBeforeUnmount(unfit)
 
 const asking = ref(false)
 const stay = ref<HTMLButtonElement | null>(null)
+/** 问要不要放弃之前正在填的那一格 */
+let field: HTMLElement | null = null
 async function close() {
   if (props.busy) return
   if (!props.dirty) return emit('close')
   if (asking.value) return keepEditing()
+  const active = document.activeElement
+  field = active instanceof HTMLElement && active.matches('input, select, textarea') && panel.value?.contains(active) ? active : null
   asking.value = true
   await nextTick()
   stay.value?.focus({ preventScroll: true })
 }
 function keepEditing() {
   asking.value = false
-  panel.value?.focus({ preventScroll: true })
+  // 接着填刚才那一格；触屏上不替人弹键盘
+  const back = field?.isConnected && !window.matchMedia('(pointer: coarse)').matches ? field : panel.value
+  back?.focus({ preventScroll: true })
 }
 useBackClose(() => props.open, close)
 
@@ -104,11 +110,12 @@ watch(
   },
 )
 
-// 出错原因写在表单末尾，表单长时可能在滚动区外；一出现就滚到看得见的地方
+// 出错原因、别人刚改过的提醒写在表单末尾，表单长时可能在滚动区外；一出现就滚到看得见的地方
 let shownError = ''
 onUpdated(() => {
-  const line = panel.value?.querySelector<HTMLElement>('.error-line')
-  const text = line?.textContent ?? ''
+  const lines = [...(panel.value?.querySelectorAll<HTMLElement>('.error-line, .sync-line') ?? [])]
+  const line = lines[lines.length - 1]
+  const text = lines.map((l) => l.textContent).join('')
   if (text && text !== shownError) line?.scrollIntoView?.({ block: 'nearest' })
   shownError = text
 })
@@ -231,6 +238,11 @@ onUpdated(() => {
   padding: 14px 22px 20px;
   border-top: 1px solid var(--line);
   background: var(--panel);
+}
+/* 按“转圈 + 正在保存”留好宽度：点下去时旁边的“取消”不跟着挪 */
+.foot :deep(.btn-primary),
+.foot :deep(.btn-danger:not(.aside)) {
+  min-width: 6.75rem;
 }
 .ask {
   flex-wrap: wrap;

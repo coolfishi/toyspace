@@ -1,8 +1,9 @@
 import { reactive, ref } from 'vue'
 import { api, type Page } from './api'
+import { holdsBuyers, type SwitchItem } from './switches'
 
-/** 导航上的待办数：退款处理中的订单、发送失败的通知。哪一页查到新数都写到这里 */
-export const navTodo = reactive({ refunds: 0, notifies: 0 })
+/** 导航上的待办：退款处理中的订单、发送失败的通知，还有开关正挡着买家（临时开了忘记关）。哪一页查到新的都写到这里 */
+export const navTodo = reactive({ refunds: 0, notifies: 0, held: false })
 
 const countOf = async (path: string, status: string) =>
   (await api<Page<unknown>>(`${path}?${new URLSearchParams({ page: '1', pageSize: '1', status })}`)).total
@@ -17,16 +18,20 @@ let checkedAt = 0
 export async function refreshNavTodo(minGap = 120_000) {
   if (document.hidden || Date.now() - checkedAt < minGap) return
   checkedAt = Date.now()
-  await Promise.all(
-    [
+  await Promise.all([
+    ...[
       ['/orders', 'WAIT_REFUND'],
       ['/notify-tasks', '3'],
     ].map(([path, status]) => countOf(path, status).then((n) => share(path, status, n)).catch(() => undefined)),
-  )
+    api<SwitchItem[]>('/dcc')
+      .then((list) => void (navTodo.held = holdsBuyers(list)))
+      .catch(() => undefined),
+  ])
 }
 
-/** 概览接口里已经有这两个数，直接用，不再另查 */
-export function setNavTodo(refunds: number, notifies: number) {
+/** 概览接口里已经有这几样，直接用，不再另查 */
+export function setNavTodo(refunds: number, notifies: number, dcc: SwitchItem[]) {
+  navTodo.held = holdsBuyers(dcc)
   navTodo.refunds = refunds
   navTodo.notifies = notifies
   checkedAt = Date.now()
@@ -35,6 +40,7 @@ export function setNavTodo(refunds: number, notifies: number) {
 /** 退出登录后不留上一个人看到的数 */
 export function clearNavTodo() {
   navTodo.refunds = navTodo.notifies = 0
+  navTodo.held = false
   checkedAt = 0
 }
 

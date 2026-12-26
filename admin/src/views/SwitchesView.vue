@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, type RouteLocationNormalized } from 'vue-router'
 import { AdminError, api } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import AdminModal from '@/components/AdminModal.vue'
+import { glance } from '@/formSync'
 import { useLoader } from '@/loader'
-import { buyerImpact, confirmFor, doneText, guardOff, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
+import { buyerImpact, confirmFor, doneText, guardOff, mergeChannels, holdsBuyers, notApplied, notAppliedText, parseChannels, type Ask } from '@/switches'
 import { toast } from '@/toast'
+import { navTodo } from '@/todoCounts'
 
 interface Item {
   key: string
@@ -62,8 +64,24 @@ const onUnload = (e: BeforeUnloadEvent) => {
 window.addEventListener('beforeunload', onUnload)
 onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload))
 
+/** 填到一半别人改了同一项：说清楚，保存时先停一次 */
+const theirs = ref<Record<string, string>>({})
+// 存好或还原了，这句就过去了
+watch(unsaved, (left) => {
+  for (const key of Object.keys(theirs.value)) if (!left.some((i) => i.key === key)) delete theirs.value[key]
+})
+function meet(item: Item, latest: string) {
+  if (!dirty(item) || latest === (item.value ?? '')) return
+  if (item.kind === 'text') {
+    const both = mergeChannels(item.value ?? '', drafts.value[item.key], latest)
+    drafts.value[item.key] = both
+    theirs.value[item.key] = both === latest ? '' : '刚刚有人改过名单，已经和你填的合在一起。'
+  } else theirs.value[item.key] = '刚刚有人改过。'
+}
+
 /** 换上新读到的值；还没保存的输入留着 */
 function take(list: Item[]) {
+  for (const i of items.value) meet(i, list.find((x) => x.key === i.key)?.value ?? '')
   const kept = items.value.filter(dirty).map((i) => [i.key, drafts.value[i.key]])
   items.value = list
   drafts.value = { ...Object.fromEntries(list.map((i) => [i.key, i.value ?? ''])), ...Object.fromEntries(kept) }
@@ -100,7 +118,7 @@ function recheck(turn = 0) {
     checking.value = {}
     if (!list) return toast('改动已保存，但没能核对是否生效，请刷新看看', 'error')
     take(list)
-    for (const i of list.filter((x) => late.includes(x.key))) toast(notAppliedText(i), 'error')
+    for (const i of list.filter((x) => late.includes(x.key))) toast(notAppliedText(i), 'error', undefined, i.key)
   }, CHECK_AFTER[turn])
 }
 onBeforeUnmount(() => clearTimeout(timer))
@@ -108,7 +126,40 @@ onBeforeUnmount(() => clearTimeout(timer))
 const impact = (item: Item) => buyerImpact(item, item.value, own.value)
 /** 影响买家的排前面，写在那一行里，也汇总到最上面 */
 const impacts = computed(() => items.value.filter(impact))
+// 导航上的标记跟着这一页走，关回来马上就没了
+watch(
+  () => (items.value.length ? holdsBuyers(items.value) : undefined),
+  (held) => {
+    if (held !== undefined) navTodo.held = held
+  },
+)
 const notes = computed(() => items.value.filter((i) => !impact(i) && guardOff(i)))
+
+/** 正在核对最新值的那一项 */
+const looking = ref('')
+/** 保存前看一眼有没有人刚改过；改过就换上最新的，先停下让人看 */
+async function submit(item: Item) {
+  if (looking.value) return
+  // 自己刚存的还在下发，这时读到旧值不算别人改的
+  if (!(item.key in checking.value) && !verifying.has(item.key)) {
+    looking.value = item.key
+    const list = await glance(() => api<Item[]>('/dcc')).catch(() => undefined)
+    looking.value = ''
+    // 登录失效，已经去登录页了
+    if (list === undefined) return
+    const now = list?.find((i) => i.key === item.key)
+    if (now && (now.value ?? '') !== (item.value ?? '')) {
+      meet(item, now.value ?? '')
+      settleOne(now)
+      if (!dirty(item)) toast(`${item.label}已经是 ${shown(item, item.value)}，有人刚改过`, 'ok', undefined, item.key)
+      void keepFocus(item.key)
+      await nextTick()
+      // 小屏上这句可能在底部标签栏后面
+      return document.querySelector(`#sw-${item.key} .unsaved`)?.scrollIntoView({ block: 'nearest' })
+    }
+  }
+  request(item, drafts.value[item.key])
+}
 
 /** 会影响买家的改动先确认；黑名单先整理成英文逗号 */
 function request(item: Item, raw: string) {
@@ -119,13 +170,59 @@ function request(item: Item, raw: string) {
   else apply(item, value)
 }
 
+/** 没等到结果的，隔一会儿自己去看有没有生效，不用操作的人刷新页面猜。改动影响所有买家，不能停在“可能” */
+const VERIFY_AFTER = [1200, 2500, 4000]
+/** 每个开关各核对各的：核对着这个去改那个，互不打断 */
+const verifying = new Map<string, symbol>()
+onBeforeUnmount(() => verifying.clear())
+/** 只换这一项：别的可能正在保存或核对 */
+function settleOne(now: Item) {
+  const item = items.value.find((i) => i.key === now.key)
+  if (item) item.value = now.value
+}
+async function verify(key: string, value: string) {
+  const mine = Symbol()
+  verifying.set(key, mine)
+  // 弹窗开着就写在弹窗里，离按钮近；已经关掉的用提示条
+  const say = (text: string) => {
+    if (pending.value?.item.key === key) failed.value = text
+    else toast(text, 'error', undefined, key)
+  }
+  const nameOf = () => items.value.find((i) => i.key === key)?.label ?? ''
+  say(`${nameOf()}：没有等到服务器的结果，正在核对有没有生效`)
+  let list: Item[] | undefined
+  for (const ms of VERIFY_AFTER) {
+    await new Promise((done) => setTimeout(done, ms))
+    // 离开了页面，或者又点了一次：以后来的为准
+    if (verifying.get(key) !== mine) return
+    list = await api<Item[]>('/dcc').catch(() => undefined)
+    if (verifying.get(key) !== mine) return
+    const now = list?.find((i) => i.key === key)
+    if (now?.value === value) {
+      settleOne(now)
+      drafts.value[key] = value
+      verifying.delete(key)
+      if (pending.value?.item.key === key) pending.value = null
+      toast(doneText(now, value), 'ok', undefined, key)
+      return void keepFocus(key)
+    }
+  }
+  verifying.delete(key)
+  const now = list?.find((i) => i.key === key)
+  if (now) {
+    settleOne(now)
+    say(notAppliedText(now))
+  } else say(`${nameOf()}：还是连不上，可能已经生效。网络好了再刷新看看`)
+}
+
 async function apply(item: Item, value: string) {
   if (saving.value === item.key) return
+  verifying.delete(item.key)
   saving.value = item.key
   failed.value = ''
   try {
     await api(`/dcc/${item.key}`, { method: 'PUT', body: { value } })
-    toast(doneText(item, value))
+    toast(doneText(item, value), 'ok', undefined, item.key)
     pending.value = null
     // 配置通过消息下发，先显示新值，稍等再核对
     item.value = value
@@ -136,13 +233,25 @@ async function apply(item: Item, value: string) {
     const why = e instanceof Error ? e.message : '更新失败'
     // 弹窗开着就写在弹窗里，离按钮近，可以直接重试
     const unsure = e instanceof AdminError && e.unsure
-    if (pending.value) failed.value = unsure ? why : `没有改成：${why}`
-    else toast(unsure ? `${item.label}：${why}` : `${item.label}没有改成：${why}`, 'error')
+    if (unsure) void verify(item.key, value)
+    else if (pending.value) failed.value = `没有改成：${why}`
+    else toast(`${item.label}没有改成：${why}`, 'error', undefined, item.key)
   } finally {
     saving.value = null
+    void keepFocus(item.key)
     // 这次没存成，前一项的核对被打断过，接着核对
     if (Object.keys(checking.value).length) recheck()
   }
+}
+
+/** 存好后“保存”变灰，焦点会掉回页首：留在这一行，接着按 Tab 就是它的控件。不直接进输入框，免得手机弹出键盘 */
+async function keepFocus(key: string) {
+  await nextTick()
+  // 确认弹窗关上时先由它还焦点，还不回去（按钮已变灰）再接手
+  await new Promise((done) => setTimeout(done, 60))
+  const at = document.activeElement
+  if ((at && at !== document.body) || document.querySelector('[role=dialog]')) return
+  document.getElementById(`sw-${key}`)?.focus({ preventScroll: true })
 }
 
 /** 后台给的说明偏技术，这里按对买家的影响写 */
@@ -196,7 +305,7 @@ onMounted(() => {
     <span v-for="i in notes" :key="i.key">{{ i.label }}已关：{{ guardOff(i) }}</span>
   </p>
   <ul class="list">
-    <li v-for="item in items" :key="item.key" :class="{ hot: impact(item), plain: item.kind === 'switch' }">
+    <li v-for="item in items" :id="`sw-${item.key}`" :key="item.key" tabindex="-1" :class="{ hot: impact(item), plain: item.kind === 'switch' }">
       <div class="text">
         <p class="name">{{ item.label }} <code>{{ item.key }}</code></p>
         <p class="muted">{{ hint(item) }}</p>
@@ -211,13 +320,13 @@ onMounted(() => {
             class="switch"
             :aria-checked="item.value === item.on"
             :aria-label="item.label"
-            :disabled="saving === item.key"
-            @click="request(item, item.value === item.on ? item.off! : item.on!)"
+            :aria-disabled="saving === item.key || undefined"
+            @click="saving !== item.key && request(item, item.value === item.on ? item.off! : item.on!)"
           >
             <span class="knob" />
           </button>
         </template>
-        <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="request(item, drafts[item.key])">
+        <form v-else class="inline" :class="{ ranged: item.kind === 'range' }" @submit.prevent="submit(item)">
           <template v-if="item.kind === 'range'">
             <button type="button" class="nudge" aria-label="减 1%" :disabled="Number(drafts[item.key] || 0) <= 0" @click="nudge(item, -1)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
@@ -244,9 +353,10 @@ onMounted(() => {
           <div v-if="item.kind === 'range'" class="presets" role="group" aria-label="常用比例">
             <button v-for="n in ['0', '10', '50', '100']" :key="n" type="button" :aria-pressed="drafts[item.key] === n" @click="drafts[item.key] = n">{{ n }}%</button>
           </div>
-          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || !dirty(item)" :aria-busy="saving === item.key">{{ saving === item.key ? '保存中' : '保存' }}</button>
+          <button type="submit" class="btn btn-secondary" :disabled="saving === item.key || looking === item.key || !dirty(item)" :aria-busy="saving === item.key || looking === item.key">{{ saving === item.key || looking === item.key ? '保存中' : '保存' }}</button>
           <p v-if="dirty(item) && saving !== item.key" class="unsaved">
             <b v-if="item.kind === 'text' && buyerImpact(item, drafts[item.key], own)">{{ buyerImpact(item, drafts[item.key], own) }}。</b>
+            <b v-if="theirs[item.key]" role="alert">{{ theirs[item.key] }}</b>
             还没保存，现在是 {{ shown(item, item.value) }}
             <button type="button" class="btn btn-link" @click="drafts[item.key] = item.value ?? ''">还原</button>
           </p>
@@ -405,6 +515,7 @@ code {
   display: block;
 }
 .unsaved {
+  scroll-margin-block: 80px;
   grid-column: 1 / -1;
   color: var(--warn);
   font-size: 0.8125rem;
@@ -412,6 +523,15 @@ code {
 }
 .inline .btn-secondary {
   min-width: 68px;
+}
+/* 转圈和“保存中”用掉两边留白，按钮不变宽，滑杆和输入框就不会被挤一下 */
+.inline .btn-secondary[aria-busy='true'] {
+  gap: 4px;
+  padding-inline: 0;
+}
+.inline .btn-secondary[aria-busy='true']::before {
+  width: 11px;
+  height: 11px;
 }
 .slider {
   width: 200px;

@@ -13,7 +13,7 @@ const last = computed(() => at.value === props.run.ids.length - 1)
 async function go(step: number) {
   const orderId = props.run.ids[at.value + step]
   if (!orderId) return
-  await router.replace({ query: { orderId }, state: runState(props.run.label, props.run.ids) })
+  await router.replace({ query: { orderId }, state: runState(props.run.label, props.run.ids, props.run.from) })
   window.scrollTo({ top: 0 })
 }
 </script>
@@ -21,7 +21,7 @@ async function go(step: number) {
 <template>
   <nav class="run" aria-label="这一批订单">
     <button type="button" class="btn btn-secondary back" @click="router.back()">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>返回列表
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>返回{{ run.from ?? '列表' }}
     </button>
     <p class="where" role="status">
       <span class="label">{{ run.label }}</span> <span class="num"><span class="visually-hidden">第 </span>{{ at + 1 }} / {{ run.ids.length }}</span>

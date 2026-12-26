@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Order, OrderStatus, Team } from '@/types'
-import { markMine, teamsOf, unpaidOf, waitingOf } from '@/utils/myTeams'
+import { lapsedOf, leftOf, markMine, teamsOf, unpaidOf, waitingOf, withoutLeft } from '@/utils/myTeams'
 
 const order = (teamId: string | null, status: OrderStatus) => ({ orderId: `o${teamId}`, status, team: teamId ? { teamId } : undefined }) as Order
 
@@ -25,4 +25,26 @@ it('等着人的团：付过款、没到期、还有空位的才算，快到期�
     ({ ...order(id, status), orderId: id, team: { teamId: id, state: 'open', targetCount: 3, lockCount, validEndTime: now + minutes * 60_000 } }) as Order
   const list = [at('慢', 90), at('到期', -1), at('满了', 5, 3), at('没付', 5, 1, 'PAY_WAIT'), at('快', 10), order(null, 'PAY_SUCCESS')]
   expect(waitingOf(list, now).map((o) => o.orderId)).toEqual(['快', '慢'])
+})
+
+it('没赶上付款的团：时限过了还没关掉才算；还能付、付过、拼团已结束的都不算', () => {
+  const now = 1_000 * 60_000
+  const at = (id: string, minutesAgo: number, status: OrderStatus = 'PAY_WAIT', left = 60) =>
+    ({ ...order(id, status), orderTime: now - minutesAgo * 60_000, team: { teamId: id, state: 'open', targetCount: 3, lockCount: 1, validEndTime: now + left * 60_000 } }) as Order
+  const list = [at('超时', 40), at('还能付', 1), at('付了', 40, 'PAY_SUCCESS'), at('结束了', 40, 'PAY_WAIT', -1), at('关了', 40, 'CLOSE')]
+  expect([...lapsedOf(list, 15, now)]).toEqual(['超时'])
+  // 不限时
+  expect(lapsedOf(list, 0, now).size).toBe(0)
+})
+
+it('订单关了就不再是自己的团：还缺人的照常列出来，满了或到期的去掉；又参加了的仍是自己的', () => {
+  const left = leftOf([order('退', 'CLOSE'), order('散', 'WAIT_REFUND'), order('又来', 'CLOSE'), order('又来', 'PAY_WAIT'), order(null, 'CLOSE')])
+  expect([...left]).toEqual(['退', '散'])
+  const team = (teamId: string, lockCount: number, isMine = true) => ({ teamId, targetCount: 3, lockCount, isMine, validEndTime: 2 }) as Team
+  expect(withoutLeft([team('退', 1), team('散', 3), team('又来', 1), team('别人', 3, false)], left, 1).map((t) => [t.teamId, t.isMine])).toEqual([
+    ['退', false],
+    ['又来', true],
+    ['别人', false],
+  ])
+  expect(withoutLeft([team('退', 1)], left, 3)).toEqual([])
 })

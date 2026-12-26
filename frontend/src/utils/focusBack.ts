@@ -1,3 +1,8 @@
+import { nextTick } from 'vue'
+
+/** 一排按钮标上 data-focus-row：其中一个没了，焦点交给这排剩下的第一个，不去圈住整块内容 */
+const ROW = '[data-focus-row]'
+
 /** 关掉弹窗后焦点回到打开它的按钮；按钮办完事就没了（退单、删除）时，落在它原来那一条上，不掉回页面最外层 */
 const PLACES = 'li, tr, article, section, main'
 
@@ -8,6 +13,7 @@ export interface FocusBack {
 export function rememberFocus(): FocusBack {
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
   const places: HTMLElement[] = []
+  const row = opener?.closest<HTMLElement>(ROW)
   for (let e = opener?.parentElement; e; e = e.parentElement) if (e.matches(PLACES)) places.push(e)
 
   function settle() {
@@ -18,6 +24,13 @@ export function rememberFocus(): FocusBack {
     if ((active && active !== document.body) || opener?.isConnected || document.querySelector('[role=dialog]')) return
     const place = places.find((e) => e.isConnected)
     if (!place) return
+    // 整排都换掉了，就找同一块里新换上的那排
+    const near = row?.isConnected ? row : place.querySelector<HTMLElement>(ROW)
+    for (const button of near?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []) {
+      button.focus({ preventScroll: true })
+      // 收起来看不见的接不住焦点
+      if (document.activeElement === button) return
+    }
     if (!place.hasAttribute('tabindex')) place.tabIndex = -1
     place.focus({ preventScroll: true })
   }
@@ -29,4 +42,10 @@ export function rememberFocus(): FocusBack {
       for (const ms of [0, 300, 1500]) setTimeout(settle, ms)
     },
   }
+}
+
+/** “看全部”“清除筛选”点完自己就没了：焦点交给选中的那个筛选标签，键盘接着往下走，不用从页首重来 */
+export async function focusChip() {
+  await nextTick()
+  document.querySelector<HTMLElement>('main .chip[aria-pressed="true"]')?.focus({ preventScroll: true })
 }

@@ -70,11 +70,12 @@ const shown = computed(() => (props.brief ? props.items.filter((x) => x.count) :
   background: var(--panel);
   box-shadow: var(--shadow-panel);
 }
-/* 旁边的卡片更高时把行距放宽，不在底下空一块；每行最多 80px，自己不把整排撑高 */
+/* 旁边的卡片更高时把行距放宽，不在底下空一块；每行最多 80px，自己不把整排撑高。
+   各行按自己的内容高：有一条说明折行时，别的行不跟着变高 */
 ul {
   flex: 1;
   display: grid;
-  grid-auto-rows: 1fr;
+  grid-auto-rows: auto;
   min-height: min-content;
   max-height: calc(var(--rows) * 80px);
   margin: 8px 0 0;

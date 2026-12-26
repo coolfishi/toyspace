@@ -129,3 +129,18 @@ export function stopImpact(before: ActivityLike & { sku_count: number }, after: 
     teams === 0 ? '' : `${teams === null ? '还在拼的团' : `还在拼的 ${teams} 个团`}没人能再加入，到期没凑齐会退款。`,
   ].join('')
 }
+
+/**
+ * 存完以后绑着的商品有什么变化：买不了、只能单独买，或者又能拼了；没变就是空。
+ * swap 表示要给它们换个活动
+ */
+export function savedChange(before: ActivityLike & { sku_count: number }, after: ActivityLike, now: number): { text: string; swap: boolean } | null {
+  const [was, is] = [activityView(before, now), activityView(after, now)]
+  const n = `${fmtCount(before.sku_count)} 件商品`
+  if (!before.sku_count) return null
+  if (is.live) return was.live ? null : { text: `${n}可以拼团了`, swap: false }
+  const [sold, sells] = [hasPrice(before), hasPrice(after)]
+  if (sold && !sells) return { text: `${n}买不了了`, swap: true }
+  if (was.live && is.over) return { text: `${n}只能单独买了`, swap: true }
+  return was.live ? { text: `${n}暂时不能拼团`, swap: false } : null
+}

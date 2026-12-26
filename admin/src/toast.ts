@@ -6,7 +6,7 @@ export interface ToastAction {
   label: string
   run: () => void
 }
-export const toasts = reactive<{ id: number; text: string; tone: Tone; action?: ToastAction }[]>([])
+export const toasts = reactive<{ id: number; text: string; tone: Tone; action?: ToastAction; about?: string }[]>([])
 let seq = 0
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 
@@ -46,13 +46,15 @@ export function dismissToast(id: number) {
   if (!toasts.length) held = false
 }
 
-export function toast(text: string, tone: Tone = 'ok', action?: ToastAction) {
+/** about：说的是哪件事。同一件事有了新结果，旧的那条收掉，“没有改成”不会和“已改成”摆在一起 */
+export function toast(text: string, tone: Tone = 'ok', action?: ToastAction, about?: string) {
+  if (about) for (const t of toasts.filter((x) => x.about === about && x.text !== text)) dismissToast(t.id)
   // 同一句话还在屏幕上：沿用那一条、重新计时，不叠两条也不闪；最多留三条
   const same = toasts.findIndex((t) => t.text === text && t.tone === tone)
   const id = same >= 0 ? toasts[same].id : ++seq
   if (same >= 0) toasts.splice(same, 1)
   while (toasts.length > 2) dismissToast(toasts[0].id)
-  toasts.push({ id, text, tone, action })
+  toasts.push({ id, text, tone, action, about })
   // 要点的多留一会儿，来得及反应
   if (!held) start(id, readingTime(text, tone) + (action ? 3000 : 0))
 }

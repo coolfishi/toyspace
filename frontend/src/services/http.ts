@@ -84,7 +84,7 @@ const businessMessages: Record<string, string> = {
   E0008: '拼团名额已抢完。',
   // 后端的意思是活动的状态不是“生效中”，不是时间没到
   E0101: '拼团活动现在没有开放。',
-  E0102: '现在不在拼团活动的时间里。',
+  E0102: '拼团活动已经结束，或者还没开始。',
   E0103: '你参加这个活动的次数已经用完了，取消和退款的也算。',
   E0104: '订单不存在或已退单。',
 }
@@ -97,6 +97,11 @@ export const TEAM_FULL = ['E0005', 'E0006', 'E0008']
 export const TEAM_ENDED = 'TEAM_ENDED'
 /** 活动本身不可用：优惠没设好、没配置、已关闭、没开放、没开着、不在时间里。重试没有用 */
 export const ACTIVITY_CLOSED = ['E0001', 'E0002', 'E0003', 'E0004', 'E0101', 'E0102']
+/** 停的是整个商城，不是这一件：换别的手办也一样。降级时谁都买不了，切量时只有一部分账号能买 */
+export const SHOP_WIDE: Record<string, { title: string; detail: string; short: string }> = {
+  E0003: { title: '商城暂停售卖', detail: '不只是这件，所有手办现在都查不到价格，也买不了。过一会儿再来看看。', short: '商城暂停售卖' },
+  E0004: { title: '你的账号还没开放', detail: '商城正在分批开放，你现在还看不到价格，换别的手办也一样。过些时候再来看看。', short: '账号还没开放' },
+}
 /** 拼团这条路走不通，但不影响单独购买：再加上人群限定、次数用完 */
 export const GROUP_REFUSED = [...ACTIVITY_CLOSED, 'E0007', 'E0103']
 

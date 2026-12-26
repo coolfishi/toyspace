@@ -6,6 +6,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { followOtherTabs, handleUnauthorized, session } from './api'
 import App from './App.vue'
 import { vCards, vFit } from './cards'
+import { setupTabMemory, tabTop } from './listQuery'
 import { setupBackClose } from './router/backClose'
 import { setupDoubleTap } from './router/doubleTap'
 import { setupFocusReturn } from './router/focusReturn'
@@ -19,8 +20,8 @@ import './styles/boot.css'
 const history = createWebHistory('/admin')
 const router = createRouter({
   history,
-  // 返回时回到原位（列表要等数据，由 listQuery 的 rememberList 补一次），换页从头看起
-  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
+  // 返回时回到原位（列表要等数据，由 listQuery 的 rememberList 补一次），手机切标签回来也是；其余换页从头看起
+  scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: tabTop() }),
   routes: [
     { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { title: '登录', public: true } },
     { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue'), meta: { title: '概览' } },
@@ -43,6 +44,7 @@ router.beforeEach((to) => {
   if (!to.meta.public && !session.token) return { name: 'login', query: to.fullPath === '/' ? {} : { redirect: to.fullPath } }
   if (to.name === 'login' && session.token) return '/'
 })
+setupTabMemory(router)
 router.afterEach((to, _from, failure) => {
   if (failure) return
   // 首页地址统一为 /admin（不带结尾斜杠）

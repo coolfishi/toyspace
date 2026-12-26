@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { findProduct } from '@/data/products'
+import { inTeamsArea, tabTo } from '@/router/tabMemory'
 import { useOrderBadgeStore } from '@/stores/orderBadge'
 
 const route = useRoute()
@@ -13,9 +14,7 @@ const hidden = computed(() => route.path.startsWith('/products/') && !!findProdu
 // 首页里“拼团”区滚到屏幕中间时高亮拼团，跟着滚动走，而不是只看地址
 const inTeams = ref(false)
 function onScroll() {
-  const box = route.path === '/' ? document.getElementById('teams')?.getBoundingClientRect() : undefined
-  const mid = window.innerHeight / 2
-  inTeams.value = !!box && box.top < mid && box.bottom > mid
+  inTeams.value = route.path === '/' && inTeamsArea()
 }
 onMounted(() => window.addEventListener('scroll', onScroll, { passive: true }))
 onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
@@ -45,6 +44,9 @@ const current = computed(() => {
   return inTeams.value ? 'teams' : 'home'
 })
 
+// 有新结果时从头看：新结果排在最上面
+const ordersTo = computed(() => (badge.count ? '/orders' : tabTo('/orders', route.path)))
+
 // 地址没变时路由不会再滚动，这里补上：再点一次首页回顶部，再点一次拼团回到拼团区
 function again(hash: string) {
   if (route.path !== '/' || route.hash !== hash) return
@@ -58,15 +60,16 @@ function again(hash: string) {
 <template>
   <!-- 手机底部标签栏 -->
   <nav v-if="!hidden" class="tabbar" :class="{ typing }" aria-label="底部导航">
-    <RouterLink to="/" class="tab" :class="{ on: current === 'home' }" @click="again('')">
+    <RouterLink :to="tabTo('/', route.path)" class="tab" :class="{ on: current === 'home' }" @click="again('')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4z" /><path d="M9.5 20v-5.5h5V20" /></svg>
       首页
     </RouterLink>
-    <RouterLink :to="{ path: '/', hash: '#teams' }" class="tab" :class="{ on: current === 'teams' }" @click="again('#teams')">
+    <!-- 货架上的筛选留着：清掉会让页面忽高忽低，滚过头 -->
+    <RouterLink :to="{ path: '/', query: route.path === '/' ? route.query : {}, hash: '#teams' }" class="tab" :class="{ on: current === 'teams' }" @click="again('#teams')">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5" /><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6" /><path d="M18.5 7.5v6M15.5 10.5h6" /></svg>
       拼团
     </RouterLink>
-    <RouterLink to="/orders" class="tab" :class="{ on: current === 'orders' }">
+    <RouterLink :to="ordersTo" class="tab" :class="{ on: current === 'orders' }">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8l8-4 8 4v8.5l-8 4-8-4z" /><path d="M4 8l8 4 8-4M12 12v8.5" /></svg>
       订单
       <span v-if="badge.count" class="dot num"><span aria-hidden="true">{{ badge.count }}</span><span class="visually-hidden">，{{ badge.count }} 笔有结果了</span></span>

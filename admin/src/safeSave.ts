@@ -39,10 +39,22 @@ export function safeCreate(list: () => Promise<Item[]>) {
   }
 }
 
-/** 编辑保存出错时说什么：改同一条，重复提交没关系 */
-export function editError(e: unknown) {
-  if (e instanceof AdminError && e.unsure) return '没有等到服务器的结果。网络好了再点一次保存就行，不会重复。'
-  return e instanceof Error ? e.message : '保存失败'
+/** 编辑时断线：去看是不是已经改成了，改成了就当存好；没改成再点一次也不会重复 */
+export async function safeEdit(put: () => Promise<unknown>, landed: () => Promise<boolean>) {
+  try {
+    await put()
+  } catch (e) {
+    if (!(e instanceof AdminError && e.unsure)) throw e
+    const ok = await landed().catch(() => {
+      throw new AdminError('没有等到服务器的结果，可能已经改好。网络好了再点一次就行，不会重复。', 0, true)
+    })
+    if (!ok) throw new AdminError('没有等到服务器的结果，看起来还没改成。可以再点一次。', 0, true)
+  }
+}
+/** 填的和查到的是不是一样：输入框里的数字可能是文字，前后空格后台会去掉 */
+export function sameForm(a: object, b: object) {
+  const text = (v: unknown) => String(v ?? '').trim()
+  return Object.keys(a).every((k) => text(a[k as keyof typeof a]) === text(b[k as keyof typeof b]))
 }
 
 /** 删除时断线：去列表里看还在不在，不用人刷新核对 */

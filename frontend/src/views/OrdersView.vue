@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { focusChip } from '@/utils/focusBack'
 import { serverNow } from '@/utils/serverClock'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { useSlow } from '@/composables/useSlow'
@@ -6,6 +7,7 @@ import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseModal from '@/components/BaseModal.vue'
+import BusyLabel from '@/components/BusyLabel.vue'
 import EmptyPanel from '@/components/EmptyPanel.vue'
 import GoodsStrip from '@/components/GoodsStrip.vue'
 import OrderNo from '@/components/OrderNo.vue'
@@ -14,6 +16,7 @@ import { useInvite } from '@/composables/useInvite'
 import PriceTag from '@/components/PriceTag.vue'
 import ResultBar from '@/components/ResultBar.vue'
 import ProductShelf from '@/components/ProductShelf.vue'
+import { hadOrderFilter, saveOrderFilter } from '@/utils/orderFilterSeen'
 import SkeletonCards from '@/components/SkeletonCards.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { usePolling } from '@/composables/usePolling'
@@ -29,7 +32,7 @@ import { useToastStore } from '@/stores/toast'
 import { recall, remember } from '@/utils/pageCache'
 import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
-import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded } from '@/utils/format'
+import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded, openSeats } from '@/utils/format'
 import { mergeRefreshed } from '@/utils/orderPages'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
@@ -72,6 +75,10 @@ const hasMore = ref(seen?.hasMore ?? false)
 /** 提到最前面的待付款、等人的订单；只影响显示，加载和刷新仍按 orders 的顺序 */
 const pins = ref(seen?.pins ?? [])
 const filter = ref<OrderFilter>(seen?.filter ?? 'all')
+function showAll() {
+  filter.value = 'all'
+  void focusChip()
+}
 const filterLabel = computed(() => orderFilters.find((f) => f.id === filter.value)!.label)
 /** 要动手的两类写上几笔；更早的还没取完时，拼团中的可能不止这些 */
 const todoCount = computed(() => {
@@ -80,6 +87,8 @@ const todoCount = computed(() => {
   return { pay: count('pay') || '', team: team ? `${team}${hasMore.value ? '+' : ''}` : '' } as Partial<Record<OrderFilter, string | number>>
 })
 const canFilter = computed(() => orders.value.length >= FILTER_FROM || hasMore.value || filter.value !== 'all')
+/** 上次有筛选按钮：加载时就摆着，也能先选好 */
+const hadFilter = hadOrderFilter()
 const listed = computed(() => pinnedFirst(orders.value, pins.value).filter((o) => inFilter(o, filter.value, clock.value)))
 const state = ref<'loading' | 'ready' | 'error'>(seen ? 'ready' : 'loading')
 const loadingMore = ref(false)
@@ -206,7 +215,7 @@ watch(orders, (list) => {
   if (told.length > 1) toast.show(`${told.length} 个拼团有朋友加入了`, 'success')
   else if (told.length) {
     const { order, labels } = told[0]
-    toast.show(`“${titleOf(order).name}”又有 ${labels.length} 人付款加入，${order.team!.lockCount >= order.team!.targetCount ? '就等' : '还差'} ${order.team!.targetCount - order.team!.completeCount} 人${order.team!.lockCount >= order.team!.targetCount ? '付款' : ''}`, 'success')
+    toast.show(`“${titleOf(order).name}”又有 ${labels.length} 人付款加入，${openSeats(order.team!) ? `还差 ${openSeats(order.team!)} 人` : `就等 ${order.team!.targetCount - order.team!.completeCount} 人付款`}`, 'success')
   }
 })
 
@@ -249,12 +258,13 @@ async function onPayRefused(o: Order, e: unknown) {
     toast.show(code === 'TEAM_ENDED' ? '拼团已经结束，不用再付款。' : '已过付款时限，可以重新下单。', 'info')
     return
   }
-  toast.show(errorMessage(e), 'error')
+  toast.show(errorMessage(e), 'error', undefined, 'pay')
 }
 
 async function payOrder(o: Order) {
   if (!session.user || paying.value) return
   paying.value = o.orderId
+  toast.clear('pay')
   // 真实模式：在点击当下打开支付窗口，避免被浏览器拦截
   const payWindow = api.mode === 'live' ? openPayWindow() : null
   try {
@@ -281,11 +291,11 @@ async function payOrder(o: Order) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     // 没连上：马上说，不等刷新列表。支付页没打开，钱没有动过
     if (isApiError(e) && (e.kind === 'network' || e.kind === 'timeout')) {
-      toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error')
+      toast.show('没有连上服务器，支付页没打开，这次没有扣款。网络好了再点“去付款”。', 'error', undefined, 'pay')
       return
     }
     if (isServerDown(e)) {
-      toast.show('服务暂时出了故障，支付页没打开，这次没有扣款。请稍后再点“去付款”。', 'error')
+      toast.show('服务暂时出了故障，支付页没打开，这次没有扣款。请稍后再点“去付款”。', 'error', undefined, 'pay')
       return
     }
     await onPayRefused(o, e)
@@ -355,6 +365,7 @@ async function loadFirst() {
     lastId.value = page.lastId
     hasMore.value = page.hasMore
     state.value = 'ready'
+    saveOrderFilter(canFilter.value)
     settlePending()
     // 地址里的订单号不是这个账号的，就不等了
     if (justPaid.value && !orders.value.some(isConfirming)) stopWaiting()
@@ -371,10 +382,11 @@ async function refreshSeen() {
   try {
     await refreshLoaded()
     outdated.value = false
+    toast.clear('stale')
   } catch (e) {
     if (isApiError(e) && e.kind === 'unauthorized') return onUnauthorized()
     outdated.value = true
-    toast.show('没能更新，显示的是刚才的订单。', 'error')
+    toast.show('没能更新，显示的是刚才的订单。', 'error', undefined, 'stale')
   }
 }
 const owner = session.user?.userId
@@ -391,7 +403,8 @@ useBackOnline(() => {
 })
 
 useFreshOnReturn(() => {
-  if (state.value === 'ready' && !loadingMore.value) refreshLoaded().catch(() => undefined)
+  // 有订单在等结果时，轮询自己会马上查一次
+  if (state.value === 'ready' && !loadingMore.value && !watcher.isActive()) refreshLoaded().catch(() => undefined)
 })
 useFreshOnReturn(() => state.value === 'error' && loadFirst(), RETRY_AWAY_MS)
 
@@ -454,6 +467,8 @@ async function refreshLoaded(): Promise<boolean> {
   const merged = mergeRefreshed({ orders: orders.value, lastId: lastId.value, hasMore: hasMore.value }, page)
   orders.value = merged.orders
   const back = page.orders.filter((o) => waiting.has(o.orderId) && isRefunded(o) && !newsIds.value.includes(o.orderId))
+  // 刚说完“正在原路退回”就退到了：那条收掉，只留结果
+  back.forEach((o) => toast.clear(`refund${o.orderId}`))
   if (back.length) toast.show(`¥${formatPrice(back.reduce((sum, o) => sum + o.payAmount, 0))} 已原路退回`, 'success')
   followRefundTarget()
   lastId.value = merged.lastId
@@ -528,7 +543,7 @@ function followRefundTarget() {
 
 function toastRefund(before: Order, status: Order['status']) {
   if (status === 'CLOSE') return toast.show(canceling(before) ? '订单已取消，没有扣款' : `¥${formatPrice(before.payAmount)} 已原路退回`, 'success')
-  toast.show(canceling(before) ? '这笔订单刚刚付过款，已转为退款' : `已提交退单，¥${formatPrice(before.payAmount)} 正在原路退回`, 'success')
+  toast.show(canceling(before) ? '这笔订单刚刚付过款，已转为退款' : `已提交退单，¥${formatPrice(before.payAmount)} 正在原路退回`, 'success', undefined, `refund${before.orderId}`)
 }
 
 /** 退单受理了：在退款，或者已经关闭。只是刚好成团、刚付过款的不算 */
@@ -612,10 +627,15 @@ const accountLabel = computed(() => {
 // 已经下架、前端不认识的商品，名字用的是后端给的字
 watch(orders, (list) => ensureTitleFont(list.map((o) => o.productName).join('')))
 
+const productLines = [...new Set(products.map((p) => p.name.slice(0, -characterName(p).length).trim()))].filter(Boolean)
 function titleOf(order: Order) {
   const p = order.productId ? findProduct(order.productId) : undefined
   const name = p && characterName(p)
-  if (!name || !order.productName.endsWith(name)) return { line: '', name: order.productName }
+  if (!name || !order.productName.endsWith(name)) {
+    // 商城里已经没有的商品：认得出系列名就同样分成两行
+    const line = productLines.find((l) => order.productName.startsWith(`${l} `)) ?? ''
+    return { line, name: order.productName.slice(line.length).trim() }
+  }
   return { line: order.productName.slice(0, -name.length).trim(), name }
 }
 
@@ -647,14 +667,13 @@ onMounted(async () => {
       <div v-if="pendingPay" ref="pendingBox" class="pending">
         <span class="spinner" aria-hidden="true" />
         <div class="wait" role="status">
-          <strong>{{ justPaid ? '正在确认付款结果' : '等你在支付页付款' }}</strong>
+          <strong>{{ justPaid ? '正在确认付款结果' : '等你在支付宝付款' }}</strong>
           <p v-if="pendingOrder" class="what">{{ titleOf(pendingOrder).name }} <b class="num">¥{{ formatPrice(pendingOrder.payAmount) }}</b></p>
           <p>{{ justPaid ? '通常只要几秒，这里会自动更新，不用重复付款。' : '付完这里会自动更新。支付页打不开，或提示“用户未登录”，重新打开一次就行。' }}</p>
         </div>
         <div class="wait-acts">
           <button v-if="!justPaid && pendingOrder && canPay(pendingOrder)" type="button" class="btn btn-secondary btn-small" :disabled="!!paying" :aria-busy="!!paying" @click="payOrder(pendingOrder)">
-            <span v-if="paying" class="spinner" aria-hidden="true" />
-            {{ paying ? '正在打开' : '重新打开支付页' }}
+            <BusyLabel :busy="!!paying" text="正在打开">重新打开支付页</BusyLabel>
           </button>
           <button type="button" class="btn btn-quiet btn-small" @click="stopWaiting">不再等待</button>
         </div>
@@ -699,6 +718,11 @@ onMounted(async () => {
         </ul>
       </ResultBar>
 
+      <div v-if="state === 'loading' ? hadFilter : state === 'ready' && orders.length && canFilter" class="chips" role="group" aria-label="按状态筛选订单">
+        <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">
+          {{ f.label }}<span v-if="todoCount[f.id]" class="num">{{ todoCount[f.id] }}</span>
+        </button>
+      </div>
       <SkeletonCards v-if="state === 'loading'" kind="order" :count="3" label="正在加载订单" />
       <StateBlock
         v-else-if="state === 'error'"
@@ -713,16 +737,11 @@ onMounted(async () => {
       </EmptyPanel>
 
       <template v-else>
-        <div v-if="canFilter" class="chips" role="group" aria-label="按状态筛选订单">
-          <button v-for="f in orderFilters" :key="f.id" type="button" class="chip" :aria-pressed="filter === f.id" @click="filter = f.id">
-            {{ f.label }}<span v-if="todoCount[f.id]" class="num">{{ todoCount[f.id] }}</span>
-          </button>
-        </div>
         <p v-if="!listed.length && !hasMore" class="nothing" role="status">
-          没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="filter = 'all'">看全部订单</button>
+          没有{{ filterLabel }}的订单。<button type="button" class="btn btn-quiet" @click="showAll">看全部订单</button>
         </p>
         <ul v-if="listed.length" class="list">
-          <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o) }]">
+          <li v-for="o in listed" :key="o.orderId" class="order" :class="[`tone-${isConfirming(o) ? 'paid' : orderStatusView(o, clock).tone}`, { slim: !isUnpaid(o), again: expiredRefund(o) }]">
             <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`" class="thumb" tabindex="-1" aria-hidden="true">
               <img :src="thumbOf(o)!.src" :style="{ backgroundImage: thumbOf(o)!.preview }" alt="" width="96" height="96" loading="lazy" />
             </RouterLink>
@@ -735,7 +754,7 @@ onMounted(async () => {
                 <RouterLink v-if="thumbOf(o)" :to="`/products/${o.productId}`">
                   <span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}
                 </RouterLink>
-                <template v-else>{{ o.productName }}</template>
+                <template v-else><span v-if="titleOf(o).line" class="line">{{ titleOf(o).line }} </span>{{ titleOf(o).name }}</template>
               </p>
               <p class="meta">
                 <time :datetime="new Date(o.orderTime).toISOString()"><span :class="{ 'this-year': formatDateTime(o.orderTime).startsWith(thisYear) }">{{ formatDateTime(o.orderTime).slice(0, 5) }}</span>{{ formatDateTime(o.orderTime).slice(5) }}</time>
@@ -768,8 +787,7 @@ onMounted(async () => {
                   :aria-busy="paying === o.orderId"
                   @click="payOrder(o)"
                 >
-                  <span v-if="paying === o.orderId" class="spinner" aria-hidden="true" />
-                  {{ paying === o.orderId ? '正在打开' : '去付款' }}
+                  <BusyLabel :busy="paying === o.orderId" text="正在打开" compact>去付款</BusyLabel>
                 </button>
                 <button
                   v-if="canRefund(o) && !isConfirming(o)"
@@ -779,7 +797,7 @@ onMounted(async () => {
                 >
                   {{ o.status === 'PAY_WAIT' || o.status === 'CREATE' ? '取消订单' : '申请退单' }}
                 </button>
-                <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o)) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
+                <RouterLink v-if="(o.status === 'CLOSE' || unpayable.has(o.orderId) || expiredRefund(o) || (isUnpaid(o) && teamEnded(o, clock))) && thumbOf(o)" :to="`/products/${o.productId}`" class="btn btn-secondary btn-small">
                   重新下单
                 </RouterLink>
               </div>
@@ -819,12 +837,10 @@ onMounted(async () => {
       <p v-if="cashierError" class="refund-error" role="alert">{{ cashierError }}</p>
       <template #actions>
         <button type="button" class="btn btn-secondary" :disabled="cashierBusy" :aria-busy="settling === 'cancel'" @click="settleCashier('cancel')">
-          <span v-if="settling === 'cancel'" class="spinner" aria-hidden="true" />
-          {{ settling === 'cancel' ? '正在取消' : '取消支付' }}
+          <BusyLabel :busy="settling === 'cancel'" text="正在取消">取消支付</BusyLabel>
         </button>
         <button type="button" class="btn btn-primary" :disabled="cashierBusy" :aria-busy="settling === 'confirm'" data-autofocus @click="settleCashier('confirm')">
-          <span v-if="settling === 'confirm'" class="spinner" aria-hidden="true" />
-          {{ settling === 'confirm' ? '正在支付' : `确认支付 ¥${cashier ? formatPrice(cashier.payAmount) : ''}` }}
+          <BusyLabel :busy="settling === 'confirm'" text="正在支付">确认支付 ¥{{ cashier ? formatPrice(cashier.payAmount) : '' }}</BusyLabel>
         </button>
       </template>
     </BaseModal>
@@ -1085,6 +1101,9 @@ h1 {
   font-family: var(--font-display);
   font-size: 1.5rem;
   line-height: 1.25;
+  /* 在空格处换行，不把角色名拆开 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .name a {
@@ -1394,8 +1413,12 @@ h1 {
     top: 14px;
     right: 14px;
   }
-  .name {
-    padding-right: calc(4rem + 28px);
+  /* 只让开状态那一块，名字长到第三行时用满整行 */
+  .name::before {
+    content: '';
+    float: right;
+    width: calc(4rem + 28px);
+    height: 28px;
   }
   .status {
     margin-top: 4px;
@@ -1450,6 +1473,13 @@ h1 {
     padding-top: 0;
     border-top: 0;
   }
+  /* 空盒没有图可看，不跟着拉长 */
+  .slim .thumb.gone {
+    align-self: start;
+    height: 92px;
+  }
+  /* 带“重新下单”按钮的，和上面那行字隔开 */
+  .slim.again .side,
   .slim.tone-closed .side {
     margin: 4px 0 -2px;
   }
@@ -1464,15 +1494,20 @@ h1 {
     grid-template-columns: 52px minmax(0, 1fr);
     column-gap: 12px;
   }
-  .thumb {
+  /* 文字很长时图也不跟着拉成细条 */
+  .thumb,
+  .slim .thumb,
+  .slim .thumb.gone {
+    align-self: start;
     width: 52px;
     height: 66px;
+    min-height: 0;
   }
   .badge {
     position: static;
   }
-  .name {
-    padding-right: 0;
+  .name::before {
+    content: none;
   }
 }
 

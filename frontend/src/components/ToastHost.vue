@@ -28,13 +28,27 @@ function onDown(e: PointerEvent, id: number) {
 }
 function onUp(e: PointerEvent, id: number) {
   if (e.pointerType !== 'touch') return
-  if (from?.id === id && e.type === 'pointerup' && from.y - e.clientY > 20) toast.dismiss(id)
+  if (from?.id === id && e.type === 'pointerup' && from.y - e.clientY > 20) close(id)
   toast.release()
   from = null
 }
 
+// 从哪里进到提示里的，点完就把焦点还回去，不掉到页面开头
+let before: HTMLElement | null = null
+function onFocus(e: FocusEvent) {
+  toast.hold()
+  const el = e.relatedTarget
+  if (el instanceof HTMLElement && !el.closest('.toasts')) before = el
+}
+function close(id: number) {
+  const inside = document.activeElement?.closest('.toasts')
+  toast.dismiss(id)
+  // 输入框就不还了：触屏上会弹键盘
+  if (inside && before?.isConnected && !before.matches('input, textarea, select')) before.focus({ preventScroll: true })
+}
+
 function act(t: Toast) {
-  toast.dismiss(t.id)
+  close(t.id)
   t.action?.run()
 }
 
@@ -48,7 +62,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
     :style="{ '--bar-top': `${top}px` }"
     @pointerenter="toast.hold()"
     @pointerleave="toast.release()"
-    @focusin="toast.hold()"
+    @focusin="onFocus"
     @focusout="toast.release()"
   >
     <TransitionGroup name="toast">
@@ -69,7 +83,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
         </svg>
         <span>{{ t.text }}</span>
         <button v-if="t.action" type="button" class="act" @click="act(t)">{{ t.action.label }}</button>
-        <button type="button" class="x" aria-label="关闭提示" @click="toast.dismiss(t.id)">
+        <button type="button" class="x" aria-label="关闭提示" @click="close(t.id)">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
             <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
           </svg>
@@ -199,6 +213,17 @@ onBeforeUnmount(() => window.removeEventListener('scroll', place))
 @media (min-width: 68.75em) {
   :global(html.xray-open .toasts) {
     right: max(calc(var(--xray-w) + var(--gutter)), calc((100vw + var(--xray-w) - var(--maxw)) / 2 + var(--gutter)));
+  }
+}
+/* 手机横屏时面板在右侧，提示只占左边 */
+@media (min-width: 35.0625em) and (max-width: 68.6875em) and (max-height: 500px) {
+  :global(html.xray-open .toasts) {
+    right: var(--xray-side);
+  }
+}
+@media (min-width: 47.5625em) and (max-width: 68.6875em) and (max-height: 500px) {
+  :global(html.xray-open .toasts) {
+    right: calc(var(--xray-side) + 12px);
   }
 }
 

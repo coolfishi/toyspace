@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, fmtMoney, fmtShortTime, type Page } from '@/api'
 import { useLoader } from '@/loader'
+import { focusChip } from '@/focusBack'
 import { queryText, rememberList, useQueryChange } from '@/listQuery'
 import CopyId from '@/components/CopyId.vue'
 import Loading from '@/components/Loading.vue'
@@ -159,6 +160,7 @@ function reset() {
   keyword.value = ''
   page.value = 1
   load()
+  void focusChip()
 }
 
 /** 按队伍号、订单号查，或从订单、通知点队伍号过来：直接展开成员 */
@@ -188,7 +190,7 @@ useQueryChange(() => {
     </div>
   </form>
 
-  <Loading v-if="loading && !data" :rows="5" />
+  <Loading v-if="loading && !data" :rows="7" :height="[75, 53]" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>

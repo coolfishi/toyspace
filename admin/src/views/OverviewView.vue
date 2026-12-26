@@ -6,6 +6,7 @@ import { api, fmtCount, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
+import { runState } from '@/traceRun'
 import OverviewTodo, { type Todo } from '@/components/OverviewTodo.vue'
 import SetupGuide from '@/components/SetupGuide.vue'
 import { setupSteps, type SetupStep } from '@/setupSteps'
@@ -58,11 +59,11 @@ const checkStuck = (refunds: number) =>
   ]).then(() => (checked.value = true))
 // 查完以后才记；字体晚到、转屏会改变折行，跟着实际高度更新
 let sized: ResizeObserver | undefined
-/** 平板上会被旁边的卡片撑高，只记内容自己要的高度：各行一样高，按最高的一行算（OverviewTodo 的行距和留白） */
+/** 平板上会被旁边的卡片撑高，只记内容自己要的高度：各行加起来（OverviewTodo 的行距和留白） */
 function needs(el: HTMLElement) {
   if (phone.value) return el.getBoundingClientRect().height
   const rows = [...el.querySelectorAll('.row')].map((r) => Math.max(53, (r.firstElementChild?.getBoundingClientRect().height ?? 0) + 13))
-  return 62 + rows.length * Math.max(...rows, 0)
+  return 62 + rows.reduce((sum, h) => sum + h, 0)
 }
 restoreTodoSpace()
 watch(
@@ -79,6 +80,9 @@ watch(
 onBeforeUnmount(() => sized?.disconnect())
 /** 只有一笔就直接看它的链路，多笔去列表里找标出来的 */
 const oneOr = (ids: string[], path: string, status: string) => (ids.length === 1 ? { path: '/trace', query: { orderId: ids[0] } } : { path, query: { status } })
+
+/** 卡住的混在“已付款”里，列表挑不出来：带着这几笔逐笔看 */
+const oneByOne = (label: string, ids: string[]) => ({ path: '/trace', query: { orderId: ids[0] }, state: ids.length > 1 ? runState(label, ids, '概览') : undefined })
 
 const owedNote = (n: number) => {
   const o = owed.value
@@ -98,7 +102,7 @@ const todos = computed<Todo[]>(() => {
   // 队伍列表的“已超时”把还没退完的排在最前
   if (s?.overdue.ids.length)
     list.unshift({ key: 'overdue', label: '到期没退款的订单', note: `${s.overdue.ids.length > 1 ? '最久' : ''}过了 ${about(s.overdue.since, new Date(serverNow()))}，${s.overdue.ids.length > 1 ? '共 ' : ''}${fmtMoney(s.overdue.amount)}`, count: s.overdue.ids.length, to: oneOr(s.overdue.ids, '/teams', 'timeout') })
-  if (s?.other.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: s.partial ? '只查了最近的' : undefined, count: s.other.length, to: oneOr(s.other, '/orders', 'PAY_SUCCESS') })
+  if (s?.other.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: s.partial ? '只查了最近的' : undefined, count: s.other.length, to: oneByOne('卡住的订单', s.other) })
   const p = plan.value
   if (p?.dead && !p.none) list.push({ key: 'dead', label: '买家买不了的商品', note: '没有开着的活动', count: p.dead, to: '/products' })
   if (p?.singleOnly && !p.none) list.push({ key: 'single', label: '只能单独买的商品', note: '活动已结束', count: p.singleOnly, to: '/products' })
@@ -195,7 +199,7 @@ const setupOpen = computed(() => !phone.value || !!odd.value !== setupToggled.va
 const downgraded = computed(() => data.value?.dcc.find((d) => d.key === 'downgradeSwitch')?.value === '1')
 
 // 导航上的待办数和这里的“需要处理”是同一份
-watch(data, (d) => d && setNavTodo(d.pendingRefunds, d.failedNotifies))
+watch(data, (d) => d && setNavTodo(d.pendingRefunds, d.failedNotifies, d.dcc))
 
 onMounted(load)
 </script>
@@ -273,9 +277,12 @@ onMounted(load)
       </div>
 
       <section class="attention setup" aria-labelledby="int-title">
-        <h2 id="int-title" :class="{ fold: phone }">
-          <template v-if="!phone">接入状态</template>
-          <button v-else type="button" :aria-expanded="setupOpen" aria-controls="int-list" @click="setupToggled = !setupToggled">
+        <div v-if="!phone" class="top">
+          <h2 id="int-title">接入状态</h2>
+          <RouterLink v-if="data.dcc.length" to="/switches">改开关</RouterLink>
+        </div>
+        <h2 v-else id="int-title" class="fold">
+          <button type="button" :aria-expanded="setupOpen" aria-controls="int-list" @click="setupToggled = !setupToggled">
             接入状态
             <span class="sum-up" :class="{ odd }">{{ odd ? `${odd} 项要留意` : '都正常' }}</span>
           </button>
@@ -297,6 +304,7 @@ onMounted(load)
             <Badge v-if="dccView(d).tone" :tone="dccView(d).tone!" :label="dccView(d).text" />
             <span v-else class="num">{{ dccView(d).text }}</span>
           </li>
+          <li v-if="phone && data.dcc.length" class="more"><RouterLink to="/switches" class="row">改开关</RouterLink></li>
         </ul>
       </section>
 
@@ -422,6 +430,40 @@ onMounted(load)
 }
 .attention li:last-child {
   border-bottom: 0;
+}
+/* 标题右边的入口，和“最近订单”那几块一样 */
+.top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.top a {
+  position: relative;
+  color: var(--violet);
+  font-weight: 700;
+  text-decoration: none;
+}
+/* 点击区域外扩，视觉大小不变 */
+.top a::after {
+  content: '';
+  position: absolute;
+  inset: -12px -10px;
+}
+@media (hover: hover) {
+  .top a:hover {
+    text-decoration: underline;
+  }
+}
+/* 手机上展开后，入口排在最后一行 */
+.setup .more {
+  display: block;
+  padding: 0;
+}
+.setup .more .row {
+  grid-template-columns: 1fr 8px;
+  color: var(--violet);
+  font-weight: 700;
 }
 /* 整行都能点，左右撑到卡片边 */
 .attention.today li {
@@ -657,6 +699,18 @@ code {
   }
   .columns > .stack {
     grid-template-rows: auto;
+  }
+}
+/* 展开的折叠屏、横屏手机：三个数字排一行，今日订单早点露出来 */
+@media (min-width: 40em) and (max-width: 45em) {
+  .figures {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+  .figure.main {
+    grid-column: auto;
+  }
+  .value {
+    font-size: 2.25rem;
   }
 }
 @media (max-width: 480px) {

@@ -41,7 +41,7 @@ watch(
 )
 /** 还差人：买家下一步就是拉朋友，链接一起给 */
 const invite = computed(() => (listed.value && reply.value ? teamInvite(props.team, props.now, goodsId.value, window.location.origin) : ''))
-const INVITE = '想快点成团，把这个链接发给朋友，点开就能看到你的团：'
+const INVITE = '想快点成团，把这个链接发给朋友，点开就能看到您的拼团：'
 
 async function copy(e: MouseEvent) {
   const ok = await copyText(invite.value ? `${reply.value}\n${INVITE}\n${invite.value}` : reply.value, e.currentTarget as HTMLElement)
@@ -51,7 +51,7 @@ async function copy(e: MouseEvent) {
 
 <template>
   <div class="reply">
-    <b>可以这样回买家</b>
+    <b>可以这样回复买家</b>
     <p v-if="reply">
       {{ reply }}
       <!-- 手机上链接要占好几行，把成员挤到下一屏：说一声会带上就行 -->
@@ -59,7 +59,7 @@ async function copy(e: MouseEvent) {
       <span v-else-if="invite" class="invite">{{ INVITE }}<span class="url">{{ invite }}</span></span>
     </p>
     <p v-else class="muted">正在看这笔付没付款…</p>
-    <button type="button" class="btn btn-secondary" :disabled="!reply" @click="copy">复制</button>
+    <button type="button" class="btn btn-secondary" :disabled="!reply" @click="copy">复制回复</button>
   </div>
   <TeamMembers :rows="rows" :over="over" :order="order" :error="error" @retry="$emit('retry')" />
 </template>

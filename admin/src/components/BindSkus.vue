@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { serverNow } from '@/serverClock'
 import { computed, ref, watch } from 'vue'
-import { api, fmtMoney } from '@/api'
+import { AdminError, api, fmtMoney } from '@/api'
 import AdminModal from '@/components/AdminModal.vue'
 import GoodsThumb from '@/components/GoodsThumb.vue'
 import StateNote from '@/components/StateNote.vue'
 import { bindRows, bulkPick, type BindActivity, type BindSku } from '@/bindSkus'
 import { priceRefused } from '@/formCheck'
-import { editError } from '@/safeSave'
+import { safeEdit } from '@/safeSave'
 import { toast } from '@/toast'
 
 /** 一次给活动选好几件商品，不用去“商品”页一件一件改 */
@@ -71,10 +71,15 @@ async function save() {
   for (const { sku } of rows.value.filter((r) => picked.value.includes(r.sku.goods_id))) {
     const originalPrice = Number(sku.original_price)
     try {
-      await api(`/skus/${encodeURIComponent(sku.goods_id)}`, { method: 'PUT', body: { goodsId: sku.goods_id, goodsName: sku.goods_name, originalPrice, activityId: id } })
+      await safeEdit(
+        () => api(`/skus/${encodeURIComponent(sku.goods_id)}`, { method: 'PUT', body: { goodsId: sku.goods_id, goodsName: sku.goods_name, originalPrice, activityId: id } }),
+        async () => (await api<BindSku[]>('/skus')).some((s) => s.goods_id === sku.goods_id && s.activity_id === id),
+      )
     } catch (e) {
       busy.value = false
-      error.value = `${done ? `前 ${done} 件已经绑好。` : ''}“${sku.goods_name}”没有绑上：${priceRefused(originalPrice, editError(e))}`
+      // 可能已经绑上了：关掉时一样重新查
+      if (e instanceof AdminError && e.unsure) changed = true
+      error.value = `${done ? `前 ${done} 件已经绑好。` : ''}“${sku.goods_name}”${e instanceof AdminError && e.unsure ? '' : '没有绑上'}：${priceRefused(originalPrice, (e as Error).message)}`
       return
     }
     done++

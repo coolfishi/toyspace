@@ -7,6 +7,7 @@ import { setupBackClose } from './backClose'
 import { setupDoubleTap } from './doubleTap'
 import { setupFocusReturn } from './focusReturn'
 import { holdScroll, takeReloadScroll } from './reloadScroll'
+import { setupTabMemory, tabTop } from './tabMemory'
 
 export function createAppRouter(history: RouterHistory = createWebHistory(import.meta.env.BASE_URL)) {
   const router = createRouter({
@@ -70,13 +71,17 @@ export function createAppRouter(history: RouterHistory = createWebHistory(import
         }
         return { el: to.hash, top, behavior: smooth ? 'smooth' : 'auto' }
       }
-      return { top: 0 }
+      // 手机上切标签回来：停在离开时的位置，数据后到也跟着对准
+      const top = from === START_LOCATION || to.path === from.path ? 0 : tabTop()
+      if (top) holdScroll(top)
+      return { top }
     },
   })
 
   setupBackClose(router, history)
   setupFocusReturn(router)
   setupDoubleTap(router)
+  setupTabMemory(router)
 
   router.beforeEach((to) => {
     const session = useSessionStore()

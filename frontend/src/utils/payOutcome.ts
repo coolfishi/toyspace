@@ -49,13 +49,16 @@ export function payOutcome(o: Order, now = serverNow(), cancelled = false): PayO
   if (total) {
     const left = Math.max(0, total - paid)
     // 名额都占上了，只是有人还没付款：再喊人来也进不了这个团
-    const full = left > 0 && (o.team?.lockCount ?? paid) >= total
+    const taken = Math.min(total, Math.max(paid, o.team?.lockCount ?? 0))
+    const full = left > 0 && taken >= total
+    /** 占了位还没付款的，不算在“还差几人”里 */
+    const unpaid = taken - paid
     return {
       tone: 'success',
       title: '付款成功',
-      lead: full ? `就等 ${left} 人付款了` : left ? `还差 ${left} 人就成团` : undefined,
-      detail: full ? '名额已经占满，他们付完就成团；到期没凑齐原路退款。' : left ? '你的名额已锁定，到期没凑齐原路退款。' : '人已凑齐，马上成团。',
-      seats: { total, filled: Math.min(total, paid) },
+      lead: full ? `就等 ${left} 人付款了` : left ? `还差 ${total - taken} 人就成团` : undefined,
+      detail: full ? '名额已经占满，他们付完就成团；到期没凑齐原路退款。' : left ? `你的名额已锁定，${unpaid ? `另有 ${unpaid} 人还没付款。` : ''}到期没凑齐原路退款。` : '人已凑齐，马上成团。',
+      seats: { total, filled: full ? paid : taken },
       waiting: left > 0 && !full,
     }
   }

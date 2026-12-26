@@ -13,6 +13,8 @@ const props = defineProps<{
   tag?: string
   /** 自己占了名额还没付款，还能付几分钟 */
   payMinutes?: number
+  /** 自己占了名额、付款时限已过；也可能刚付完还没到账，只说时限，去订单里看 */
+  lapsed?: boolean
 }>()
 defineEmits<{ join: [team: Team]; invite: [team: Team] }>()
 
@@ -27,13 +29,14 @@ const left = computed(() => Math.max(0, props.team.targetCount - props.team.lock
 const crowd = computed(() => props.team.targetCount > 10)
 
 /** 自己的团还缺人：按钮换成喊朋友来 */
-const canInvite = computed(() => !!props.team.isMine && !expired.value && !full.value && !done.value)
+const canInvite = computed(() => !!props.team.isMine && !props.lapsed && !expired.value && !full.value && !done.value)
 
 const blockedLabel = computed(() => {
   if (done.value) return '已成团'
   if (props.team.isMine) return '已参团'
   if (expired.value) return '已结束'
   if (full.value) return '已满员'
+  if (props.disabledReason) return '不能参加'
   return null
 })
 </script>
@@ -61,23 +64,25 @@ const blockedLabel = computed(() => {
     </p>
     <p class="meta">
       <span v-if="payMinutes" class="mine">等你付款</span>
+      <span v-else-if="team.isMine && lapsed && !expired" class="mine">付款时限已过</span>
       <span v-else-if="team.isMine" class="mine">我的团</span>
       <span v-else>{{ team.ownerLabel }} 的团</span>
       <!-- 没付款的，时限以付款为准，不写拼团还剩几小时 -->
       <span v-if="payMinutes" class="countdown" :class="{ soon: payMinutes <= 5 }">还剩 {{ payMinutes }} 分钟</span>
-      <span v-else-if="!done && !expired && !full"
+      <span v-else-if="!done && !expired && !full && !(team.isMine && lapsed)"
         >{{ endsSoon(remaining) ? '快结束' : '剩余' }}
         <time class="num countdown" :class="{ soon: endsSoon(remaining) }" :datetime="new Date(team.validEndTime).toISOString()">{{ formatCountdown(remaining) }}</time></span
       >
     </p>
     <RouterLink v-if="payMinutes" to="/orders" class="btn btn-small btn-primary">去付款</RouterLink>
+    <RouterLink v-else-if="team.isMine && lapsed && !expired" to="/orders" class="btn btn-small btn-secondary">看订单</RouterLink>
     <button v-else-if="canInvite" type="button" class="btn btn-small btn-secondary" @click="$emit('invite', team)">邀请朋友</button>
     <button
       v-else
       type="button"
       class="btn btn-small"
       :class="blockedLabel ? 'btn-secondary' : 'btn-primary'"
-      :disabled="!!blockedLabel || busy || !!disabledReason"
+      :disabled="!!blockedLabel || busy"
       :title="disabledReason"
       @click="$emit('join', team)"
     >
@@ -244,16 +249,23 @@ const blockedLabel = computed(() => {
   color: var(--danger);
 }
 
-/* 小屏手机，以及平板竖屏、手机横屏的窄右栏：谁开的、剩多久放到第二行 */
-@media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em), (min-width: 561px) and (max-width: 45em) and (orientation: landscape) {
+/* 小屏手机，以及平板和展开的折叠屏竖着拿、手机横屏的窄右栏：谁开的、剩多久放到第二行 */
+@media (max-width: 420px), (min-width: 45.0625em) and (max-width: 53.75em), (min-width: 561px) and (max-width: 45em) and (orientation: landscape), (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
   .team {
     --stub: 7.25rem;
-    grid-template-columns: auto minmax(0, 1fr) calc(var(--stub) - 12px);
+    /* 左边的字停在撕线前 10px，不顶到虚线上 */
+    grid-template-columns: auto minmax(0, 1fr) var(--stub);
     gap: 6px 10px;
     padding-left: 14px;
   }
   .seats {
     grid-row: 1;
+    gap: 3px;
+    max-width: 92px;
+  }
+  .seat {
+    width: 16px;
+    height: 16px;
   }
   .left {
     align-self: center;
@@ -269,11 +281,35 @@ const blockedLabel = computed(() => {
   }
 }
 
+/* 展开的折叠屏右栏最窄，副券再收一点 */
+@media (min-width: 40em) and (max-width: 45em) and (orientation: portrait) {
+  .team {
+    --stub: 6.75rem;
+  }
+}
+
+/* 手机横屏右栏只有两百多宽：方格和“还差几人”上下放，不钻到按钮底下 */
+@media (min-width: 36.0625em) and (max-width: 47em) and (orientation: landscape) {
+  .team {
+    row-gap: 4px;
+  }
+  .seats,
+  .left {
+    grid-column: 1 / 3;
+  }
+  .left {
+    grid-row: 2;
+  }
+  .team .btn {
+    grid-row: 1 / 4;
+  }
+}
+
 /* 最窄的手机：座位每行三格，给“还差几人”留够一行 */
 @media (max-width: 345px) {
   .seats,
   .gauge {
-    max-width: 62px;
+    max-width: 54px;
   }
 }
 

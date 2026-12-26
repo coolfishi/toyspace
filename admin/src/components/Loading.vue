@@ -14,6 +14,8 @@ withDefaults(
     quiet?: boolean
     /** 上面是标题、每行两行字的小列表 */
     bare?: boolean
+    /** 每行多高：手机、电脑；平板每格两行字，都是 65 */
+    height?: [phone: number, wide: number]
   }>(),
   { kind: 'list', rows: 6 },
 )
@@ -22,7 +24,7 @@ const slow = useSlow()
 </script>
 
 <template>
-  <div class="loading" :class="[kind, { pic, day, bare }]" role="status">
+  <div class="loading" :class="[kind, { pic, day, bare }]" :style="height && { '--line-s': `${height[0]}px`, '--line-l': `${height[1]}px` }" role="status">
     <span class="visually-hidden">正在加载…</span>
     <p v-if="slow && !quiet" class="slow">网络有点慢，还在加载</p>
     <template v-if="kind === 'overview'">
@@ -89,7 +91,7 @@ const slow = useSlow()
   grid-template-columns: 1.4fr 1.6fr 1fr 0.7fr;
   gap: 28px;
   align-items: center;
-  min-height: 65px;
+  min-height: var(--line-l, 65px);
 }
 .pic .line {
   grid-template-columns: 36px 1.4fr 1.6fr 1fr 0.7fr;
@@ -117,6 +119,9 @@ i {
 @media (min-width: 45.0625em) and (max-width: 78.75em) {
   .thead {
     height: 39px;
+  }
+  .list .line {
+    min-height: 65px;
   }
 }
 
@@ -294,8 +299,8 @@ i {
   }
 }
 
-/* 平板竖着放不下一行说明时，数字卡片高一些 */
-@media (max-width: 50em) {
+/* 平板竖着、侧栏刚展开的窄窗口放不下一行说明，数字卡片高一些 */
+@media (max-width: 55em), (min-width: 62.5625em) and (max-width: 68em) {
   .figure {
     min-height: 161px;
   }
@@ -321,7 +326,7 @@ i {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.6fr);
     gap: 14px 40px;
     align-content: center;
-    min-height: 101px;
+    min-height: var(--line-s, 101px);
   }
   .list.pic .line {
     grid-template-columns: 52px minmax(0, 1.6fr) minmax(0, 0.6fr);
@@ -373,6 +378,17 @@ i {
     margin-top: 16px;
   }
 }
+/* 和 base.css 里最窄手机上的缩略图一样大 */
+@media (min-width: 18em) and (max-width: 21.5em) {
+  .list.pic .line {
+    grid-template-columns: 44px minmax(0, 1.6fr) minmax(0, 0.6fr);
+    column-gap: 9px;
+  }
+  .list i.shot {
+    width: 44px;
+    height: 54px;
+  }
+}
 
 @media (max-width: 23em) {
   .settings .line:nth-child(n) {
@@ -413,5 +429,17 @@ i {
   grid-row: 1 / span 2;
   width: 36px;
   height: 44px;
+}
+/* 展开的折叠屏、横屏手机：三个数字排一行 */
+@media (min-width: 40em) and (max-width: 45em) {
+  .figures {
+    grid-template-columns: 1.4fr 1fr 1fr;
+  }
+  .figure:nth-of-type(1),
+  .figure:not(:nth-of-type(1)) {
+    grid-column: auto;
+    min-height: 144px;
+    padding-block: 18px;
+  }
 }
 </style>

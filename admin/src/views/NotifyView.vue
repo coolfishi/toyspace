@@ -12,7 +12,7 @@ import NotifyOrders from '@/components/NotifyOrders.vue'
 import NotifyParams from '@/components/NotifyParams.vue'
 import FilterChips from '@/components/FilterChips.vue'
 import { groupByDay } from '@/days'
-import { rememberFocus } from '@/focusBack'
+import { focusChip, rememberFocus } from '@/focusBack'
 import { shielded } from '@/router/doubleTap'
 import { notifyNote, notifyStatus, resendMode, sentText, undelivered } from '@/notifyStatus'
 import { usePhone, useTablet } from '@/media'
@@ -145,7 +145,7 @@ async function retry(t: Task) {
     shielded()
     void countTodo()
   } catch (e) {
-    toast(e instanceof Error ? e.message : '重试失败', 'error')
+    toast(e instanceof Error ? e.message : '重试失败', 'error', undefined, `notify${t.id}`)
   } finally {
     retrying.value.delete(t.id)
     await nextTick()
@@ -165,6 +165,7 @@ function reset() {
   status.value = ''
   page.value = 1
   load()
+  void focusChip()
 }
 
 onMounted(load)
@@ -183,7 +184,7 @@ useQueryChange(() => {
   </div>
 
   <!-- 攒了一串没送达的：一次发完，不用一条条点 -->
-  <div v-if="batch || (!error && resendable.length > 1)" ref="batchBox" class="batch">
+  <div v-if="batch || (!error && resendable.length > 1)" ref="batchBox" class="batch" :class="{ sending: batch }">
     <p role="status">
       <template v-if="batch">{{ batch.stopping ? '发完手上这条就停' : '正在重发' }} <b class="num">{{ batch.done }}/{{ batch.total }}</b></template>
       <template v-else>{{ data && data.total > data.list.length ? '这一页' : '' }}有 <b class="num">{{ resendable.length }}</b> 条可以重发</template>
@@ -194,7 +195,7 @@ useQueryChange(() => {
     <span v-if="batch" class="track" aria-hidden="true"><i :style="{ transform: `scaleX(${batch.done / batch.total})` }" /></span>
   </div>
 
-  <Loading v-if="loading && !data" day />
+  <Loading v-if="loading && !data" day :height="[75, 65]" />
   <StateNote v-else-if="error" kind="error" title="没有加载出来" :detail="error">
     <button type="button" class="btn btn-primary" @click="load">重新加载</button>
   </StateNote>
@@ -340,6 +341,11 @@ useQueryChange(() => {
 </template>
 
 <style scoped>
+/* “重新发送”变成转圈加“发送中”会宽 6px，往两边各让 3px，旁边的不跟着挪 */
+.btn-soft[aria-busy='true'],
+.btn-link[aria-busy='true'] {
+  margin-inline: -3px;
+}
 /* 平板上单独一行：待办数出来后标签会变宽，不让它临时掉下去 */
 @media (max-width: 62.5em) {
   .about {
@@ -359,6 +365,29 @@ useQueryChange(() => {
   background: var(--panel);
   box-shadow: var(--shadow-panel);
   overflow: hidden;
+}
+/* 发送时停在顶上：滑下去看发到哪条了，进度和“停下”一直够得着 */
+.batch.sending {
+  position: sticky;
+  z-index: 5;
+  top: 0;
+  box-shadow: var(--shadow-panel), 0 10px 18px -8px rgba(8, 10, 28, 0.28);
+}
+@media (max-width: 62.5em) {
+  .batch.sending {
+    top: 56px;
+  }
+}
+@media (max-width: 62.5em) and (max-height: 500px) and (orientation: landscape) {
+  .batch.sending {
+    top: 48px;
+  }
+}
+/* 矮屏上只留进度那一行，不挡住列表 */
+@media (max-height: 700px) {
+  .batch.sending .digest {
+    display: none;
+  }
 }
 .batch p {
   margin: 0;
