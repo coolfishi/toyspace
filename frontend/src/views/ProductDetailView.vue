@@ -1835,6 +1835,19 @@ h1 {
   .crumbs {
     display: none;
   }
+  /* 邀请条排成一行，把高度让给价格 */
+  .invite {
+    /* 占位、加入按钮、满员提示都一样高，加载完不跳 */
+    min-height: 52px;
+    margin-bottom: 12px;
+    padding-block: 7px;
+  }
+  .invite p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 16px;
+  }
   h1 {
     font-size: 2.5rem;
   }
@@ -1871,6 +1884,13 @@ h1 {
   }
   .actions {
     margin-top: 12px;
+  }
+}
+
+/* 最窄的横屏手机，邀请条会折成两行 */
+@media (max-height: 500px) and (min-width: 561px) and (max-width: 600px) and (orientation: landscape) {
+  .invite {
+    min-height: 68px;
   }
 }
 
