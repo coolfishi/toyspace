@@ -6,6 +6,7 @@ import { api, fmtCount, fmtMoney } from '@/api'
 import Loading from '@/components/Loading.vue'
 import StateNote from '@/components/StateNote.vue'
 import Badge from '@/components/Badge.vue'
+import { runState } from '@/traceRun'
 import OverviewTodo, { type Todo } from '@/components/OverviewTodo.vue'
 import SetupGuide from '@/components/SetupGuide.vue'
 import { setupSteps, type SetupStep } from '@/setupSteps'
@@ -80,6 +81,9 @@ onBeforeUnmount(() => sized?.disconnect())
 /** 只有一笔就直接看它的链路，多笔去列表里找标出来的 */
 const oneOr = (ids: string[], path: string, status: string) => (ids.length === 1 ? { path: '/trace', query: { orderId: ids[0] } } : { path, query: { status } })
 
+/** 卡住的混在“已付款”里，列表挑不出来：带着这几笔逐笔看 */
+const oneByOne = (label: string, ids: string[]) => ({ path: '/trace', query: { orderId: ids[0] }, state: ids.length > 1 ? runState(label, ids, '概览') : undefined })
+
 const owedNote = (n: number) => {
   const o = owed.value
   if (!n || !o) return undefined
@@ -98,7 +102,7 @@ const todos = computed<Todo[]>(() => {
   // 队伍列表的“已超时”把还没退完的排在最前
   if (s?.overdue.ids.length)
     list.unshift({ key: 'overdue', label: '到期没退款的订单', note: `${s.overdue.ids.length > 1 ? '最久' : ''}过了 ${about(s.overdue.since, new Date(serverNow()))}，${s.overdue.ids.length > 1 ? '共 ' : ''}${fmtMoney(s.overdue.amount)}`, count: s.overdue.ids.length, to: oneOr(s.overdue.ids, '/teams', 'timeout') })
-  if (s?.other.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: s.partial ? '只查了最近的' : undefined, count: s.other.length, to: oneOr(s.other, '/orders', 'PAY_SUCCESS') })
+  if (s?.other.length) list.push({ key: 'stuck', label: '付了款却卡住的订单', note: s.partial ? '只查了最近的' : undefined, count: s.other.length, to: oneByOne('卡住的订单', s.other) })
   const p = plan.value
   if (p?.dead && !p.none) list.push({ key: 'dead', label: '买家买不了的商品', note: '没有开着的活动', count: p.dead, to: '/products' })
   if (p?.singleOnly && !p.none) list.push({ key: 'single', label: '只能单独买的商品', note: '活动已结束', count: p.singleOnly, to: '/products' })
