@@ -34,6 +34,7 @@ import type { Order } from '@/types'
 import { ensureTitleFont } from '@/utils/titleFont'
 import { canRefund, characterName, formatDateTime, formatPrice, isRefunded, orderStatusView, teamEnded, openSeats } from '@/utils/format'
 import { mergeRefreshed } from '@/utils/orderPages'
+import { saveBusy } from '@/utils/myTeams'
 import { newsLine, nextAwaited, readAwaited, saveAwaited, settledSince } from '@/utils/orderNews'
 import { joinedSince, nextJoined, readJoined, saveJoined } from '@/utils/teamJoins'
 import { inFilter, orderFilters, type OrderFilter } from '@/utils/orderFilter'
@@ -195,6 +196,7 @@ watch(orders, (list) => {
   if (fresh.length) newsIds.value = [...new Set([...fresh, ...newsIds.value])]
   awaited = nextAwaited(awaited, list)
   saveAwaited(awaited)
+  if (session.user) saveBusy(session.user.userId, list)
   refundSeen.value = nextRefundSeen(refundSeen.value, list)
   saveRefundSeen(refundSeen.value)
 })
@@ -410,6 +412,7 @@ useFreshOnReturn(() => state.value === 'error' && loadFirst(), RETRY_AWAY_MS)
 
 async function loadMore() {
   if (!session.user || loadingMore.value || !hasMore.value) return
+  const pressed = moreBox.value?.contains(document.activeElement)
   loadingMore.value = true
   moreError.value = ''
   try {
@@ -424,6 +427,9 @@ async function loadMore() {
   } finally {
     loadingMore.value = false
   }
+  // 全加载完，按钮就没了：焦点落在“已显示全部订单”上，不掉回页面开头
+  await nextTick()
+  if (pressed && !hasMore.value && document.activeElement === document.body) moreBox.value?.querySelector<HTMLElement>('.end')?.focus({ preventScroll: true })
 }
 
 // 快翻到底时自己接着加载；没加载出来就停下，等人点重试
@@ -609,7 +615,7 @@ const refundTeamNote = computed(() => {
   if (!o?.team) return ''
   if (o.status === 'DEAL_DONE' || o.team.state === 'done') return '已经成团，不影响其他人。'
   if (teamEnded(o, clock.value)) return refundIsCancel.value ? '' : refundSlow(o) ? '拼团到期没凑齐，自动退款还没开始，申请后马上处理。' : '拼团到期没凑齐，不申请也会自动退款。'
-  return '名额会让出来，要再参加得重新下单。'
+  return '名额会让出来，要再加入得重新下单。'
 })
 
 function thumbOf(order: Order) {
@@ -820,7 +826,7 @@ onMounted(async () => {
             <span v-if="loadingMore" class="spinner" aria-hidden="true" />
             {{ loadingMore ? (filter === 'all' ? '正在加载' : `正在找更早的${filterLabel}订单`) : moreError ? '重试加载更多' : '加载更多' }}
           </button>
-          <p v-else-if="listed.length" class="end" role="status">{{ filter === 'all' ? '已显示全部订单' : `${filterLabel}的订单共 ${listed.length} 笔` }}</p>
+          <p v-else-if="listed.length" class="end" role="status" tabindex="-1">{{ filter === 'all' ? '已显示全部订单' : `${filterLabel}的订单共 ${listed.length} 笔` }}</p>
         </div>
       </template>
 

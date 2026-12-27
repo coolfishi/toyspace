@@ -40,7 +40,7 @@ export function isServerDown(e: unknown): boolean {
 
 /** 面向用户的错误文案：说明发生了什么、下一步怎么做 */
 export function errorMessage(e: unknown): string {
-  if (!isApiError(e)) return '操作没有完成，请稍后重试。'
+  if (!isApiError(e)) return '操作没有完成，请稍后再试。'
   switch (e.kind) {
     case 'timeout':
       return '等了很久没有回应。连着 Wi-Fi 也可能上不了网，可以换个网络再试。'
@@ -80,7 +80,7 @@ const businessMessages: Record<string, string> = {
   // 抢最后一个名额没抢到
   E0005: '这个拼团已满员，可以另开一团。',
   E0006: '这个拼团已满员，可以另开一团。',
-  E0007: '你暂时不能参与这个拼团。',
+  E0007: '你暂时不能参加这个活动。',
   E0008: '拼团名额已抢完。',
   // 后端的意思是活动的状态不是“生效中”，不是时间没到
   E0101: '拼团活动现在没有开放。',

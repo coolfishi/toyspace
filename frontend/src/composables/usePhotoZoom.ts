@@ -52,6 +52,7 @@ export function usePhotoZoom(photo: () => HTMLElement | null | undefined, room: 
   let moved = false
   let pinched = false
   let lastTap: (Point & { at: number }) | null = null
+  let lastClick: (Point & { at: number }) | null = null
 
   function set(next: Zoom) {
     const el = photo()
@@ -141,7 +142,13 @@ export function usePhotoZoom(photo: () => HTMLElement | null | undefined, room: 
       return
     }
     const p = { x: e.clientX, y: e.clientY }
-    if (e.pointerType === 'mouse') return toggle(p)
+    if (e.pointerType === 'mouse') {
+      // 习惯双击的人：第一下已经放大了，紧跟着的第二下不再缩回去
+      const twice = !!lastClick && e.timeStamp - lastClick.at < 400 && Math.hypot(p.x - lastClick.x, p.y - lastClick.y) < 10
+      lastClick = twice ? null : { ...p, at: e.timeStamp }
+      if (!twice) toggle(p)
+      return
+    }
     if (lastTap && e.timeStamp - lastTap.at < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 30) {
       lastTap = null
       toggle(p)

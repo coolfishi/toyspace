@@ -418,6 +418,14 @@ useQueryChange(() => {
 .mid .note {
   min-width: 7em;
 }
+/* 队伍查回来后，说明可能是“还差 1 人”，也可能是“已成团，订单还没更新”：列宽按长的留，不跟着变 */
+@media (min-width: 45.0625em) {
+  .note,
+  .mid .note {
+    display: block;
+    min-width: 11em;
+  }
+}
 /* 跟商品名对齐，用到右边沿 */
 .why {
   grid-column: 2 / -1;

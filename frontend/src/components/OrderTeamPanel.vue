@@ -107,7 +107,7 @@ const empty = computed(() => Math.max(0, props.team.targetCount - props.team.mem
         </button>
         <span v-else class="member vacant">
           <span class="dot" aria-hidden="true">?</span>
-          <span class="who">虚位以待</span>
+          <span class="who">等人加入</span>
           <span class="paid yes"><span class="word">等人加入</span></span>
         </span>
       </li>

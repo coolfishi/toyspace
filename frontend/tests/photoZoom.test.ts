@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clampZoom, zoomAt, wheelFactor } from '@/composables/usePhotoZoom'
+import { clampZoom, zoomAt, wheelFactor, usePhotoZoom } from '@/composables/usePhotoZoom'
 
 const photo = { width: 390, height: 567 }
 const room = { width: 390, height: 844 }
@@ -27,4 +27,21 @@ it('滚轮：往上放大、往下缩小，来回一下回到原来；猛转一�
   expect(at(-5000)).toBe(at(-120))
   expect(at(-3, false, 1)).toBeCloseTo(at(-48))
   expect(at(-5, true)).toBeGreaterThan(at(-5))
+})
+
+it('鼠标双击是放大，不会放大后马上又缩回去；隔一会儿再点一下才还原', () => {
+  const frame = document.createElement('div')
+  const img = document.createElement('img')
+  frame.append(img)
+  const photo = usePhotoZoom(() => img, () => frame)
+  const click = (timeStamp: number) => {
+    const e = { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50, clientY: 50, target: img, timeStamp }
+    photo.down({ ...e, type: 'pointerdown' } as unknown as PointerEvent)
+    photo.up({ ...e, type: 'pointerup' } as unknown as PointerEvent)
+  }
+  click(1000)
+  click(1150)
+  expect(photo.zoomed.value).toBe(true)
+  click(2000)
+  expect(photo.zoomed.value).toBe(false)
 })

@@ -146,6 +146,7 @@ const partial = computed(() => !!data.value && data.value.total > data.value.lis
 function only(value: string) {
   status.value = value
   search()
+  void focusChip()
 }
 
 /** 搜的东西可能在别的状态里 */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { rememberFocus } from '@/utils/focusBack'
+import { rememberFocus, setupKeepFocus } from '@/utils/focusBack'
 
 describe('关掉弹窗后的焦点', () => {
   beforeEach(() => {
@@ -51,5 +51,36 @@ describe('关掉弹窗后的焦点', () => {
     again.restore()
     vi.advanceTimersByTime(10)
     expect(document.activeElement).toBe(el('z'))
+  })
+})
+
+describe('按钮忙完以后的焦点', () => {
+  const settle = () => new Promise((r) => setTimeout(r))
+  const press = async (b: HTMLButtonElement) => {
+    b.focus()
+    b.click()
+    b.disabled = true
+    b.blur()
+    await settle()
+  }
+  beforeEach(() => {
+    document.body.innerHTML = '<button id="a">刷新</button><button id="b">别的</button>'
+  })
+  const btn = (id: string) => document.getElementById(id) as HTMLButtonElement
+  setupKeepFocus()
+
+  it('恢复可用时还给它', async () => {
+    await press(btn('a'))
+    btn('a').disabled = false
+    await settle()
+    expect(document.activeElement).toBe(btn('a'))
+  })
+
+  it('人已经去了别处就不抢', async () => {
+    await press(btn('a'))
+    btn('b').focus()
+    btn('a').disabled = false
+    await settle()
+    expect(document.activeElement).toBe(btn('b'))
   })
 })

@@ -61,6 +61,7 @@ async function open(i: number) {
   current.value = i
   await nextTick()
   dialog.value?.showModal()
+  openedAt = performance.now()
   document.body.style.overflow = 'hidden'
   const el = track.value
   el?.scrollTo({ left: i * el.clientWidth, behavior: 'instant' })
@@ -95,7 +96,11 @@ useBackClose(() => shown.value, close)
 
 /** 手机上往下划关闭；左右滑仍由浏览器翻页（touch-action: pan-x） */
 let start: { x: number; y: number; at: number } | null = null
+/** 双击照片打开的，第二下落在大图上：不算，先让人看到整张 */
+let openedAt = -Infinity
 function onDown(e: PointerEvent) {
+  takeOver()
+  if (e.pointerType === 'mouse' && e.timeStamp - openedAt < 400) return
   photo.down(e)
   start = e.pointerType === 'touch' && e.isPrimary && !zoomed.value ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null
 }
@@ -128,6 +133,7 @@ function goTo(next: number) {
   const el = track.value
   if (!el || next < 0 || next >= props.images.length || next === current.value) return
   const smooth = !reducedMotion()
+  clearTimeout(settle)
   jumping = true
   current.value = next
   el.scrollTo({ left: next * el.clientWidth, behavior: smooth ? 'smooth' : 'instant' })
@@ -140,13 +146,21 @@ function sync() {
   const el = track.value
   if (el?.clientWidth) current.value = Math.round(el.scrollLeft / el.clientWidth)
 }
+/** 停稳了：点着翻的就对齐到要看的那张（动画可能被卡在半路）；手滑的按停下的位置算 */
+function land() {
+  const el = track.value
+  if (jumping && el && Math.abs(el.scrollLeft - current.value * el.clientWidth) > 1) el.scrollTo?.({ left: current.value * el.clientWidth, behavior: 'instant' })
+  else if (!jumping) sync()
+  jumping = false
+}
+/** 翻到一半手指或滚轮接手了：以手为准 */
+const takeOver = () => {
+  jumping = false
+}
 function onScroll() {
   if (!jumping) sync()
   clearTimeout(settle)
-  settle = setTimeout(() => {
-    jumping = false
-    sync()
-  }, 80)
+  settle = setTimeout(land, 80)
 }
 
 /** 放大后方向键先用来挪照片，挪到边了、或没放大时左右翻页 */
@@ -199,7 +213,7 @@ function onEsc() {
         @pointerup="onUp"
         @pointercancel="onUp"
         @touchmove="onTouchMove"
-        @wheel="photo.wheel"
+        @wheel="(takeOver(), photo.wheel($event))"
       >
         <div v-for="(img, i) in images" :key="img.src" class="slide" :aria-hidden="i !== current" @click.self="onBlank">
           <div v-if="failed.has(img.src)" class="failed" role="status">

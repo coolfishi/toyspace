@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
-import type { Order, OrderStatus, Team } from '@/types'
-import { lapsedOf, leftOf, markMine, teamsOf, unpaidOf, waitingOf, withoutLeft } from '@/utils/myTeams'
+import type { Order, OrderStatus, Team, User } from '@/types'
+import { saveAwaited } from '@/utils/orderNews'
+import { busyAhead, lapsedOf, leftOf, markMine, saveBusy, teamsOf, unpaidOf, waitingOf, withoutLeft } from '@/utils/myTeams'
 
 const order = (teamId: string | null, status: OrderStatus) => ({ orderId: `o${teamId}`, status, team: teamId ? { teamId } : undefined }) as Order
 
@@ -47,4 +48,16 @@ it('订单关了就不再是自己的团：还缺人的照常列出来，满了�
     ['别人', false],
   ])
   expect(withoutLeft([team('退', 1)], left, 3)).toEqual([])
+})
+
+it('加载时留不留那排按钮：上次有团在等人的商品才留；换了人、没有订单在等就不留', () => {
+  localStorage.clear()
+  const user = { userId: 'u1', displayName: '小明' } as User
+  saveBusy('u1', [
+    { ...order('T', 'PAY_SUCCESS'), productId: 'A', team: { teamId: 'T', state: 'open', targetCount: 3, lockCount: 1, validEndTime: Date.now() + 60_000 } } as Order,
+    { ...order(null, 'CLOSE'), productId: 'B', orderTime: Date.now() },
+  ])
+  expect(busyAhead(user, 'A')).toBe(false)
+  saveAwaited({ o1: 'PAY_SUCCESS' })
+  expect([busyAhead(user, 'A'), busyAhead(user, 'B'), busyAhead(null, 'A'), busyAhead({ ...user, userId: 'u2' }, 'A')]).toEqual([true, false, false, false])
 })

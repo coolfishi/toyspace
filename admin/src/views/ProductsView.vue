@@ -79,13 +79,17 @@ const stops = computed(() => !!was.value?.sellable && !next.value.sellable)
 const moved = (a: number | null | undefined, b: number | null) => a !== null && a !== undefined && b !== a
 
 const { savedId, flash } = useFlash()
-/** 存好后说清楚改成了多少 */
+/** 存好后说清楚：买家能不能买了、改成了多少 */
 function savedText() {
   const n = next.value
+  if (stops.value) return '商品已保存，买家现在买不了它'
   const single = moved(was.value?.single, n.single) ? `原价 ${fmtMoney(was.value!.single)} 改为 ${fmtMoney(n.single)}` : ''
-  const group = moved(was.value?.group, n.group) && n.group !== null ? `拼团价 ${fmtMoney(was.value!.group)} 改为 ${fmtMoney(n.group)}` : ''
-  const changes = [single, group].filter(Boolean).join('\n')
-  return stops.value ? '商品已保存，买家现在买不了它' : changes ? `已保存\n${changes.replace(/\.00/g, '')}` : '商品已保存'
+  const before = was.value?.group ?? null
+  const group = n.group === null || n.group === before ? '' : before === null ? `拼团价 ${fmtMoney(n.group)}` : `拼团价 ${fmtMoney(before)} 改为 ${fmtMoney(n.group)}`
+  const changes = [single, group].filter(Boolean).join('\n').replace(/\.00/g, '')
+  const opened = !was.value?.sellable && n.sellable
+  const head = !opened ? (changes ? '已保存' : '商品已保存') : unlisted.has(form.goodsId.trim()) ? '已保存，商城里还看不到它' : '已保存，买家现在能买了'
+  return [head, changes].filter(Boolean).join('\n')
 }
 
 /**

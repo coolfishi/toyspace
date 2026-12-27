@@ -36,7 +36,7 @@ const blockedLabel = computed(() => {
   if (props.team.isMine) return '已参团'
   if (expired.value) return '已结束'
   if (full.value) return '已满员'
-  if (props.disabledReason) return '不能参加'
+  if (props.disabledReason) return '不能加入'
   return null
 })
 </script>
@@ -64,7 +64,7 @@ const blockedLabel = computed(() => {
     </p>
     <p class="meta">
       <span v-if="payMinutes" class="mine">等你付款</span>
-      <span v-else-if="team.isMine && lapsed && !expired" class="mine">付款时限已过</span>
+      <span v-else-if="team.isMine && lapsed && !expired" class="mine">付款超时</span>
       <span v-else-if="team.isMine" class="mine">我的团</span>
       <span v-else>{{ team.ownerLabel }} 的团</span>
       <!-- 没付款的，时限以付款为准，不写拼团还剩几小时 -->
@@ -86,7 +86,7 @@ const blockedLabel = computed(() => {
       :title="disabledReason"
       @click="$emit('join', team)"
     >
-      {{ blockedLabel ?? '参与拼团' }}
+      {{ blockedLabel ?? '加入拼团' }}
     </button>
   </li>
 </template>

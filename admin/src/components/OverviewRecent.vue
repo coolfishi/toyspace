@@ -47,7 +47,7 @@ async function load<T>(block: Block<T>, path: string, size: number, quiet = fals
     block.error = ''
   } catch (e) {
     // 悄悄更新没成功：有旧数据就留着
-    if (!quiet || !block.rows) block.error = e instanceof Error ? e.message : '加载失败'
+    if (!quiet || !block.rows) block.error = e instanceof Error ? e.message : '请稍后再试。'
   }
 }
 const ordersPath = '/orders?page=1&pageSize=6'

@@ -1,3 +1,4 @@
+import { onWake } from './onWake'
 import { serverNow } from './serverClock'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { cacheGeneration, recall, remember } from './pageCache'
@@ -66,7 +67,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
       if (mine !== seq) return
       if (quiet && !error.value) freshness.failed = true
       else {
-        error.value = e instanceof Error ? e.message : '加载失败'
+        error.value = e instanceof Error ? e.message : '请稍后再试。'
         options.onError?.(e)
       }
     } finally {
@@ -121,6 +122,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     if (leftAt && Date.now() - leftAt >= (error.value ? 2_000 : stale)) refresh()
     leftAt = 0
   }
+  let stopWake = () => {}
   const onOnline = () => {
     if (error.value || freshness.failed) refresh()
   }
@@ -128,6 +130,8 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     Object.assign(freshness, { at: 0, busy: false, loading: false, failed: false, run: refresh })
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('online', onOnline)
+    // 休眠醒来，或列表开着跨过了半夜（“今天、昨天”要重新分）
+    stopWake = onWake(refresh, serverNow)
     if (every) timer = window.setInterval(() => !document.hidden && !error.value && refresh(), every)
   })
   onBeforeUnmount(() => {
@@ -136,6 +140,7 @@ export function useLoader<T>(fetcher: () => Promise<T>, apply: (data: T) => void
     document.removeEventListener('visibilitychange', onVisible)
     window.removeEventListener('online', onOnline)
     clearInterval(timer)
+    stopWake()
   })
 
   return { loading, error, load, refresh, reset }

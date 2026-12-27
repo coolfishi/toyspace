@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { isWechat } from '@/utils/wechat'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBackOnline } from '@/composables/useBackOnline'
 import { RETRY_AWAY_MS, useFreshOnReturn } from '@/composables/useFreshOnReturn'
@@ -185,6 +185,12 @@ async function loadQr() {
     qrState.value = 'error'
   }
 }
+/** 自己点的换新：点过的按钮随即没了，焦点交给二维码框，不掉回页面开头 */
+async function renewQr() {
+  void loadQr()
+  await nextTick()
+  if (!document.activeElement || document.activeElement === document.body) qrBox.value?.focus({ preventScroll: true })
+}
 // 断网时没加载出来的，网络恢复后自己再取一次
 useBackOnline(() => {
   if (!isDemo && qrState.value === 'error') loadQr()
@@ -264,24 +270,24 @@ onBeforeUnmount(() => {
         </div>
 
         <div v-else class="method with-qr">
-          <div ref="qrBox" class="qr">
-            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="微信登录二维码" width="220" height="220" :class="{ pending: !qrShown }" @load="qrShown = true" @error="onQrImageError" />
+          <div ref="qrBox" class="qr" tabindex="-1" role="group" aria-label="微信登录二维码">
+            <img v-if="qrState === 'ready' || qrState === 'expired'" :src="qrSrc" alt="用微信扫一扫登录" width="220" height="220" :class="{ pending: !qrShown }" @load="qrShown = true" @error="onQrImageError" />
             <span v-if="fetching" class="spinner" aria-hidden="true" />
             <div v-if="qrState === 'expired'" class="qr-mask">
               <p>二维码已过期</p>
-              <button type="button" class="btn btn-primary btn-small" @click="loadQr">刷新二维码</button>
+              <button type="button" class="btn btn-primary btn-small" @click="renewQr">刷新二维码</button>
             </div>
             <div v-else-if="qrState === 'error'" class="qr-mask none">
               <p>没有加载出来</p>
-              <button type="button" class="btn btn-primary btn-small" @click="loadQr">重新获取</button>
+              <button type="button" class="btn btn-primary btn-small" @click="renewQr">重新获取</button>
             </div>
           </div>
           <!-- 这一行和下面的步骤一直都在，正在扫的时候二维码不会挪位置 -->
           <p v-if="qrState === 'error'" class="qr-state bad" role="alert">{{ error }}</p>
-          <p v-else-if="fetching && !back && misses < 2" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}<button v-if="slow && qrState === 'ready'" type="button" class="swap" @click="loadQr">换一个</button></p>
+          <p v-else-if="fetching && !back && misses < 2" class="qr-state" :class="{ calm: !slow }" role="status">{{ slow ? '网络有点慢，还在取' : '正在取二维码' }}<button v-if="slow && qrState === 'ready'" type="button" class="swap" @click="renewQr">换一个</button></p>
           <p v-else-if="qrState === 'expired'" class="qr-state">刷新后要重新扫一次</p>
           <p v-else-if="misses >= 2" class="qr-state" role="status">没连上服务器，恢复后自动接着等。</p>
-          <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="loadQr">换一个</button></p>
+          <p v-else-if="secondsLeft <= 60" class="qr-state">二维码 {{ secondsLeft }} 秒后过期<button type="button" class="swap" @click="renewQr">换一个</button></p>
           <p v-else-if="back === 'checking'" class="qr-state calm" role="status">正在确认有没有登录</p>
           <p v-else-if="back === 'missed'" class="qr-state" role="status">{{ inWechat ? '没登录上？再长按识别一次' : '没登录上？重新截屏再扫一次' }}</p>
           <p v-else class="qr-state calm">二维码 {{ Math.ceil(secondsLeft / 60) }} 分钟后过期</p>
@@ -293,7 +299,7 @@ onBeforeUnmount(() => {
               </li>
             </ol>
             <!-- 换了一句，占的行数不变，二维码不挪 -->
-            <p v-if="stuck" class="other">扫了没反应？确认微信里点了“关注”，或<button type="button" class="swap" @click="loadQr">换一个</button></p>
+            <p v-if="stuck" class="other">扫了没反应？确认微信里点了“关注”，或<button type="button" class="swap" @click="renewQr">换一个</button></p>
             <p v-else class="other">第一次要先关注公众号。<template v-if="touch && !inWechat">用另一台手机扫也行。</template></p>
           </div>
         </div>
