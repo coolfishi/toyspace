@@ -35,9 +35,21 @@ export function payPriceOf(original: number, plan: string, expr: string): number
   else if (plan === 'MJ') {
     const [x, y] = expr.split(',').map(Number)
     pay = original >= x ? original - y : original
-  } else if (plan === 'ZK') pay = Math.floor(original * Number(expr))
+  } else if (plan === 'ZK') pay = Math.floor(Number((original * Number(expr)).toFixed(6))) // 先消除浮点误差：100 × 0.29 应为 29
   else if (plan === 'N') pay = Number(expr)
   return pay <= 0 ? 0.01 : Math.round(pay * 100) / 100
+}
+
+/**
+ * 新成员现在参团要付的价格。Java 端每次参团都按当前商品价和优惠重新试算，不沿用开团时写入 group_buy_order.pay_price 的价格。
+ * 人群标签优惠因人而异，配置缺失或无法识别时也算不出，都返回 undefined（不展示价格）。
+ */
+function joinPriceOf(r: Row): number | undefined {
+  if (r.original_price == null || r.market_expr == null || Number(r.discount_type) !== 0) return undefined
+  const plan = String(r.market_plan)
+  if (!['ZJ', 'MJ', 'ZK', 'N'].includes(plan)) return undefined
+  const pay = payPriceOf(Number(r.original_price), plan, String(r.market_expr))
+  return Number.isFinite(pay) ? pay : undefined
 }
 
 export interface TeamPlan {
@@ -179,10 +191,13 @@ export function createDemoTeamKeeper(d: DemoTeamDeps) {
     async listOpen(limit: number) {
       const [rows] = await d.gbmDb.query<Row[]>(
         `SELECT o.team_id, o.activity_id, o.target_count, o.lock_count, o.complete_count, o.valid_end_time,
-                (SELECT l.goods_id FROM group_buy_order_list l WHERE l.team_id = o.team_id ORDER BY l.id LIMIT 1) goods_id,
-                (SELECT l.user_id FROM group_buy_order_list l WHERE l.team_id = o.team_id ORDER BY l.id LIMIT 1) owner_id
+                f.goods_id, f.user_id owner_id, s.original_price, dc.discount_type, dc.market_plan, dc.market_expr
          FROM group_buy_order o
          JOIN group_buy_activity a ON a.activity_id = o.activity_id AND a.status = 1
+         LEFT JOIN group_buy_order_list f
+           ON f.id = (SELECT l.id FROM group_buy_order_list l WHERE l.team_id = o.team_id ORDER BY l.id LIMIT 1)
+         LEFT JOIN sku s ON s.goods_id = f.goods_id
+         LEFT JOIN group_buy_discount dc ON dc.discount_id = a.discount_id
          WHERE o.status = 0 AND o.valid_end_time > DATE_ADD(NOW(), INTERVAL 2 MINUTE) AND o.lock_count < o.target_count
            AND o.source = ? AND o.channel = ?
          ORDER BY (o.lock_count / o.target_count) DESC, o.valid_end_time ASC
@@ -200,6 +215,7 @@ export function createDemoTeamKeeper(d: DemoTeamDeps) {
           completeCount: Number(r.complete_count),
           validEndTime: new Date(r.valid_end_time as Date).getTime(),
           ownerLabel: mask(String(r.owner_id ?? '')),
+          payPrice: joinPriceOf(r),
         }))
     },
   }
